@@ -100,7 +100,7 @@ if (bundlePath) {
 }
 
 check('busca ignora acentos e maiúsculas', normalize('  PÃO com CHEDDAR  ') === 'pao com cheddar');
-const product = { name: 'X-Bacon', model3d: { status: 'ready', glb: '/models/x-bacon/model.glb', shareHash: '#produto=x-bacon' } };
+const product = { name: 'X-Bacon', model3d: { status: 'ready', glb: '/models/x-bacon/model.glb', assetVersion: '2', shareHash: '#produto=x-bacon' } };
 check('modelo pronto fica disponível', hasModel(product));
 check('modelo pendente fica indisponível', !hasModel({ model3d: { status: 'pending', glb: '/models/outro/model.glb' } }));
 globalThis.location = new URL('https://example.com/?mesa=1#topo');
@@ -108,7 +108,7 @@ const intent = sceneViewerIntent(product);
 const intentUrl = new URL(intent.replace(/^intent:/, 'https:').split('#Intent;')[0]);
 const fallbackMatch = intent.match(/S\.browser_fallback_url=([^;]+);/);
 const fallback = fallbackMatch ? new URL(decodeURIComponent(fallbackMatch[1])) : null;
-check('Scene Viewer usa o modelo e AR em escala fixa', intentUrl.searchParams.get('file') === 'https://example.com/models/x-bacon/model.glb' && intentUrl.searchParams.get('mode') === 'ar_only' && intentUrl.searchParams.get('resizable') === 'false');
+check('Scene Viewer abre pelo Google com AR preferencial e escala fixa', intentUrl.searchParams.get('file') === 'https://example.com/models/x-bacon/model.glb?v=2' && intentUrl.searchParams.get('mode') === 'ar_preferred' && intentUrl.searchParams.get('resizable') === 'false' && intent.includes('package=com.google.android.googlequicksearchbox;'));
 check('retorno de AR indisponível preserva a ficha', fallback?.searchParams.get('ar-indisponivel') === '1' && fallback?.searchParams.get('mesa') === '1' && fallback?.hash === '#produto=x-bacon');
 
 // 5. favicon e manifesto de fotos

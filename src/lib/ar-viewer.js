@@ -3,8 +3,11 @@ import { ICONS } from './icons.js';
 
 export function modelConfig(product) {
   const model = product?.model3d || {};
+  const glb = model.glb && model.assetVersion
+    ? `${model.glb}${model.glb.includes('?') ? '&' : '?'}v=${encodeURIComponent(model.assetVersion)}`
+    : model.glb;
   return {
-    glb: model.glb,
+    glb,
     note: model.fidelityNote || model.sizeNote || '',
     shareHash: model.shareHash || '#topo',
   };
@@ -27,11 +30,11 @@ export function sceneViewerIntent(product) {
   fallback.searchParams.set('ar-indisponivel', '1');
   const params = new URLSearchParams({
     file: new URL(modelConfig(product).glb, location.href).href,
-    mode: 'ar_only',
+    mode: 'ar_preferred',
     title: product.name,
     resizable: 'false',
   });
-  return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallback.href)};end;`;
+  return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallback.href)};end;`;
 }
 
 function loadQr(container, url) {
