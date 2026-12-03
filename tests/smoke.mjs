@@ -9,6 +9,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hasModel, sceneViewerIntent } from '../src/lib/ar-viewer.js';
+import { supportsImmersiveAr } from '../src/lib/android-ar.js';
 import { normalize } from '../src/lib/dom.js';
 
 const dist = path.resolve('dist');
@@ -93,8 +94,13 @@ if (bundlePath) {
   const bundle = Buffer.from((await get(bundlePath)).body).toString('utf8');
   check('bundle contém os itens do cardápio', bundle.includes('X-Bacon') && bundle.includes('Duplo Cheddar'));
   check('bundle contém a busca (normalização de acentos)', bundle.includes('normalize("NFD")'));
-  check('bundle contém integração de realidade aumentada', bundle.includes('model-viewer') && bundle.includes('scene-viewer') && bundle.includes('quick-look'));
+  check('bundle contém WebXR no Android e Quick Look no iPhone', bundle.includes('model-viewer') && bundle.includes('webxr') && bundle.includes('quick-look'));
 }
+
+check('WebXR exige contexto seguro', !(await supportsImmersiveAr({ isSessionSupported: async () => true }, false)));
+check('WebXR detecta suporte imersivo', await supportsImmersiveAr({ isSessionSupported: async (mode) => mode === 'immersive-ar' }, true));
+check('WebXR sem suporte usa alternativa', !(await supportsImmersiveAr({ isSessionSupported: async () => false }, true)));
+check('WebXR bloqueado não causa erro', !(await supportsImmersiveAr({ isSessionSupported: async () => { throw new Error('blocked'); } }, true)));
 
 check('busca ignora acentos e maiúsculas', normalize('  PÃO com CHEDDAR  ') === 'pao com cheddar');
 const product = { name: 'X-Bacon', model3d: { status: 'ready', glb: '/models/x-bacon/model.glb', assetVersion: '2', shareHash: '#produto=x-bacon' } };
