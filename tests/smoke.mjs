@@ -8,6 +8,8 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { hasModel, sceneViewerIntent } from '../src/lib/ar-viewer.js';
+import { normalize } from '../src/lib/dom.js';
 
 const dist = path.resolve('dist');
 if (!fs.existsSync(dist)) {
@@ -82,16 +84,11 @@ const glbBytes = Buffer.from(glb.body);
 check('GLB do X-Bacon servido', glb.status === 200 && glbBytes.toString('ascii', 0, 4) === 'glTF', `${Math.round(glbBytes.length / 1024 / 1024 * 10) / 10} MB`);
 check('GLB com Content-Type correto', /gltf-binary|octet-stream/.test(glb.type), glb.type);
 
-// 3b. vídeo do prato
-const loop = Buffer.from((await get('/media/x-bacon/prato-loop.mp4')).body);
-check('loop do hero servido', loop.toString('ascii', 4, 8) === 'ftyp' && loop.length < 1_000_000, `${Math.round(loop.length / 1024)} KB`);
-
-const video720 = Buffer.from((await get('/media/x-bacon/prato-720.mp4')).body);
-check('vídeo 720p servido', video720.toString('ascii', 4, 8) === 'ftyp' && video720.length < 3 * 1024 * 1024, `${(video720.length / 1048576).toFixed(2)} MB`);
-
-const poster = Buffer.from((await get('/media/x-bacon/prato-poster.webp')).body);
-check('pôster do vídeo servido', poster.toString('ascii', 8, 12) === 'WEBP', `${Math.round(poster.length / 1024)} KB`);
-check('HTML pré-carrega o pôster', html.includes('/media/x-bacon/prato-poster.webp'));
+// 3b. foto do hero
+const hero = await get('/media/hero/hero-burger.webp');
+const heroBytes = Buffer.from(hero.body);
+check('foto WebP do hero servida', hero.status === 200 && heroBytes.toString('ascii', 0, 4) === 'RIFF' && heroBytes.toString('ascii', 8, 12) === 'WEBP');
+check('HTML pré-carrega a foto do hero', html.includes('/media/hero/hero-burger.webp'));
 
 // 4. bundle contém os dados e a integração 3D
 const bundlePath = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1];
@@ -99,11 +96,20 @@ if (bundlePath) {
   const bundle = Buffer.from((await get(bundlePath)).body).toString('utf8');
   check('bundle contém os itens do cardápio', bundle.includes('X-Bacon') && bundle.includes('Duplo Cheddar'));
   check('bundle contém a busca (normalização de acentos)', bundle.includes('normalize("NFD")'));
-  check('bundle contém o visualizador 3D', bundle.includes('model-viewer'));
-  check('bundle contém os modos de AR', bundle.includes('scene-viewer') && bundle.includes('quick-look'));
-  check('bundle contém o player do vídeo', bundle.includes('viewerVideo') && bundle.includes('data-viewmode'));
-  check('bundle respeita prefers-reduced-motion', bundle.includes('prefers-reduced-motion'));
+  check('bundle contém integração de realidade aumentada', bundle.includes('model-viewer') && bundle.includes('scene-viewer') && bundle.includes('quick-look'));
 }
+
+check('busca ignora acentos e maiúsculas', normalize('  PÃO com CHEDDAR  ') === 'pao com cheddar');
+const product = { name: 'X-Bacon', model3d: { status: 'ready', glb: '/models/x-bacon/model.glb', shareHash: '#produto=x-bacon' } };
+check('modelo pronto fica disponível', hasModel(product));
+check('modelo pendente fica indisponível', !hasModel({ model3d: { status: 'pending', glb: '/models/outro/model.glb' } }));
+globalThis.location = new URL('https://example.com/?mesa=1#topo');
+const intent = sceneViewerIntent(product);
+const intentUrl = new URL(intent.replace(/^intent:/, 'https:').split('#Intent;')[0]);
+const fallbackMatch = intent.match(/S\.browser_fallback_url=([^;]+);/);
+const fallback = fallbackMatch ? new URL(decodeURIComponent(fallbackMatch[1])) : null;
+check('Scene Viewer usa o modelo e AR em escala fixa', intentUrl.searchParams.get('file') === 'https://example.com/models/x-bacon/model.glb' && intentUrl.searchParams.get('mode') === 'ar_only' && intentUrl.searchParams.get('resizable') === 'false');
+check('retorno de AR indisponível preserva a ficha', fallback?.searchParams.get('ar-indisponivel') === '1' && fallback?.searchParams.get('mesa') === '1' && fallback?.hash === '#produto=x-bacon');
 
 // 5. favicon e manifesto de fotos
 check('favicon publicado', (await get('/favicon.svg')).status === 200);

@@ -2,8 +2,8 @@
  * Validação offline do cardápio BRASA BURGER.
  * Uso: npm run validate
  *
- * Verifica dados do cardápio, imagens, integridade do GLB (byte a byte igual ao
- * original), inexistência de restos da antiga plataforma multi-restaurante e a
+ * Verifica dados do cardápio, imagens, integridade e escala do GLB,
+ * inexistência de restos da antiga plataforma multi-restaurante e a
  * configuração de rotas do Vercel.
  */
 import fs from 'node:fs';
@@ -354,8 +354,6 @@ if (videoItem) {
     const manifest = readJson(manifestFile);
     ok(manifest && manifest.files && Object.keys(manifest.files).length >= 5, 'manifesto do vídeo incompleto');
   }
-} else {
-  ok(false, 'nenhum item declara vídeo do prato (esperado no X-Bacon)');
 }
 
 /* ------------------------------------------------------- restos do passado */
@@ -384,40 +382,21 @@ for (const term of ['bellagio', 'nonna', 'restaurants']) {
 }
 
 const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
-ok(mainJs.includes("import '@google/model-viewer'") || mainJs.includes("import('@google/model-viewer')"), 'main.js: integração do model-viewer não encontrada');
-ok(mainJs.includes('ar-modes'), 'main.js: ar-modes (Scene Viewer/Quick Look/WebXR) não configurado');
-ok(mainJs.includes('ar-placement'), 'main.js: ar-placement não configurado');
-ok(
-  /ar-modes',\s*'scene-viewer webxr quick-look'/.test(mainJs),
-  'main.js: a AR deve priorizar o Scene Viewer (só apoia depois de achar a mesa e fica ancorado)'
-);
-ok(mainJs.includes('sceneViewerIntent'), 'main.js: plano B do AR (intent do Scene Viewer) ausente');
-ok(mainJs.includes('activateAR'), 'main.js: não aciona activateAR()');
-ok(mainJs.includes('tone-mapping'), 'main.js: tone mapping fotográfico não configurado');
-ok(mainJs.includes('/env/'), 'main.js: ambiente HDR de estúdio não configurado');
-ok(mainJs.includes('setMetallicFactor'), 'main.js: ajuste de material (metalness) ausente');
-ok(mainJs.includes('viewerVideo') || mainJs.includes('viewer__video'), 'main.js: player do vídeo do prato não encontrado');
-ok(mainJs.includes('data-viewmode'), 'main.js: alternador vídeo/3D não encontrado');
-ok(mainJs.includes('preload="none"') || mainJs.includes("preload=\"none\""), 'main.js: o vídeo do hero deveria usar preload="none"');
-ok(mainJs.includes('requestIdleCallback'), 'main.js: o vídeo do hero deveria carregar ocioso (requestIdleCallback)');
-ok(mainJs.includes('prefers-reduced-motion'), 'main.js: respeitar prefers-reduced-motion');
-ok(mainJs.includes("'video'"), 'main.js: modo vídeo ausente no visualizador');
-
-// HDR de estúdio precisa existir em public/env e ser um Radiance válido
-const hdrFile = path.join(pub, 'env', 'studio_small_03_1k.hdr');
-ok(fs.existsSync(hdrFile), 'public/env/studio_small_03_1k.hdr ausente (ambiente do visualizador 3D)');
-if (fs.existsSync(hdrFile)) {
-  const header = fs.readFileSync(hdrFile).subarray(0, 16).toString('ascii');
-  ok(header.startsWith('#?RADIANCE'), 'HDR inválido: cabeçalho Radiance ausente');
-  const size = fs.statSync(hdrFile).size;
-  ok(size > 200_000 && size < 3_500_000, `HDR com tamanho inesperado (${Math.round(size / 1024)} KB)`);
-  console.log(`HDR estúdio: ${Math.round(size / 1024)} KB (CC0, Poly Haven)`);
-}
+const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
+ok(mainJs.includes("from './lib/ar-viewer.js'"), 'main.js: módulo de realidade aumentada não encontrado');
+ok(mainJs.includes('sceneViewerIntent(item)'), 'main.js: link direto ao Scene Viewer no Android ausente');
+ok(arJs.includes("import('@google/model-viewer')"), 'ar-viewer.js: integração do model-viewer não encontrada');
+ok(/ar-modes',\s*'quick-look'/.test(arJs), 'ar-viewer.js: Quick Look não configurado para iOS');
+ok(/ar-placement',\s*'floor'/.test(arJs), 'ar-viewer.js: posicionamento sobre superfície não configurado');
+ok(arJs.includes('activateAR()'), 'ar-viewer.js: não aciona activateAR()');
+ok(arJs.includes('browser_fallback_url'), 'ar-viewer.js: retorno para aparelhos sem suporte ausente');
+ok(css.includes('prefers-reduced-motion'), 'style.css: respeitar prefers-reduced-motion');
 
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 ok(indexHtml.includes('BRASA'), 'index.html: título/identidade da hamburgueria ausente');
 ok(indexHtml.includes('/src/main.js'), 'index.html: script da aplicação ausente');
-ok(indexHtml.includes('prato-poster.webp'), 'index.html: preload do pôster do vídeo ausente (LCP)');
+ok(indexHtml.includes('/media/hero/hero-burger.webp'), 'index.html: preload da foto do hero ausente (LCP)');
 ok(indexHtml.includes('rel="preload"'), 'index.html: nenhum preload declarado');
 ok(!/plataforma|lista de restaurantes|seleção de restaurantes/i.test(indexHtml), 'index.html: ainda descreve a plataforma antiga');
 

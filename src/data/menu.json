@@ -61,7 +61,7 @@
           "height": 9.4,
           "depth": 11.7
         },
-        "fidelityNote": "Modelo 3D demonstrativo de hambúrguer (licença CC0), usado para você testar o 3D e a realidade aumentada. Ainda não é o modelo exato do nosso X-Bacon.",
+        "fidelityNote": "Modelo demonstrativo de hambúrguer (licença CC0) para realidade aumentada. Ainda não é o modelo exato do nosso X-Bacon.",
         "viewer": {
           "cameraOrbit": "18deg 73deg 95%",
           "fieldOfView": "24deg",
