@@ -94,20 +94,6 @@ app.innerHTML = `
           </dl>
         </div>
 
-        <figure class="hero__visual">
-          <picture>
-            <source type="image/webp" srcset="/media/hero/hero-burger.webp">
-            <img
-              class="hero__img"
-              src="/media/hero/hero-burger.jpg"
-              alt="Hambúrguer artesanal com blend bovino grelhado, cheddar derretido escorrendo, bacon crocante e cebola caramelizada no pão brioche, sobre tábua de madeira escura"
-              width="1200" height="1200"
-              fetchpriority="high"
-              decoding="async"
-            >
-          </picture>
-          <figcaption class="hero__caption">Foto ilustrativa</figcaption>
-        </figure>
       </div>
     </section>
 
@@ -337,8 +323,8 @@ function detailsHtml(item) {
             ${isAndroid()
               ? `<a class="btn btn--primary btn--block" href="${esc(sceneViewerIntent(item))}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</a>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>`}
-            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
-            ${new URLSearchParams(location.search).has('ar-indisponivel') ? '<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. No Android, abra esta página no Chrome e atualize o Google Play Services para RA e o aplicativo Google. Seu aparelho também precisa ser compatível com ARCore.</p>' : ''}
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.${isAndroid() ? ' Se abrir em 3D, toque em “Ver no seu espaço” para abrir a câmera. Caso a opção não apareça, seu aparelho pode não ser compatível com RA.' : ''}</p>
+            ${new URLSearchParams(location.search).has('ar-indisponivel') ? '<p class="sheet__ar-note" role="status">Não foi possível abrir o visualizador do Google. Abra esta página diretamente no Chrome, fora de outros aplicativos, e atualize o aplicativo Google e o Google Play Services para RA. O aparelho precisa ser compatível com ARCore.</p>' : ''}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
         : ''}

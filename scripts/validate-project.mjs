@@ -396,8 +396,7 @@ ok(css.includes('prefers-reduced-motion'), 'style.css: respeitar prefers-reduced
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 ok(indexHtml.includes('BRASA'), 'index.html: título/identidade da hamburgueria ausente');
 ok(indexHtml.includes('/src/main.js'), 'index.html: script da aplicação ausente');
-ok(indexHtml.includes('/media/hero/hero-burger.webp'), 'index.html: preload da foto do hero ausente (LCP)');
-ok(indexHtml.includes('rel="preload"'), 'index.html: nenhum preload declarado');
+  ok(!indexHtml.includes('href="/media/hero/hero-burger.webp"'), 'index.html: preload da foto removida ainda presente');
 ok(!/plataforma|lista de restaurantes|seleção de restaurantes/i.test(indexHtml), 'index.html: ainda descreve a plataforma antiga');
 
 /* ----------------------------------------------------------------- vercel */

@@ -139,8 +139,8 @@ for (const mesh of root.listMeshes()) {
 
 /**
  * Texturas: o base color original sai lavado (pão rosado, carne crua) com o HDR
- * de estúdio. Um ajuste leve de contraste/saturação/gama devolve o tom dourado
- * do pão e a cor de carne grelhada. Tudo é recodificado em JPEG de alta
+ * de estúdio. Um ajuste moderado de contraste, saturação e gama mantém as
+ * cores naturais do pão e da carne sem exagerar na saturação. Tudo é recodificado em JPEG de alta
  * qualidade (q=2), o que corta o arquivo pela metade para o celular baixar
  * mais rápido. O normal map é suavizado (escala 0,7) para tirar o aspecto
  * "enrugado" exagerado que o asset de jogo tinha.
@@ -161,7 +161,7 @@ for (const material of root.listMaterials()) {
   material.setMetallicFactor(0);
   material.setNormalScale(0.7);
   const baseColor = material.getBaseColorTexture();
-  if (baseColor) encodeJpeg(baseColor, 'eq=contrast=1.12:saturation=1.25:gamma=0.8');
+  if (baseColor) encodeJpeg(baseColor, 'eq=contrast=1.07:saturation=1.08:gamma=0.92');
 }
 for (const texture of root.listTextures()) {
   if (texture.getMimeType() === 'image/png') encodeJpeg(texture);

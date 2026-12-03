@@ -52,6 +52,7 @@
       "model3d": {
         "status": "ready",
         "glb": "/models/x-bacon/model.glb",
+        "assetVersion": "2",
         "original": "source-models/x-bacon/hamburger-530.original.glb",
         "ofLabel": "do hambúrguer",
         "shareHash": "#produto=x-bacon",
