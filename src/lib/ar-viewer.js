@@ -74,7 +74,7 @@ export function initArViewer() {
     lastFocus = trigger || document.activeElement;
     open = true;
     if (!ios && isAndroid()) {
-      await showAndroidViewer(viewer, product, modelConfig(product), () => current === token && open);
+      await showAndroidViewer(viewer, product, modelConfig(product), () => current === token && open, sceneViewerIntent(product));
       return;
     }
     viewer.innerHTML = `

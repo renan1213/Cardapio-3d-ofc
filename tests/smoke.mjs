@@ -9,7 +9,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hasModel, sceneViewerIntent } from '../src/lib/ar-viewer.js';
-import { supportsImmersiveAr } from '../src/lib/android-ar.js';
+import { ANDROID_AR_ERROR, supportsImmersiveAr } from '../src/lib/android-ar.js';
 import { normalize } from '../src/lib/dom.js';
 
 const dist = path.resolve('dist');
@@ -97,6 +97,7 @@ if (bundlePath) {
   check('bundle contém WebXR no Android e Quick Look no iPhone', bundle.includes('model-viewer') && bundle.includes('webxr') && bundle.includes('quick-look'));
 }
 
+check('mensagem Android corresponde à mensagem exigida', ANDROID_AR_ERROR === 'Não foi possível iniciar a câmera em realidade aumentada neste dispositivo.');
 check('WebXR exige contexto seguro', !(await supportsImmersiveAr({ isSessionSupported: async () => true }, false)));
 check('WebXR detecta suporte imersivo', await supportsImmersiveAr({ isSessionSupported: async (mode) => mode === 'immersive-ar' }, true));
 check('WebXR sem suporte usa alternativa', !(await supportsImmersiveAr({ isSessionSupported: async () => false }, true)));

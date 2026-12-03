@@ -388,8 +388,8 @@ ok(mainJs.includes("from './lib/ar-viewer.js'"), 'main.js: módulo de realidade 
 const androidArJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-ar.js'), 'utf8');
 ok(mainJs.includes('data-open-ar='), 'main.js: botão de realidade aumentada ausente');
 ok(!mainJs.includes('data-open-manual') && !mainJs.includes('initManualCamera'), 'main.js: modo manual não deve aparecer');
-ok(androidArJs.includes("'immersive-ar'") && androidArJs.includes("'ar-modes', 'webxr'"), 'android-ar.js: WebXR deve ser o único modo Android');
-ok(androidArJs.includes("'camera-controls'"), 'android-ar.js: visualização 3D alternativa ausente');
+ok(androidArJs.includes("'immersive-ar'") && androidArJs.includes("'ar-modes', 'webxr'"), 'android-ar.js: alternativa WebXR ausente');
+ok(androidArJs.includes('sceneViewerUrl') && !androidArJs.includes("'camera-controls'"), 'android-ar.js: Scene Viewer AR-only ou ausência de alternativa 3D não verificados');
 ok(arJs.includes('if (!ios && isAndroid())') && arJs.includes('await showAndroidViewer('), 'ar-viewer.js: fluxo Android isolado ausente');
 ok(arJs.includes("import('@google/model-viewer')"), 'ar-viewer.js: integração do model-viewer não encontrada');
 ok(/ar-modes',\s*'quick-look'/.test(arJs), 'ar-viewer.js: Quick Look não configurado para iOS');
