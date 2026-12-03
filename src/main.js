@@ -1,12 +1,11 @@
 import './style.css';
 import menu from './data/menu.json';
-import garrafa from './data/garrafa.json';
-import { $, $$, esc, normalize, webpOf, trapTab, announce } from './lib/dom.js';
+import { $, $$, esc, normalize, webpOf, trapTab, announce, isAndroid } from './lib/dom.js';
 import { ICONS } from './lib/icons.js';
 import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
-import { initArViewer, ensureModelViewer, createModelViewer, whenLoaded, hasModel, modelConfig } from './lib/ar-viewer.js';
+import { initArViewer, hasModel, modelConfig, sceneViewerIntent } from './lib/ar-viewer.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Dados                                                                     */
@@ -58,7 +57,6 @@ app.innerHTML = `
         <ul>
           ${featured.items.length ? '<li><a href="#favoritos">Favoritos</a></li>' : ''}
           <li><a href="#cardapio">Cardápio</a></li>
-          <li><a href="#garrafa">Garrafa em RA</a></li>
         </ul>
       </nav>
       <button class="a11y-trigger" id="a11yTrigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="a11yPanel">
@@ -144,31 +142,6 @@ app.innerHTML = `
       </div>
     </section>
 
-    <section class="bottle" id="garrafa" aria-labelledby="bottleTitle">
-      <div class="bottle__inner">
-        <figure class="bottle__media">
-          <picture>
-            <source type="image/webp" srcset="${esc(garrafa.photoWebp)}">
-            <img src="${esc(garrafa.photo)}" alt="${esc(garrafa.photoAlt)}" width="380" height="900" loading="lazy" decoding="async">
-          </picture>
-          <figcaption>Fotografia original do produto</figcaption>
-        </figure>
-        <div class="bottle__copy">
-          <p class="eyebrow">${esc(garrafa.eyebrow)}</p>
-          <h2 class="bottle__title" id="bottleTitle">${esc(garrafa.name)}</h2>
-          <p class="bottle__desc">${esc(garrafa.description)}</p>
-          <ul class="bottle__details">
-            ${garrafa.details.map((d) => `<li>${ICONS.check}<span>${esc(d)}</span></li>`).join('')}
-          </ul>
-          <button class="btn btn--primary btn--lg" type="button" data-open-ar aria-describedby="bottleArNote">
-            ${ICONS.ar} Ver na minha mesa
-          </button>
-          <p class="bottle__note" id="bottleArNote">
-            Abre a câmera do celular e coloca a garrafa em tamanho aproximado real sobre a sua mesa. Funciona em Android com ARCore (Chrome) e em iPhone/iPad pelo Safari. Em aparelhos sem realidade aumentada, a garrafa aparece em 3D para você girar e aproximar.
-          </p>
-        </div>
-      </div>
-    </section>
   </main>
 
   <footer class="footer">
@@ -250,7 +223,7 @@ function cardHtml(item, index) {
           <img src="${esc(item.photo)}" alt="${esc(item.alt)}" loading="${index < 3 ? 'eager' : 'lazy'}" decoding="async" width="960" height="720">
         </picture>
         ${item.badge ? `<span class="card__badge">${esc(item.badge)}</span>` : ''}
-        ${hasModel(item) ? `<span class="card__3d">${ICONS.cube}<span>3D · RA</span></span>` : ''}
+        ${hasModel(item) ? `<span class="card__3d">${ICONS.ar}<span>Ver na mesa</span></span>` : ''}
       </div>
       <div class="card__body">
         <div class="card__top">
@@ -350,18 +323,6 @@ function detailsHtml(item) {
         <source type="image/webp" srcset="${esc(webpOf(item.photo))}">
         <img src="${esc(item.photo)}" alt="${esc(item.alt)}" width="1200" height="896" decoding="async">
       </picture>
-      ${with3d
-        ? `<div class="sheet__model" id="sheetModel" hidden>
-            <div class="sheet__loader" id="sheetLoader" role="status">
-              <span class="spin" aria-hidden="true"></span>
-              <p>Carregando o modelo 3D ${esc(cfg.of)}…</p>
-            </div>
-          </div>
-          <div class="sheet__switch" role="group" aria-label="Como ver o produto">
-            <button type="button" data-media-mode="photo" aria-pressed="true">Foto</button>
-            <button type="button" data-media-mode="3d" aria-pressed="false">${ICONS.cube}<span>3D</span></button>
-          </div>`
-        : ''}
     </div>
     <div class="sheet__content">
       <p class="sheet__cat">${esc(item.categoryLabel)}</p>
@@ -373,10 +334,11 @@ function detailsHtml(item) {
       </ul>
       ${with3d
         ? `<div class="sheet__ar">
-            <button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">
-              ${ICONS.ar} Ver na minha mesa
-            </button>
-            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Abre a câmera e apoia o ${esc(item.name)} em tamanho real na sua mesa (Android com ARCore no Chrome, iPhone/iPad no Safari). Sem RA, ele abre em 3D para girar e aproximar.</p>
+            ${isAndroid()
+              ? `<a class="btn btn--primary btn--block" href="${esc(sceneViewerIntent(item))}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</a>`
+              : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>`}
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
+            ${new URLSearchParams(location.search).has('ar-indisponivel') ? '<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. No Android, abra esta página no Chrome e atualize o Google Play Services para RA e o aplicativo Google. Seu aparelho também precisa ser compatível com ARCore.</p>' : ''}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
         : ''}
@@ -390,63 +352,10 @@ function detailsHtml(item) {
     </div>`;
 }
 
-/**
- * 3D embutido na ficha: o model-viewer e o GLB só são baixados quando o
- * cliente toca em "3D". Se algo falhar, a foto volta a ser exibida.
- */
-let sheetModelToken = 0;
-let stopSheetModelWait = null;
-
-function setMediaMode(mode) {
-  const media = $('#sheetMedia');
-  if (!media) return;
-  media.dataset.mode = mode;
-  $$('[data-media-mode]', media).forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.mediaMode === mode)));
-  $('.sheet__photo', media).hidden = mode !== 'photo';
-  const stage = $('#sheetModel');
-  if (stage) stage.hidden = mode !== '3d';
-}
-
-async function showSheetModel(item) {
-  const stage = $('#sheetModel');
-  if (!stage) return;
-  setMediaMode('3d');
-  if ($('model-viewer', stage)) return;
-
-  const token = ++sheetModelToken;
-  const fail = (message) => {
-    if (token !== sheetModelToken) return;
-    stopSheetModelWait?.();
-    $('model-viewer', stage)?.remove();
-    setMediaMode('photo');
-    toast(message);
-    announce(message);
-  };
-
-  try {
-    await ensureModelViewer();
-  } catch {
-    fail('Não foi possível carregar o visualizador 3D. Mostrando a foto.');
-    return;
-  }
-  if (token !== sheetModelToken || !state.modalOpen) return;
-
-  const mv = createModelViewer(item);
-  stopSheetModelWait = whenLoaded(mv, () => {
-    if (token !== sheetModelToken) return;
-    $('#sheetLoader')?.remove();
-    announce(`Modelo 3D ${modelConfig(item).of} carregado. Arraste para girar e use pinça ou rolagem para aproximar.`);
-  });
-  mv.addEventListener('error', () => fail('Não foi possível carregar o modelo 3D. Mostrando a foto.'), { once: true });
-  stage.appendChild(mv);
-}
-
 function openDetails(id, trigger) {
   const item = items.find((entry) => entry.id === id);
   if (!item) return;
   state.lastFocus = trigger || document.activeElement;
-  sheetModelToken++;
-  stopSheetModelWait?.();
   modalContent.innerHTML = detailsHtml(item);
   state.detailsItem = item;
   modal.classList.add('is-open');
@@ -464,10 +373,6 @@ function closeDetails() {
   modal.setAttribute('inert', '');
   state.modalOpen = false;
   state.detailsItem = null;
-  sheetModelToken++;
-  stopSheetModelWait?.();
-  // Libera a GPU/memória do 3D embutido assim que a ficha fecha.
-  $('model-viewer', modalContent)?.remove();
   document.body.classList.remove('is-locked');
   if (state.lastFocus instanceof HTMLElement) state.lastFocus.focus({ preventScroll: true });
 }
@@ -538,16 +443,8 @@ document.addEventListener('click', (event) => {
 
   const arBtn = event.target.closest('[data-open-ar]');
   if (arBtn) {
-    const id = arBtn.dataset.openAr;
-    const product = !id || id === garrafa.id ? garrafa : items.find((entry) => entry.id === id);
+    const product = items.find((entry) => entry.id === arBtn.dataset.openAr);
     return arViewer.open(product, arBtn);
-  }
-
-  const modeBtn = event.target.closest('[data-media-mode]');
-  if (modeBtn && state.detailsItem) {
-    if (modeBtn.dataset.mediaMode === '3d') showSheetModel(state.detailsItem);
-    else setMediaMode('photo');
-    return;
   }
 
   const reset = event.target.closest('[data-reset]');

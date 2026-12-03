@@ -37,6 +37,10 @@ export function favoritesHtml(items, { money, warnings = [], dev = false }) {
               decoding="async"
             >
           </picture>
+          <div class="slide__arrows">
+            <button class="carousel__arrow" type="button" data-prev aria-label="Favorito anterior">${ICONS.arrowLeft}</button>
+            <button class="carousel__arrow" type="button" data-next aria-label="Próximo favorito">${ICONS.arrowRight}</button>
+          </div>
         </div>
         <div class="slide__copy">
           <p class="slide__kicker">
@@ -72,6 +76,7 @@ export function favoritesHtml(items, { money, warnings = [], dev = false }) {
         role="tab"
         id="fav-tab-${index}"
         aria-controls="fav-slide-${index}"
+        aria-label="${esc(item.name)} — ${esc(money(item.price))}"
         aria-selected="${index === 0}"
         tabindex="${index === 0 ? '0' : '-1'}"
         data-goto="${index}"
@@ -107,15 +112,9 @@ export function favoritesHtml(items, { money, warnings = [], dev = false }) {
           </div>
 
           <div class="carousel__nav">
-            <button class="carousel__arrow" type="button" data-prev aria-label="Favorito anterior">
-              ${ICONS.arrowLeft}
-            </button>
             <div class="carousel__tabs" role="tablist" aria-label="Escolha um dos favoritos">
               ${tabs}
             </div>
-            <button class="carousel__arrow" type="button" data-next aria-label="Próximo favorito">
-              ${ICONS.arrowRight}
-            </button>
           </div>
           <p class="carousel__hint">Use as setas, os indicadores, as teclas ← → ou deslize para o lado.</p>
         </div>
@@ -169,8 +168,14 @@ export function initCarousel(root, items) {
     }
   };
 
-  $('[data-prev]', carousel)?.addEventListener('click', () => goTo(current - 1));
-  $('[data-next]', carousel)?.addEventListener('click', () => goTo(current + 1));
+  $$('[data-prev]', carousel).forEach((button) => button.addEventListener('click', () => {
+    goTo(current - 1);
+    $('[data-prev]', slides[current])?.focus({ preventScroll: true });
+  }));
+  $$('[data-next]', carousel).forEach((button) => button.addEventListener('click', () => {
+    goTo(current + 1);
+    $('[data-next]', slides[current])?.focus({ preventScroll: true });
+  }));
 
   tabs.forEach((tab) => {
     tab.addEventListener('click', () => goTo(Number(tab.dataset.goto)));
