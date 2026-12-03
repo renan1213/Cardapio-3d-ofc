@@ -6,7 +6,6 @@ import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig, sceneViewerIntent } from './lib/ar-viewer.js';
-import { initManualCamera } from './lib/manual-camera.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Dados                                                                     */
@@ -324,9 +323,8 @@ function detailsHtml(item) {
             ${isAndroid()
               ? `<a class="btn btn--primary btn--block" href="${esc(sceneViewerIntent(item))}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</a>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>`}
-            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.${isAndroid() ? ' Se abrir em 3D, toque em “Ver no seu espaço” para abrir a câmera. Caso a opção não apareça, seu aparelho pode não ser compatível com RA.' : ''}</p>
-            ${isAndroid() ? `<button class="btn btn--outline btn--block" type="button" data-open-manual="${esc(item.id)}">Usar câmera no modo manual</button><p class="sheet__ar-note">Alternativa sem rastreamento da mesa: posicione e ajuste o tamanho do modelo manualmente.</p>` : ''}
-            ${new URLSearchParams(location.search).has('ar-indisponivel') ? '<p class="sheet__ar-note" role="status">Não foi possível abrir o visualizador do Google. Abra esta página diretamente no Chrome, fora de outros aplicativos, e atualize o aplicativo Google e o Google Play Services para RA. O aparelho precisa ser compatível com ARCore.</p>' : ''}
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.${isAndroid() ? ' No Android, abra o site publicado diretamente no Chrome: a prévia protegida e navegadores dentro de outros aplicativos podem impedir a realidade aumentada.' : ''}</p>
+            ${new URLSearchParams(location.search).has('ar-indisponivel') ? '<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>' : ''}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
         : ''}
@@ -424,15 +422,8 @@ searchClear.addEventListener('click', () => {
 });
 
 const arViewer = initArViewer();
-const manualCamera = initManualCamera();
 
 document.addEventListener('click', (event) => {
-  const manualBtn = event.target.closest('[data-open-manual]');
-  if (manualBtn) {
-    const product = items.find((entry) => entry.id === manualBtn.dataset.openManual);
-    return manualCamera.open(product, manualBtn);
-  }
-
   const details = event.target.closest('[data-details]');
   if (details) return openDetails(details.dataset.details, details);
 
@@ -456,7 +447,7 @@ modal.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (!state.modalOpen || manualCamera.isOpen()) return;
+  if (!state.modalOpen) return;
   if (event.key === 'Escape') closeDetails();
   else if (event.key === 'Tab') trapTab(event, modal);
 });

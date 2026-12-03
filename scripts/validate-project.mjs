@@ -386,6 +386,8 @@ const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 ok(mainJs.includes("from './lib/ar-viewer.js'"), 'main.js: módulo de realidade aumentada não encontrado');
 ok(mainJs.includes('sceneViewerIntent(item)'), 'main.js: link direto ao Scene Viewer no Android ausente');
+ok(!mainJs.includes('data-open-manual') && !mainJs.includes('initManualCamera'), 'main.js: modo manual não deve aparecer');
+ok(arJs.includes("mode: 'ar_only'") && arJs.includes('package=com.google.ar.core;'), 'ar-viewer.js: Android deve abrir AR diretamente pelo ARCore');
 ok(arJs.includes("import('@google/model-viewer')"), 'ar-viewer.js: integração do model-viewer não encontrada');
 ok(/ar-modes',\s*'quick-look'/.test(arJs), 'ar-viewer.js: Quick Look não configurado para iOS');
 ok(/ar-placement',\s*'floor'/.test(arJs), 'ar-viewer.js: posicionamento sobre superfície não configurado');

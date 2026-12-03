@@ -30,11 +30,11 @@ export function sceneViewerIntent(product) {
   fallback.searchParams.set('ar-indisponivel', '1');
   const params = new URLSearchParams({
     file: new URL(modelConfig(product).glb, location.href).href,
-    mode: 'ar_preferred',
+    mode: 'ar_only',
     title: product.name,
     resizable: 'false',
   });
-  return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallback.href)};end;`;
+  return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallback.href)};end;`;
 }
 
 function loadQr(container, url) {
