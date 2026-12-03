@@ -80,18 +80,7 @@ export function favoritesHtml(items, { money, warnings = [], dev = false }) {
         aria-selected="${index === 0}"
         tabindex="${index === 0 ? '0' : '-1'}"
         data-goto="${index}"
-      >
-        <span class="thumb__img" aria-hidden="true">
-          <picture>
-            <source type="image/webp" srcset="${esc(webpOf(item.photo))}">
-            <img src="${esc(item.photo)}" alt="" width="120" height="90" loading="lazy" decoding="async">
-          </picture>
-        </span>
-        <span class="thumb__text">
-          <span class="thumb__name">${esc(item.name)}</span>
-          <span class="thumb__price">${esc(money(item.price))}</span>
-        </span>
-      </button>`
+      ></button>`
     )
     .join('');
 

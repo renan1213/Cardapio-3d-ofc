@@ -94,20 +94,6 @@ app.innerHTML = `
           </dl>
         </div>
 
-        <figure class="hero__visual">
-          <picture>
-            <source type="image/webp" srcset="/media/hero/hero-burger.webp">
-            <img
-              class="hero__img"
-              src="/media/hero/hero-burger.jpg"
-              alt="Hambúrguer artesanal com blend bovino grelhado, cheddar derretido escorrendo, bacon crocante e cebola caramelizada no pão brioche, sobre tábua de madeira escura"
-              width="1200" height="1200"
-              fetchpriority="high"
-              decoding="async"
-            >
-          </picture>
-          <figcaption class="hero__caption">Foto ilustrativa</figcaption>
-        </figure>
       </div>
     </section>
 

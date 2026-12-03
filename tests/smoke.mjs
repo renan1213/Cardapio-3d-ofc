@@ -85,10 +85,7 @@ check('GLB do X-Bacon servido', glb.status === 200 && glbBytes.toString('ascii',
 check('GLB com Content-Type correto', /gltf-binary|octet-stream/.test(glb.type), glb.type);
 
 // 3b. foto do hero
-const hero = await get('/media/hero/hero-burger.webp');
-const heroBytes = Buffer.from(hero.body);
-check('foto WebP do hero servida', hero.status === 200 && heroBytes.toString('ascii', 0, 4) === 'RIFF' && heroBytes.toString('ascii', 8, 12) === 'WEBP');
-check('HTML pré-carrega a foto do hero', html.includes('/media/hero/hero-burger.webp'));
+check('HTML não pré-carrega a foto removida do hero', !html.includes('/media/hero/hero-burger.webp'));
 
 // 4. bundle contém os dados e a integração 3D
 const bundlePath = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1];
