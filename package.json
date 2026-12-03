@@ -14,6 +14,7 @@
     "photos:webp": "node scripts/optimize-photos.mjs",
     "video": "node scripts/encode-dish-video.mjs",
     "ground": "node scripts/ground-model.mjs",
+    "enhance": "node scripts/enhance-model.mjs",
     "test": "node scripts/validate-project.mjs && vite build && node tests/smoke.mjs"
   },
   "dependencies": {
@@ -21,6 +22,10 @@
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "three": "0.163.0",
+    "three-subdivide": "^1.1.5",
     "vite": "5.4.11"
   }
 }

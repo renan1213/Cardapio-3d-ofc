@@ -52,17 +52,20 @@
       "model3d": {
         "status": "ready",
         "glb": "/models/x-bacon/model.glb",
+        "original": "source-models/x-bacon/hamburger-530.original.glb",
+        "ofLabel": "do hambúrguer",
+        "shareHash": "#produto=x-bacon",
         "demo": true,
         "realSizeCm": {
-          "width": 12.1,
+          "width": 11.9,
           "height": 9.4,
-          "depth": 11.9
+          "depth": 11.7
         },
         "fidelityNote": "Modelo 3D demonstrativo de hambúrguer (licença CC0), usado para você testar o 3D e a realidade aumentada. Ainda não é o modelo exato do nosso X-Bacon.",
         "viewer": {
           "cameraOrbit": "18deg 73deg 95%",
           "fieldOfView": "24deg",
-          "exposure": 1.12,
+          "exposure": 1,
           "shadowIntensity": 1.4,
           "shadowSoftness": 0.8,
           "toneMapping": "neutral"
