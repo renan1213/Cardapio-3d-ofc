@@ -2,14 +2,18 @@ import { $, esc, isIOS, isAndroid, prefersReducedMotion, trapTab, announce } fro
 import { ICONS } from './icons.js';
 
 /**
- * Visualizador da Garrafa HIIEE: realidade aumentada com o GLB original.
+ * Visualizador 3D / realidade aumentada compartilhado por todos os produtos
+ * (Garrafa HIIEE, X-Bacon e os próximos). Cada produto traz a própria
+ * configuração em `model3d` (arquivo, câmera, luz, tamanho, textos).
  *
  * - Nada de 3D é baixado na abertura da página: o model-viewer (biblioteca) e
- *   o GLB só são carregados quando o cliente toca em "Ver na minha mesa".
- * - Android: Scene Viewer (ARCore) primeiro — só apoia o objeto depois de achar
- *   a mesa e o mantém ancorado; WebXR como alternativa.
- * - iPhone/iPad: Quick Look (Safari). O model-viewer gera o USDZ a partir do GLB.
- * - Sem RA: o mesmo modelo fica disponível em 3D interativo como alternativa.
+ *   o GLB só são carregados quando o cliente pede o 3D daquele produto.
+ * - Android: Scene Viewer (ARCore) primeiro — detecta a mesa, mostra o
+ *   indicador de superfície, espera o toque para apoiar o objeto e o mantém
+ *   ancorado no ambiente; WebXR como alternativa.
+ * - iPhone/iPad: Quick Look (ARKit, Safari). O model-viewer gera o USDZ a
+ *   partir do mesmo GLB.
+ * - Sem RA: o mesmo modelo fica disponível em 3D interativo.
  */
 
 const state = {
@@ -20,7 +24,7 @@ const state = {
   readyTimer: null,
 };
 
-function ensureModelViewer() {
+export function ensureModelViewer() {
   state.mvPromise ??= (async () => {
     await import('@google/model-viewer');
     await customElements.whenDefined('model-viewer');
@@ -32,24 +36,54 @@ function ensureModelViewer() {
   return state.mvPromise;
 }
 
+/** Configuração 3D normalizada de um produto (garrafa usa approxSizeCm/sizeNote, cardápio usa realSizeCm/fidelityNote). */
+export function modelConfig(product) {
+  const m = product?.model3d || {};
+  return {
+    glb: m.glb,
+    size: m.approxSizeCm || m.realSizeCm || null,
+    note: m.sizeNote || m.fidelityNote || '',
+    viewer: m.viewer || {},
+    of: m.ofLabel || 'do produto',
+    shareHash: m.shareHash || '#topo',
+  };
+}
+
+export function hasModel(product) {
+  const m = product?.model3d;
+  return Boolean(m && m.glb && (m.status === undefined || m.status === 'ready'));
+}
+
+const shareUrl = (cfg) => new URL(`/${cfg.shareHash}`, location.href).href;
+
 /** URL de intent do Scene Viewer (ARCore) — plano B do AR no Android. */
 export function sceneViewerIntent(product) {
-  const file = new URL(product.model3d.glb, location.href).href;
-  const fallback = new URL('/#garrafa', location.href).href;
+  const cfg = modelConfig(product);
+  const file = new URL(cfg.glb, location.href).href;
   const params = new URLSearchParams({ mode: 'ar_preferred', title: product.name, resizable: 'false' });
   return (
     `intent://arvr.google.com/scene-viewer/1.2?${params.toString()}&file=${encodeURIComponent(file)}` +
     '#Intent;scheme=https;package=com.google.android.googlequicksearchbox;' +
-    `action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallback)};end;`
+    `action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(shareUrl(cfg))};end;`
   );
 }
 
-function loadQr(container) {
+/** A permissão de câmera só é consultável em alguns navegadores; "denied" é o único estado que bloqueia. */
+async function cameraDenied() {
+  try {
+    const status = await navigator.permissions?.query({ name: 'camera' });
+    return status?.state === 'denied';
+  } catch {
+    return false;
+  }
+}
+
+function loadQr(container, url) {
   const canvas = container && $('canvas', container);
   if (!canvas) return;
   import('qrcode')
     .then(({ default: QRCode }) =>
-      QRCode.toCanvas(canvas, new URL('/#garrafa', location.href).href, {
+      QRCode.toCanvas(canvas, url, {
         margin: 1,
         width: 192,
         color: { dark: '#0a0908', light: '#ffffff' },
@@ -58,15 +92,74 @@ function loadQr(container) {
     .catch(() => container.remove());
 }
 
-function viewerHtml(product) {
-  const size = product.model3d.approxSizeCm;
+/**
+ * Cria o <model-viewer> configurado para o produto. Usado no visualizador em
+ * tela cheia (com RA) e no 3D embutido na ficha do produto (sem RA).
+ */
+export function createModelViewer(product, { ar = false } = {}) {
+  const cfg = modelConfig(product);
+  const v = cfg.viewer;
+  const mv = document.createElement('model-viewer');
+  mv.setAttribute('src', cfg.glb);
+  mv.setAttribute('alt', `Modelo 3D ${cfg.of}: ${product.name}. ${product.description}`);
+  mv.setAttribute('loading', 'eager');
+  mv.setAttribute('reveal', 'auto');
+  mv.setAttribute('camera-controls', '');
+  mv.setAttribute('touch-action', 'pan-y');
+  mv.setAttribute('interaction-prompt', 'none');
+  if (!prefersReducedMotion()) {
+    mv.setAttribute('auto-rotate', '');
+    mv.setAttribute('auto-rotate-delay', '1500');
+    mv.setAttribute('rotation-per-second', '16deg');
+  }
+  mv.setAttribute('environment-image', '/env/studio_small_03_1k.hdr');
+  mv.setAttribute('tone-mapping', v.toneMapping || 'neutral');
+  mv.setAttribute('exposure', String(v.exposure ?? 1.05));
+  mv.setAttribute('shadow-intensity', String(v.shadowIntensity ?? 1.2));
+  mv.setAttribute('shadow-softness', String(v.shadowSoftness ?? 0.85));
+  mv.setAttribute('camera-orbit', v.cameraOrbit || '-24deg 78deg 105%');
+  mv.setAttribute('camera-target', v.cameraTarget || 'auto auto auto');
+  mv.setAttribute('field-of-view', v.fieldOfView || '26deg');
+  mv.setAttribute('min-camera-orbit', 'auto 20deg 45%');
+  mv.setAttribute('max-camera-orbit', 'auto 100deg 220%');
+  if (ar) {
+    // GLB em metros, base em Y = 0 e escala fixa: o objeto é apoiado na mesa
+    // em tamanho real e não pode ser redimensionado com pinça.
+    mv.setAttribute('ar', '');
+    mv.setAttribute('ar-modes', 'scene-viewer webxr quick-look');
+    mv.setAttribute('ar-placement', 'floor');
+    mv.setAttribute('ar-scale', 'fixed');
+    mv.setAttribute('xr-environment', '');
+  }
+  return mv;
+}
+
+/** Chama onReady uma única vez quando o GLB terminou de carregar. */
+export function whenLoaded(mv, onReady) {
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearInterval(timer);
+    onReady();
+  };
+  mv.addEventListener('load', finish, { once: true });
+  const timer = setInterval(() => {
+    if (mv.loaded) finish();
+    if (!mv.isConnected) clearInterval(timer);
+  }, 250);
+  return () => clearInterval(timer);
+}
+
+function viewerHtml(product, cfg) {
+  const size = cfg.size;
   return `
     <div class="viewer__top">
       <div class="viewer__titles">
         <p class="viewer__kind">Realidade aumentada</p>
         <h2 class="viewer__name" id="viewerTitle">${esc(product.name)}</h2>
       </div>
-      <button class="btn btn--ghost btn--sm viewer__close" type="button" data-viewer-close aria-label="Fechar visualizador da ${esc(product.name)}">
+      <button class="btn btn--ghost btn--sm viewer__close" type="button" data-viewer-close aria-label="Fechar visualizador ${esc(cfg.of)}">
         ${ICONS.close} Fechar
       </button>
     </div>
@@ -74,7 +167,7 @@ function viewerHtml(product) {
     <div class="viewer__stage" id="viewerStage">
       <div class="viewer__loader" id="viewerLoader" role="status">
         <span class="spin" aria-hidden="true"></span>
-        <p>Carregando o modelo 3D da garrafa…</p>
+        <p>Carregando o modelo 3D ${esc(cfg.of)}…</p>
       </div>
       <div class="viewer__tools">
         <button class="tool" type="button" id="toggleRotate" aria-pressed="false" aria-label="Girar automaticamente" title="Girar automaticamente">${ICONS.rotate}</button>
@@ -92,7 +185,7 @@ function viewerHtml(product) {
             <button class="btn btn--primary" type="button" id="arAction" disabled>${ICONS.ar} Ver na minha mesa</button>
           </div>
           <p class="viewer__hint" id="viewerHint" aria-live="polite">${ICONS.cube}<span><strong>Gire e aproxime:</strong> arraste com o dedo ou mouse; use pinça ou rolagem para zoom. Pelo teclado, use as setas depois de focar o modelo.</span></p>
-          <p class="viewer__demo">${esc(product.model3d.sizeNote)}</p>
+          ${cfg.note ? `<p class="viewer__demo">${esc(cfg.note)}</p>` : ''}
         </div>
         <div class="viewer__qr" id="viewerQr">
           <div class="viewer__qr-inner">
@@ -104,35 +197,38 @@ function viewerHtml(product) {
     </div>`;
 }
 
-export function initArViewer(product) {
+export function initArViewer() {
   const viewer = $('#viewer');
-  if (!viewer) return { open: () => {} };
+  if (!viewer) return { open: () => {}, close: () => {}, isOpen: () => false };
 
   const close = () => {
     if (!state.open) return;
     state.token++;
     state.open = false;
-    if (state.readyTimer) clearInterval(state.readyTimer);
+    state.readyTimer?.();
     state.readyTimer = null;
     viewer.classList.remove('is-open');
     viewer.setAttribute('aria-hidden', 'true');
     viewer.setAttribute('inert', '');
     viewer.innerHTML = '';
-    document.body.classList.remove('is-locked');
+    // A ficha do produto pode continuar aberta por baixo.
+    if (!document.querySelector('.overlay.is-open')) document.body.classList.remove('is-locked');
     state.lastFocus?.focus?.({ preventScroll: true });
   };
 
-  const open = async (trigger) => {
+  const open = async (product, trigger) => {
+    if (!hasModel(product)) return;
+    const cfg = modelConfig(product);
     state.lastFocus = trigger || document.activeElement;
     const token = ++state.token;
 
-    viewer.innerHTML = viewerHtml(product);
+    viewer.innerHTML = viewerHtml(product, cfg);
     viewer.classList.add('is-open');
     viewer.setAttribute('aria-hidden', 'false');
     viewer.removeAttribute('inert');
     state.open = true;
     document.body.classList.add('is-locked');
-    loadQr($('#viewerQr'));
+    loadQr($('#viewerQr'), shareUrl(cfg));
     requestAnimationFrame(() => $('[data-viewer-close]', viewer)?.focus({ preventScroll: true }));
 
     try {
@@ -146,87 +242,52 @@ export function initArViewer(product) {
     }
     if (token !== state.token || !state.open) return;
 
-    const v = product.model3d.viewer || {};
+    const v = cfg.viewer;
     const stage = $('#viewerStage');
     const arAction = $('#arAction');
     const hint = $('#viewerHint');
+    const mv = createModelViewer(product, { ar: true });
+    if (mv.hasAttribute('auto-rotate')) $('#toggleRotate')?.setAttribute('aria-pressed', 'true');
 
-    const mv = document.createElement('model-viewer');
-    mv.setAttribute('src', product.model3d.glb);
-    mv.setAttribute('alt', `Modelo 3D da ${product.name}: ${product.description}`);
-    mv.setAttribute('loading', 'eager');
-    mv.setAttribute('reveal', 'auto');
-    mv.setAttribute('camera-controls', '');
-    mv.setAttribute('touch-action', 'pan-y');
-    mv.setAttribute('interaction-prompt', 'none');
-    if (!prefersReducedMotion()) {
-      mv.setAttribute('auto-rotate', '');
-      mv.setAttribute('auto-rotate-delay', '1500');
-      mv.setAttribute('rotation-per-second', '16deg');
-      $('#toggleRotate')?.setAttribute('aria-pressed', 'true');
-    }
-    mv.setAttribute('environment-image', '/env/studio_small_03_1k.hdr');
-    mv.setAttribute('tone-mapping', v.toneMapping || 'neutral');
-    mv.setAttribute('exposure', String(v.exposure ?? 1.05));
-    mv.setAttribute('shadow-intensity', String(v.shadowIntensity ?? 1.2));
-    mv.setAttribute('shadow-softness', String(v.shadowSoftness ?? 0.85));
-    mv.setAttribute('camera-orbit', v.cameraOrbit || '-24deg 78deg 105%');
-    mv.setAttribute('field-of-view', v.fieldOfView || '26deg');
-    mv.setAttribute('min-camera-orbit', 'auto 20deg 45%');
-    mv.setAttribute('max-camera-orbit', 'auto 100deg 220%');
-    // AR: GLB original em metros, origem no centro da base (Y = 0) e escala real.
-    mv.setAttribute('ar', '');
-    mv.setAttribute('ar-modes', 'scene-viewer webxr quick-look');
-    mv.setAttribute('ar-placement', 'floor');
-    mv.setAttribute('ar-scale', 'fixed');
-    mv.setAttribute('xr-environment', '');
+    const setHint = (icon, html) => {
+      hint.innerHTML = `${icon}<span>${html}</span>`;
+    };
 
-    let ready = false;
-    const markReady = () => {
-      if (ready || token !== state.token) return;
-      ready = true;
-      if (state.readyTimer) clearInterval(state.readyTimer);
-      state.readyTimer = null;
+    state.readyTimer = whenLoaded(mv, () => {
+      if (token !== state.token) return;
       $('#viewerLoader')?.remove();
       arAction?.removeAttribute('disabled');
 
       if (mv.canActivateAR) {
-        hint.innerHTML = `${ICONS.ar}<span><strong>Pronto.</strong> Toque em “Ver na minha mesa”, aponte a câmera para a mesa e mova o celular devagar até a superfície ser detectada.</span>`;
+        setHint(ICONS.ar, '<strong>Pronto.</strong> Toque em “Ver na minha mesa”, aponte a câmera para a mesa e mova o celular devagar até a superfície ser detectada. Depois toque na mesa para apoiar.');
       } else {
         const message = isIOS()
           ? 'No iPhone/iPad a RA abre pelo Quick Look, no Safari. Se você abriu por Instagram, WhatsApp ou Facebook, abra este link no Safari.'
           : isAndroid()
-            ? 'Este navegador não liberou a RA. Use o Chrome com o Google Play Services for AR (ARCore) instalado. Enquanto isso, explore a garrafa em 3D aqui.'
-            : 'Este aparelho não oferece RA. Explore a garrafa em 3D aqui ou abra a página no celular pelo QR Code.';
-        hint.innerHTML = `${ICONS.info}<span><strong>RA indisponível neste aparelho.</strong> ${esc(message)}</span>`;
+            ? 'Este navegador não liberou a RA. Use o Chrome com o Google Play Services for AR (ARCore) instalado. Enquanto isso, explore em 3D aqui.'
+            : 'Este aparelho não oferece RA. Explore em 3D aqui ou abra a página no celular pelo QR Code.';
+        setHint(ICONS.info, `<strong>RA indisponível neste aparelho.</strong> ${esc(message)}`);
       }
-      announce(`Modelo 3D da ${product.name} carregado.`);
-    };
-
-    mv.addEventListener('load', markReady, { once: true });
-    state.readyTimer = setInterval(() => {
-      if (mv.loaded) markReady();
-      if (!state.open && state.readyTimer) {
-        clearInterval(state.readyTimer);
-        state.readyTimer = null;
-      }
-    }, 250);
+      announce(`Modelo 3D ${cfg.of} carregado.`);
+    });
 
     mv.addEventListener(
       'error',
       () => {
         if (token !== state.token) return;
+        state.readyTimer?.();
+        const html = `${ICONS.info}<p>Não foi possível carregar o modelo 3D ${esc(cfg.of)}.<br>Tente novamente em instantes.</p>`;
         const loader = $('#viewerLoader');
-        const html = `${ICONS.info}<p>Não foi possível carregar o modelo 3D da garrafa.<br>Tente novamente em instantes.</p>`;
         if (loader) loader.innerHTML = html;
-        announce('Erro ao carregar o modelo 3D da garrafa.');
+        mv.remove();
+        announce(`Erro ao carregar o modelo 3D ${cfg.of}.`);
       },
       { once: true }
     );
 
     mv.addEventListener('ar-status', (event) => {
       if (event.detail?.status === 'failed') {
-        hint.innerHTML = `${ICONS.info}<span><strong>A RA não iniciou.</strong> Verifique a permissão da câmera e tente de novo em um lugar bem iluminado.</span>`;
+        setHint(ICONS.info, '<strong>A RA não iniciou.</strong> Verifique a permissão da câmera e tente de novo em um lugar bem iluminado.');
         announce('A realidade aumentada não iniciou.');
       }
     });
@@ -245,6 +306,11 @@ export function initArViewer(product) {
     });
 
     arAction?.addEventListener('click', async () => {
+      if (await cameraDenied()) {
+        setHint(ICONS.info, '<strong>Câmera bloqueada.</strong> Libere o acesso à câmera nas configurações do navegador para este site e toque de novo em “Ver na minha mesa”.');
+        announce('Acesso à câmera bloqueado.');
+        return;
+      }
       if (!mv.canActivateAR) {
         if (isAndroid()) {
           window.location.href = sceneViewerIntent(product);
@@ -267,10 +333,17 @@ export function initArViewer(product) {
     if (event.target.closest('[data-viewer-close]')) close();
   });
 
+  // Registrado antes dos atalhos da ficha: com o visualizador aberto por cima,
+  // Esc/Tab pertencem só a ele.
   document.addEventListener('keydown', (event) => {
     if (!state.open) return;
-    if (event.key === 'Escape') close();
-    else if (event.key === 'Tab') trapTab(event, viewer);
+    if (event.key === 'Escape') {
+      close();
+      event.stopImmediatePropagation();
+    } else if (event.key === 'Tab') {
+      trapTab(event, viewer);
+      event.stopImmediatePropagation();
+    }
   });
 
   return { open, close, isOpen: () => state.open };

@@ -15,7 +15,13 @@
   "model3d": {
     "glb": "/models/garrafa-hiiee/model.glb",
     "original": "source-models/garrafa-hiiee/garrafa_hiiee.original.glb",
-    "approxSizeCm": { "width": 11.5, "height": 30.5, "depth": 10.7 },
+    "ofLabel": "da garrafa",
+    "shareHash": "#garrafa",
+    "approxSizeCm": {
+      "width": 11.5,
+      "height": 30.5,
+      "depth": 10.7
+    },
     "sizeNote": "Escala estimada a partir das fotos (corpo com cerca de 8,5 cm de diâmetro). Não é uma medida oficial do fabricante.",
     "viewer": {
       "cameraOrbit": "-24deg 78deg 105%",

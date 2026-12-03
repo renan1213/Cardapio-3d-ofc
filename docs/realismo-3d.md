@@ -34,6 +34,26 @@ Nenhum ajuste de luz transforma um asset de jogo em foto de produto.
 Custo medido: o visualizador abre em ~0,4 s em máquina com GPU (o HDR é baixado só
 quando o 3D é aberto e fica em cache).
 
+## Melhoria do GLB (`npm run enhance`)
+
+`scripts/enhance-model.mjs` gera `public/models/x-bacon/model.glb` a partir do
+original (que não é alterado — o validador confere o SHA-1):
+
+| Item | Antes | Depois |
+| --- | --- | --- |
+| Triângulos | 2.256 | 38.912 (subdivisão de Loop, 2 níveis) |
+| Silhueta | facetada | arredondada (pão, carne e queijo) |
+| Base color | lavado, pão rosado | contraste/saturação/gama corrigidos |
+| Normal map | escala 1,0 (enrugado) | escala 0,7 |
+| Metalness | indefinido | 0 no arquivo (vale para Scene Viewer e Quick Look) |
+| Texturas | 3 × PNG (3,9 MB) | 3 × JPEG q2 (1,6 MB) |
+| Arquivo | 4,0 MB | 2,8 MB |
+| Tamanho real | 12,1 × 9,4 × 11,8 cm | 11,9 × 9,4 × 11,7 cm, base em Y = 0 |
+
+Os UVs são interpolados (não suavizados), então as texturas não rasgam nas costuras.
+A subdivisão melhora a forma, mas não cria detalhe novo: o realismo máximo
+continua dependendo de um modelo feito a partir do hambúrguer real (abaixo).
+
 ## O que ainda não é "o prato mesmo"
 
 Para o hambúrguer 3D ser idêntico ao que o cliente recebe, é necessário um **modelo

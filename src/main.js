@@ -6,7 +6,7 @@ import { ICONS } from './lib/icons.js';
 import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
-import { initArViewer } from './lib/ar-viewer.js';
+import { initArViewer, ensureModelViewer, createModelViewer, whenLoaded, hasModel, modelConfig } from './lib/ar-viewer.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Dados                                                                     */
@@ -33,6 +33,7 @@ const state = {
   query: '',
   lastFocus: null,
   modalOpen: false,
+  detailsItem: null,
 };
 
 /* -------------------------------------------------------------------------- */
@@ -249,6 +250,7 @@ function cardHtml(item, index) {
           <img src="${esc(item.photo)}" alt="${esc(item.alt)}" loading="${index < 3 ? 'eager' : 'lazy'}" decoding="async" width="960" height="720">
         </picture>
         ${item.badge ? `<span class="card__badge">${esc(item.badge)}</span>` : ''}
+        ${hasModel(item) ? `<span class="card__3d">${ICONS.cube}<span>3D · RA</span></span>` : ''}
       </div>
       <div class="card__body">
         <div class="card__top">
@@ -340,12 +342,26 @@ const modalSheet = $('.sheet', modal);
 const modalContent = $('#modalContent');
 
 function detailsHtml(item) {
+  const with3d = hasModel(item);
+  const cfg = with3d ? modelConfig(item) : null;
   return `
-    <div class="sheet__media">
-      <picture>
+    <div class="sheet__media" id="sheetMedia" data-mode="photo">
+      <picture class="sheet__photo">
         <source type="image/webp" srcset="${esc(webpOf(item.photo))}">
         <img src="${esc(item.photo)}" alt="${esc(item.alt)}" width="1200" height="896" decoding="async">
       </picture>
+      ${with3d
+        ? `<div class="sheet__model" id="sheetModel" hidden>
+            <div class="sheet__loader" id="sheetLoader" role="status">
+              <span class="spin" aria-hidden="true"></span>
+              <p>Carregando o modelo 3D ${esc(cfg.of)}…</p>
+            </div>
+          </div>
+          <div class="sheet__switch" role="group" aria-label="Como ver o produto">
+            <button type="button" data-media-mode="photo" aria-pressed="true">Foto</button>
+            <button type="button" data-media-mode="3d" aria-pressed="false">${ICONS.cube}<span>3D</span></button>
+          </div>`
+        : ''}
     </div>
     <div class="sheet__content">
       <p class="sheet__cat">${esc(item.categoryLabel)}</p>
@@ -355,6 +371,15 @@ function detailsHtml(item) {
       <ul class="sheet__ingredients">
         ${(item.ingredients || []).map((ing) => `<li>${esc(ing)}</li>`).join('')}
       </ul>
+      ${with3d
+        ? `<div class="sheet__ar">
+            <button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">
+              ${ICONS.ar} Ver na minha mesa
+            </button>
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Abre a câmera e apoia o ${esc(item.name)} em tamanho real na sua mesa (Android com ARCore no Chrome, iPhone/iPad no Safari). Sem RA, ele abre em 3D para girar e aproximar.</p>
+            ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
+          </div>`
+        : ''}
       ${item.photoSource === 'ai-demo'
         ? `<p class="sheet__note">${ICONS.info}<span>Foto ilustrativa (imagem demonstrativa). O prato servido pode ter aparência diferente.</span></p>`
         : ''}
@@ -365,11 +390,65 @@ function detailsHtml(item) {
     </div>`;
 }
 
+/**
+ * 3D embutido na ficha: o model-viewer e o GLB só são baixados quando o
+ * cliente toca em "3D". Se algo falhar, a foto volta a ser exibida.
+ */
+let sheetModelToken = 0;
+let stopSheetModelWait = null;
+
+function setMediaMode(mode) {
+  const media = $('#sheetMedia');
+  if (!media) return;
+  media.dataset.mode = mode;
+  $$('[data-media-mode]', media).forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.mediaMode === mode)));
+  $('.sheet__photo', media).hidden = mode !== 'photo';
+  const stage = $('#sheetModel');
+  if (stage) stage.hidden = mode !== '3d';
+}
+
+async function showSheetModel(item) {
+  const stage = $('#sheetModel');
+  if (!stage) return;
+  setMediaMode('3d');
+  if ($('model-viewer', stage)) return;
+
+  const token = ++sheetModelToken;
+  const fail = (message) => {
+    if (token !== sheetModelToken) return;
+    stopSheetModelWait?.();
+    $('model-viewer', stage)?.remove();
+    setMediaMode('photo');
+    toast(message);
+    announce(message);
+  };
+
+  try {
+    await ensureModelViewer();
+  } catch {
+    fail('Não foi possível carregar o visualizador 3D. Mostrando a foto.');
+    return;
+  }
+  if (token !== sheetModelToken || !state.modalOpen) return;
+
+  const mv = createModelViewer(item);
+  stopSheetModelWait = whenLoaded(mv, () => {
+    if (token !== sheetModelToken) return;
+    $('#sheetLoader')?.remove();
+    announce(`Modelo 3D ${modelConfig(item).of} carregado. Arraste para girar e use pinça ou rolagem para aproximar.`);
+  });
+  mv.addEventListener('error', () => fail('Não foi possível carregar o modelo 3D. Mostrando a foto.'), { once: true });
+  stage.appendChild(mv);
+}
+
 function openDetails(id, trigger) {
   const item = items.find((entry) => entry.id === id);
   if (!item) return;
   state.lastFocus = trigger || document.activeElement;
+  sheetModelToken++;
+  stopSheetModelWait?.();
   modalContent.innerHTML = detailsHtml(item);
+  state.detailsItem = item;
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   modal.removeAttribute('inert');
@@ -384,6 +463,11 @@ function closeDetails() {
   modal.setAttribute('aria-hidden', 'true');
   modal.setAttribute('inert', '');
   state.modalOpen = false;
+  state.detailsItem = null;
+  sheetModelToken++;
+  stopSheetModelWait?.();
+  // Libera a GPU/memória do 3D embutido assim que a ficha fecha.
+  $('model-viewer', modalContent)?.remove();
   document.body.classList.remove('is-locked');
   if (state.lastFocus instanceof HTMLElement) state.lastFocus.focus({ preventScroll: true });
 }
@@ -446,14 +530,25 @@ searchClear.addEventListener('click', () => {
   searchInput.focus();
 });
 
-const arViewer = initArViewer(garrafa);
+const arViewer = initArViewer();
 
 document.addEventListener('click', (event) => {
   const details = event.target.closest('[data-details]');
   if (details) return openDetails(details.dataset.details, details);
 
   const arBtn = event.target.closest('[data-open-ar]');
-  if (arBtn) return arViewer.open(arBtn);
+  if (arBtn) {
+    const id = arBtn.dataset.openAr;
+    const product = !id || id === garrafa.id ? garrafa : items.find((entry) => entry.id === id);
+    return arViewer.open(product, arBtn);
+  }
+
+  const modeBtn = event.target.closest('[data-media-mode]');
+  if (modeBtn && state.detailsItem) {
+    if (modeBtn.dataset.mediaMode === '3d') showSheetModel(state.detailsItem);
+    else setMediaMode('photo');
+    return;
+  }
 
   const reset = event.target.closest('[data-reset]');
   if (reset) {
@@ -499,5 +594,12 @@ $('.skip')?.addEventListener('click', () => requestAnimationFrame(() => $('#card
 initA11y();
 initCarousel($('#favoritesMount'), featured.items);
 renderMenu();
+
+// Link direto para a ficha (QR Code e retorno do Scene Viewer): #produto=x-bacon
+const deepLink = decodeURIComponent(location.hash).match(/^#produto=([\w-]+)$/);
+if (deepLink && items.some((entry) => entry.id === deepLink[1])) {
+  $(`#card-${deepLink[1]}`)?.closest('.card')?.scrollIntoView({ block: 'center' });
+  openDetails(deepLink[1], $(`[data-details="${deepLink[1]}"]`));
+}
 
 export { toast };
