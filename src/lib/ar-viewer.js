@@ -29,13 +29,16 @@ function shareUrl(product) {
 export function sceneViewerIntent(product) {
   const fallback = new URL(shareUrl(product));
   fallback.searchParams.set('ar-indisponivel', '1');
+  // Formato original que funcionava: abre pelo app do Google (presente em todo
+  // Android) com ar_preferred — usa ARCore quando disponível e cai no 3D do
+  // Scene Viewer quando não, em vez de falhar.
   const params = new URLSearchParams({
     file: new URL(modelConfig(product).glb, location.href).href,
-    mode: 'ar_only',
+    mode: 'ar_preferred',
     title: product.name,
     resizable: 'false',
   });
-  return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallback.href)};end;`;
+  return `intent://arvr.google.com/scene-viewer/1.2?${params}#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallback.href)};end;`;
 }
 
 function loadQr(container, url) {

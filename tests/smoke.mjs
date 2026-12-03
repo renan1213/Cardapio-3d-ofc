@@ -112,7 +112,7 @@ const intent = sceneViewerIntent(product);
 const intentUrl = new URL(intent.replace(/^intent:/, 'https:').split('#Intent;')[0]);
 const fallbackMatch = intent.match(/S\.browser_fallback_url=([^;]+);/);
 const fallback = fallbackMatch ? new URL(decodeURIComponent(fallbackMatch[1])) : null;
-check('Scene Viewer abre diretamente no ARCore com escala fixa', intentUrl.searchParams.get('file') === 'https://example.com/models/x-bacon/model.glb?v=2' && intentUrl.searchParams.get('mode') === 'ar_only' && intentUrl.searchParams.get('resizable') === 'false' && intent.includes('package=com.google.ar.core;'));
+check('Scene Viewer abre pelo app do Google com ar_preferred e escala fixa', intentUrl.searchParams.get('file') === 'https://example.com/models/x-bacon/model.glb?v=2' && intentUrl.searchParams.get('mode') === 'ar_preferred' && intentUrl.searchParams.get('resizable') === 'false' && intent.includes('package=com.google.android.googlequicksearchbox;'));
 check('retorno de AR indisponível preserva a ficha', fallback?.searchParams.get('ar-indisponivel') === '1' && fallback?.searchParams.get('mesa') === '1' && fallback?.hash === '#produto=x-bacon');
 
 // 5. favicon e manifesto de fotos
