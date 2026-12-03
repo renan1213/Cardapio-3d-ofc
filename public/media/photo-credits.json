@@ -1,0 +1,193 @@
+{
+  "note": "Fotos dos hambúrgueres e do hero: imagens demonstrativas geradas por IA (não são fotos dos pratos reais). Acompanhamentos e bebidas: fotos de banco (CC0 / CC BY / CC BY-SA). Substitua pelos arquivos oficiais mantendo os mesmos nomes. As fotos de banco originais dos hambúrgueres estão preservadas em backup/2026-12-03-pre-redesign/media/burgers com os créditos em backup/2026-12-03-pre-redesign/media/photo-credits.json.",
+  "generatedAt": "2026-12-01T23:54:32.007Z",
+  "photos": [
+    {
+      "file": "/media/burgers/x-bacon.jpg",
+      "title": "Imagem demonstrativa gerada por IA — x-bacon",
+      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "license": "Uso demonstrativo; não representa o prato real",
+      "source": "source-media/generated/x-bacon.png",
+      "replacedStockPhoto": {
+        "title": "Food Burger (bacon burger series)",
+        "creator": "StockSnap",
+        "license": "CC0 1.0",
+        "sourceUrl": "https://stocksnap.io/photo/FCQCRGLO23",
+        "backup": "backup/2026-12-03-pre-redesign/media/burgers/x-bacon.jpg"
+      }
+    },
+    {
+      "file": "/media/burgers/brasa-classico.jpg",
+      "title": "Imagem demonstrativa gerada por IA — brasa-classico",
+      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "license": "Uso demonstrativo; não representa o prato real",
+      "source": "source-media/generated/brasa-classico.png",
+      "replacedStockPhoto": {
+        "title": "Burger Food",
+        "creator": "StockSnap",
+        "license": "CC0 1.0",
+        "sourceUrl": "https://stocksnap.io/photo/WOA0EWC9HM",
+        "backup": "backup/2026-12-03-pre-redesign/media/burgers/brasa-classico.jpg"
+      }
+    },
+    {
+      "file": "/media/burgers/duplo-cheddar.jpg",
+      "title": "Imagem demonstrativa gerada por IA — duplo-cheddar",
+      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "license": "Uso demonstrativo; não representa o prato real",
+      "source": "source-media/generated/duplo-cheddar.png",
+      "replacedStockPhoto": {
+        "title": "Restaurant Burgers",
+        "creator": "StockSnap",
+        "license": "CC0 1.0",
+        "sourceUrl": "https://stocksnap.io/photo/FBE5FAB915",
+        "backup": "backup/2026-12-03-pre-redesign/media/burgers/duplo-cheddar.jpg"
+      }
+    },
+    {
+      "file": "/media/burgers/onion-crunch.jpg",
+      "title": "Imagem demonstrativa gerada por IA — onion-crunch",
+      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "license": "Uso demonstrativo; não representa o prato real",
+      "source": "source-media/generated/onion-crunch.png",
+      "replacedStockPhoto": {
+        "title": "Ham Burger",
+        "creator": "StockSnap",
+        "license": "CC0 1.0",
+        "sourceUrl": "https://stocksnap.io/photo/JSFGN9B9CV",
+        "backup": "backup/2026-12-03-pre-redesign/media/burgers/onion-crunch.jpg"
+      }
+    },
+    {
+      "file": "/media/burgers/smash-brasa.jpg",
+      "title": "Imagem demonstrativa gerada por IA — smash-brasa",
+      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "license": "Uso demonstrativo; não representa o prato real",
+      "source": "source-media/generated/smash-brasa.png",
+      "replacedStockPhoto": {
+        "title": "Hamburger Burger",
+        "creator": "StockSnap",
+        "license": "CC0 1.0",
+        "sourceUrl": "https://stocksnap.io/photo/6M8TLM10UT",
+        "backup": "backup/2026-12-03-pre-redesign/media/burgers/smash-brasa.jpg"
+      }
+    },
+    {
+      "file": "/media/burgers/veggie-brasa.jpg",
+      "title": "Imagem demonstrativa gerada por IA — veggie-brasa",
+      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "license": "Uso demonstrativo; não representa o prato real",
+      "source": "source-media/generated/veggie-brasa.png",
+      "replacedStockPhoto": {
+        "title": "Plant-Based Burger",
+        "creator": "WordPress Photo Directory",
+        "license": "CC0 1.0",
+        "sourceUrl": "https://wordpress.org/photos/photo/15061dfd6c522fd23/",
+        "backup": "backup/2026-12-03-pre-redesign/media/burgers/veggie-brasa.jpg"
+      }
+    },
+    {
+      "file": "/media/sides/batata-rustica.jpg",
+      "title": "French Fries",
+      "creator": "StockSnap",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "StockSnap.io",
+      "sourceUrl": "https://stocksnap.io/photo/G7ZACZQ6O4",
+      "downloadedFrom": "https://cdn.stocksnap.io/img-thumbs/960w/G7ZACZQ6O4.jpg",
+      "bytes": 522785
+    },
+    {
+      "file": "/media/sides/batata-cheddar-bacon.jpg",
+      "title": "Hall of Flame Burgers Cheese Fries",
+      "creator": "Robert Couse-Baker",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hall_of_Flame_Burgers_Cheese_Fries_(39781076150).jpg",
+      "downloadedFrom": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Hall_of_Flame_Burgers_Cheese_Fries_%2839781076150%29.jpg",
+      "bytes": 805077
+    },
+    {
+      "file": "/media/sides/onion-rings.jpg",
+      "title": "Onion rings - Honest Burgers 2025-07-21",
+      "creator": "Wikimedia Commons contributor",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Onion_rings_-_Honest_Burgers_2025-07-21.jpg",
+      "downloadedFrom": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f9/Onion_rings_-_Honest_Burgers_2025-07-21.jpg/1920px-Onion_rings_-_Honest_Burgers_2025-07-21.jpg",
+      "bytes": 303367
+    },
+    {
+      "file": "/media/sides/nuggets.jpg",
+      "title": "02023 0279 Chicken nuggets",
+      "creator": "Wikimedia Commons contributor",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:02023_0279_Chicken_nuggets.jpg",
+      "downloadedFrom": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9d/02023_0279_Chicken_nuggets.jpg/1920px-02023_0279_Chicken_nuggets.jpg",
+      "bytes": 459666
+    },
+    {
+      "file": "/media/drinks/milkshake-chocolate.jpg",
+      "title": "Awesome Milkshake",
+      "creator": "WordPress Photo Directory",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "WordPress Photo Directory",
+      "sourceUrl": "https://wordpress.org/photos/photo/512632c56b74baa96/",
+      "downloadedFrom": "https://pd.w.org/2022/09/512632c56b74baa96.91146237-2048x1360.jpg",
+      "bytes": 219226
+    },
+    {
+      "file": "/media/drinks/suco-laranja.jpg",
+      "title": "02024 1286 Orange juice",
+      "creator": "Wikimedia Commons contributor",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:02024_1286_Orange_juice.jpg",
+      "downloadedFrom": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/02024_1286_Orange_juice.jpg/1920px-02024_1286_Orange_juice.jpg",
+      "bytes": 601440
+    },
+    {
+      "file": "/media/drinks/cerveja-ipa.jpg",
+      "title": "Beer Glass",
+      "creator": "StockSnap",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "StockSnap.io",
+      "sourceUrl": "https://stocksnap.io/photo/EWO2FJILM1",
+      "downloadedFrom": "https://cdn.stocksnap.io/img-thumbs/960w/EWO2FJILM1.jpg",
+      "bytes": 127468
+    },
+    {
+      "file": "/media/drinks/refrigerante.jpg",
+      "title": "Cola Drink",
+      "creator": "StockSnap",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "StockSnap.io",
+      "sourceUrl": "https://stocksnap.io/photo/KCU8WMSMFP",
+      "downloadedFrom": "https://cdn.stocksnap.io/img-thumbs/960w/KCU8WMSMFP.jpg",
+      "bytes": 432667
+    },
+    {
+      "file": "/media/hero/hero-burger.jpg",
+      "title": "Imagem demonstrativa gerada por IA — hero",
+      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "license": "Uso demonstrativo; não representa o prato real",
+      "source": "source-media/generated/hero.png"
+    },
+    {
+      "file": "/media/garrafa-hiiee/garrafa-frente.jpg",
+      "title": "Garrafa HIIEE — recorte da fotografia original enviada pelo cliente",
+      "creator": "Cliente (garrafa_hiiee_original.png)",
+      "license": "Fornecida pelo cliente",
+      "source": "source-models/garrafa-hiiee/garrafa_hiiee_original.jpg"
+    }
+  ],
+  "updatedAt": "2026-12-03T18:06:41.385Z"
+}

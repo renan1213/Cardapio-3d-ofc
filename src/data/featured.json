@@ -1,0 +1,4 @@
+{
+  "_como_usar": "Escolha manualmente os 3 hambúrgueres de 'Os favoritos da Brasa'. Use os IDs de src/data/menu.json (campo id). A ordem aqui é a ordem do carrossel. Preço, foto e descrição vêm do cardápio — não repita esses dados aqui.",
+  "featuredProducts": ["x-bacon", "duplo-cheddar", "smash-brasa"]
+}

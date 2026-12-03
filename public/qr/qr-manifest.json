@@ -1,0 +1,10 @@
+{
+  "note": "O QR Code aponta diretamente para o cardápio da hamburgueria (raiz do site).",
+  "url": "http://localhost:5173/",
+  "baseUrl": "http://localhost:5173",
+  "generatedAt": "2026-12-02T00:03:31.557Z",
+  "files": [
+    "public/qr/qr-cardapio.svg",
+    "public/qr/qr-cardapio.png"
+  ]
+}

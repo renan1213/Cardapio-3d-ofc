@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="BRASA BURGER">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff8a2b"/>
+      <stop offset="1" stop-color="#d94f00"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#g)"/>
+  <g fill="#160c03">
+    <path d="M13 30c0-9.6 8.6-16.5 19-16.5S51 20.4 51 30H13z"/>
+    <rect x="12" y="32.4" width="40" height="4.6" rx="2.3"/>
+    <rect x="14" y="40.2" width="36" height="4" rx="2"/>
+    <path d="M14 47.4h36c0 4-3.1 6.3-7 6.3H21c-3.9 0-7-2.3-7-6.3z"/>
+  </g>
+</svg>

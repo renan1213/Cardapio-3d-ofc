@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BRASA BURGER — Cardápio Digital</title>
+  <meta name="description" content="Cardápio digital da BRASA BURGER: hambúrgueres artesanais, acompanhamentos e bebidas. Veja o prato em vídeo, gire o hambúrguer em 3D e coloque na sua mesa em realidade aumentada.">
+  <meta name="theme-color" content="#0A0908">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/favicon.svg">
+  <link rel="canonical" href="/">
+
+  <!-- pôster do vídeo do hero: é o maior elemento do primeiro paint -->
+  <link rel="preload" as="image" href="/media/x-bacon/prato-poster.webp" type="image/webp" fetchpriority="high">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="BRASA BURGER — Cardápio Digital">
+  <meta property="og:description" content="Hambúrgueres artesanais na brasa. Veja o prato em vídeo, em 3D e na sua mesa em realidade aumentada.">
+  <meta property="og:image" content="/media/burgers/x-bacon.jpg">
+  <meta property="og:locale" content="pt_BR">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Restaurant",
+    "name": "BRASA BURGER",
+    "servesCuisine": "Hamburgueria artesanal",
+    "priceRange": "R$$",
+    "acceptsReservations": "False",
+    "hasMenu": {
+      "@type": "Menu",
+      "name": "Cardápio BRASA BURGER"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div class="boot" aria-live="polite">
+      <div class="boot__mark" aria-hidden="true"></div>
+      <p class="boot__text">Acendendo a brasa…</p>
+    </div>
+  </div>
+  <noscript>
+    <div class="noscript">Este cardápio digital precisa de JavaScript ativado para mostrar os produtos, o 3D e a realidade aumentada.</div>
+  </noscript>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

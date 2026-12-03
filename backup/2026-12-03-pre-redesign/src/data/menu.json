@@ -1,0 +1,220 @@
+{
+  "brand": {
+    "name": "BRASA",
+    "suffix": "BURGER",
+    "tagline": "Hamburgueria artesanal na brasa",
+    "headline": "Carne na brasa, pão brioche e bacon crocante.",
+    "subheadline": "Veja o prato em vídeo, gire o hambúrguer em 3D e coloque ele na sua mesa em realidade aumentada.",
+    "address": "Rua das Brasas, 120 — Centro",
+    "hours": "Ter a Dom · 18h às 23h30",
+    "instagram": "@brasaburger",
+    "phone": "(11) 99999-0000",
+    "notice": "Cardápio digital para consulta. Pedidos são feitos no balcão — não há carrinho, pagamento ou login neste site."
+  },
+  "currency": "BRL",
+  "locale": "pt-BR",
+  "categories": [
+    { "id": "burgers", "label": "Hambúrgueres", "note": "Pão brioche, blend bovino e molho da casa" },
+    { "id": "sides", "label": "Acompanhamentos", "note": "Para dividir (ou não)" },
+    { "id": "drinks", "label": "Bebidas", "note": "Geladas, sempre" }
+  ],
+  "items": [
+    {
+      "id": "x-bacon",
+      "name": "X-Bacon",
+      "category": "burgers",
+      "description": "Pão brioche, blend bovino 180 g, cheddar inglês derretido, bacon crocante, cebola caramelizada e molho da casa.",
+      "ingredients": ["Pão brioche", "Blend bovino 180 g", "Cheddar inglês", "Bacon crocante", "Cebola caramelizada", "Molho da casa"],
+      "price": 36.9,
+      "photo": "/media/burgers/x-bacon.jpg",
+      "alt": "Hambúrguer com bacon e cheddar derretido",
+      "badge": "Mais pedido",
+      "video": {
+        "label": "Vídeo do prato",
+        "poster": "/media/x-bacon/prato-poster.jpg",
+        "posterWebp": "/media/x-bacon/prato-poster.webp",
+        "card": "/media/x-bacon/prato-card.jpg",
+        "cardWebp": "/media/x-bacon/prato-card.webp",
+        "mp4": "/media/x-bacon/prato-720.mp4",
+        "mp4Hd": "/media/x-bacon/prato-1080.mp4",
+        "loop": "/media/x-bacon/prato-loop.mp4",
+        "focus": "50% 72%",
+        "duration": 28.92,
+        "loopSeconds": 8,
+        "note": "Vídeo demonstrativo do prato (licença livre), usado para mostrar o hambúrguer na chapa. Substitua por um vídeo curto do nosso X-Bacon real."
+      },
+      "model3d": {
+        "status": "ready",
+        "glb": "/models/x-bacon/model.glb",
+        "demo": true,
+        "realSizeCm": { "width": 12.1, "height": 9.4, "depth": 11.9 },
+        "fidelityNote": "Modelo 3D demonstrativo de hambúrguer (licença CC0), usado para você testar o 3D e a realidade aumentada. Ainda não é o modelo exato do nosso X-Bacon.",
+        "viewer": {
+          "cameraOrbit": "18deg 73deg 95%",
+          "fieldOfView": "24deg",
+          "exposure": 1.12,
+          "shadowIntensity": 1.4,
+          "shadowSoftness": 0.8,
+          "toneMapping": "neutral"
+        }
+      }
+    },
+    {
+      "id": "brasa-classico",
+      "name": "Brasa Clássico",
+      "category": "burgers",
+      "description": "Pão brioche, blend bovino 160 g, queijo prato, alface americana, tomate, picles e molho especial.",
+      "ingredients": ["Pão brioche", "Blend bovino 160 g", "Queijo prato", "Alface americana", "Tomate", "Picles", "Molho especial"],
+      "price": 29.9,
+      "photo": "/media/burgers/brasa-classico.jpg",
+      "alt": "Hambúrguer clássico com queijo, alface e tomate",
+      "model3d": {
+        "status": "pending",
+        "glb": "/models/brasa-classico/model.glb",
+        "fidelityNote": "Estrutura pronta: assim que o modelo 3D deste hambúrguer for produzido, os botões 3D e AR são ativados automaticamente."
+      }
+    },
+    {
+      "id": "duplo-cheddar",
+      "name": "Duplo Cheddar",
+      "category": "burgers",
+      "description": "Dois blends de 150 g, cheddar cremoso em dobro, cebola crispy e molho cheddar no pão brioche.",
+      "ingredients": ["Pão brioche", "2 × blend bovino 150 g", "Cheddar cremoso", "Cebola crispy", "Molho cheddar"],
+      "price": 42.9,
+      "photo": "/media/burgers/duplo-cheddar.jpg",
+      "alt": "Hambúrguer duplo com muito cheddar derretido",
+      "model3d": {
+        "status": "pending",
+        "glb": "/models/duplo-cheddar/model.glb",
+        "fidelityNote": "Estrutura pronta: assim que o modelo 3D deste hambúrguer for produzido, os botões 3D e AR são ativados automaticamente."
+      }
+    },
+    {
+      "id": "onion-crunch",
+      "name": "Onion Crunch",
+      "category": "burgers",
+      "description": "Blend bovino 180 g, queijo prato, anéis de cebola empanados, barbecue defumado e maionese verde.",
+      "ingredients": ["Pão brioche", "Blend bovino 180 g", "Queijo prato", "Anéis de cebola empanados", "Molho barbecue", "Maionese verde"],
+      "price": 34.9,
+      "photo": "/media/burgers/onion-crunch.jpg",
+      "alt": "Hambúrguer com anéis de cebola crocantes",
+      "model3d": {
+        "status": "pending",
+        "glb": "/models/onion-crunch/model.glb",
+        "fidelityNote": "Estrutura pronta: assim que o modelo 3D deste hambúrguer for produzido, os botões 3D e AR são ativados automaticamente."
+      }
+    },
+    {
+      "id": "smash-brasa",
+      "name": "Smash Brasa",
+      "category": "burgers",
+      "description": "Dois smash de 90 g na chapa, queijo americano, cebola na chapa, picles e mostarda amarela.",
+      "ingredients": ["Pão brioche", "2 × smash bovino 90 g", "Queijo americano", "Cebola na chapa", "Picles", "Mostarda amarela"],
+      "price": 32.9,
+      "photo": "/media/burgers/smash-brasa.jpg",
+      "alt": "Hambúrguer smash com queijo derretido",
+      "model3d": {
+        "status": "pending",
+        "glb": "/models/smash-brasa/model.glb",
+        "fidelityNote": "Estrutura pronta: assim que o modelo 3D deste hambúrguer for produzido, os botões 3D e AR são ativados automaticamente."
+      }
+    },
+    {
+      "id": "veggie-brasa",
+      "name": "Veggie Brasa",
+      "category": "burgers",
+      "description": "Burger de grão-de-bico e beterraba, queijo vegano, rúcula, tomate confitado e maionese de castanha.",
+      "ingredients": ["Pão brioche", "Burger de grão-de-bico e beterraba", "Queijo vegano", "Rúcula", "Tomate confitado", "Maionese de castanha"],
+      "price": 33.9,
+      "photo": "/media/burgers/veggie-brasa.jpg",
+      "alt": "Hambúrguer vegetariano com queijo vegano e rúcula",
+      "model3d": {
+        "status": "pending",
+        "glb": "/models/veggie-brasa/model.glb",
+        "fidelityNote": "Estrutura pronta: assim que o modelo 3D deste hambúrguer for produzido, os botões 3D e AR são ativados automaticamente."
+      }
+    },
+
+    {
+      "id": "batata-rustica",
+      "name": "Batata Rústica",
+      "category": "sides",
+      "description": "Batatas com casca, fritas na hora, sal marinho e páprica defumada. Porção 400 g.",
+      "ingredients": ["Batata com casca", "Sal marinho", "Páprica defumada"],
+      "price": 19.9,
+      "photo": "/media/sides/batata-rustica.jpg",
+      "alt": "Porção de batatas rústicas com casca"
+    },
+    {
+      "id": "batata-cheddar-bacon",
+      "name": "Fritas Cheddar & Bacon",
+      "category": "sides",
+      "description": "Batata crocante coberta com cheddar cremoso, bacon em cubos e cebolinha.",
+      "ingredients": ["Batata frita", "Cheddar cremoso", "Bacon em cubos", "Cebolinha"],
+      "price": 27.9,
+      "photo": "/media/sides/batata-cheddar-bacon.jpg",
+      "alt": "Batatas fritas com cheddar e bacon"
+    },
+    {
+      "id": "onion-rings",
+      "name": "Anéis de Cebola",
+      "category": "sides",
+      "description": "Cebola empanada na cerveja artesanal, crocante por fora e macia por dentro. 8 unidades.",
+      "ingredients": ["Cebola", "Massa de cerveja artesanal", "Molho da casa"],
+      "price": 22.9,
+      "photo": "/media/sides/onion-rings.jpg",
+      "alt": "Anéis de cebola empanados e crocantes"
+    },
+    {
+      "id": "nuggets",
+      "name": "Nuggets de Frango",
+      "category": "sides",
+      "description": "Frango empanado crocante, servido com molho de mostarda e mel. 10 unidades.",
+      "ingredients": ["Filé de frango", "Empanado crocante", "Molho de mostarda e mel"],
+      "price": 24.9,
+      "photo": "/media/sides/nuggets.jpg",
+      "alt": "Nuggets de frango crocantes"
+    },
+
+    {
+      "id": "milkshake-chocolate",
+      "name": "Milkshake de Chocolate",
+      "category": "drinks",
+      "description": "400 ml de sorvete cremoso batido com calda de chocolate e chantilly.",
+      "ingredients": ["Sorvete de baunilha", "Calda de chocolate", "Chantilly"],
+      "price": 21.9,
+      "photo": "/media/drinks/milkshake-chocolate.jpg",
+      "alt": "Milkshake de chocolate com chantilly"
+    },
+    {
+      "id": "suco-laranja",
+      "name": "Suco de Laranja",
+      "category": "drinks",
+      "description": "400 ml de laranja espremida na hora, sem açúcar.",
+      "ingredients": ["Laranja"],
+      "price": 12.9,
+      "photo": "/media/drinks/suco-laranja.jpg",
+      "alt": "Copo de suco de laranja natural"
+    },
+    {
+      "id": "cerveja-ipa",
+      "name": "Cerveja Artesanal IPA",
+      "category": "drinks",
+      "description": "355 ml, lupulada e cítrica, para acompanhar o burger.",
+      "ingredients": ["Cerveja IPA"],
+      "price": 18.9,
+      "photo": "/media/drinks/cerveja-ipa.jpg",
+      "alt": "Copo de cerveja artesanal IPA"
+    },
+    {
+      "id": "refrigerante",
+      "name": "Refrigerante",
+      "category": "drinks",
+      "description": "Lata 350 ml, bem gelada. Cola, guaraná ou limão.",
+      "ingredients": ["Refrigerante"],
+      "price": 7,
+      "photo": "/media/drinks/refrigerante.jpg",
+      "alt": "Copo de refrigerante gelado"
+    }
+  ]
+}
