@@ -17,7 +17,8 @@ export const webpOf = (url = '') => String(url).replace(/\.(jpe?g|png)$/i, '.web
 export const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-export const isAndroid = () => /Android/i.test(navigator.userAgent);
+export const isAndroid = () =>
+  /Android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android';
 
 /** Movimento reduzido: preferência do sistema OU escolha no painel de acessibilidade. */
 export const prefersReducedMotion = () =>

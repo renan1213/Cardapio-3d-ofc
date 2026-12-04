@@ -94,7 +94,7 @@ if (bundlePath) {
   const bundle = Buffer.from((await get(bundlePath)).body).toString('utf8');
   check('bundle contém os itens do cardápio', bundle.includes('X-Bacon') && bundle.includes('Duplo Cheddar'));
   check('bundle contém a busca (normalização de acentos)', bundle.includes('normalize("NFD")'));
-  check('bundle contém Scene Viewer no Android e Quick Look no iPhone', bundle.includes('model-viewer') && bundle.includes('scene-viewer/1.2') && bundle.includes('quick-look'));
+  check('bundle contém Scene Viewer no Android e Quick Look no iPhone', bundle.includes('model-viewer') && bundle.includes('scene-viewer/1.0') && bundle.includes('quick-look'));
 }
 
 check('mensagem Android corresponde à mensagem exigida', ANDROID_AR_ERROR === 'Não foi possível iniciar a câmera em realidade aumentada neste dispositivo.');
@@ -117,7 +117,7 @@ const intent = androidSceneViewerIntent({ glbUrl: glbAbs, title: 'X-Bacon', fall
 const intentUrl = new URL(intent.replace(/^intent:/, 'https:').split('#Intent;')[0]);
 const fallbackMatch = intent.match(/S\.browser_fallback_url=([^;]+);/);
 const fallback = fallbackMatch ? new URL(decodeURIComponent(fallbackMatch[1])) : null;
-check('Android: intent do Scene Viewer 1.2 pelo app do Google', intent.startsWith('intent://arvr.google.com/scene-viewer/1.2?') && intent.includes('scheme=https;') && intent.includes('package=com.google.android.googlequicksearchbox;') && intent.includes('action=android.intent.action.VIEW;') && intent.endsWith(';end;'));
+check('Android: intent do Scene Viewer 1.0 pelo ARCore (formato do Google)', intent.startsWith('intent://arvr.google.com/scene-viewer/1.0?') && intent.includes('scheme=https;') && intent.includes('package=com.google.ar.core;') && intent.includes('action=android.intent.action.VIEW;') && intent.endsWith(';end;'));
 check('Android: parâmetros file/mode/title/resizable corretos', intentUrl.searchParams.get('file') === glbAbs && intentUrl.searchParams.get('mode') === 'ar_preferred' && intentUrl.searchParams.get('title') === 'X-Bacon' && intentUrl.searchParams.get('resizable') === 'false');
 check('Android: retorno de AR indisponível preserva a ficha', fallback?.searchParams.get('ar-indisponivel') === '1' && fallback?.searchParams.get('mesa') === '1' && fallback?.hash === '#produto=x-bacon');
 
