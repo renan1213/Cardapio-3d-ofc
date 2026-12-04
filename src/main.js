@@ -6,7 +6,10 @@ import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig, sceneViewerIntent } from './lib/ar-viewer.js';
-import { ANDROID_AR_ERROR } from './lib/android-ar.js';
+import { androidArHref, androidArLinkHtml, arUnavailableBannerHtml, verifyAndroidGlbs } from './lib/android-ar.js';
+
+const android = isAndroid();
+const androidArLink = (item) => androidArLinkHtml(item, androidArHref(item, modelConfig(item).glb));
 
 /* -------------------------------------------------------------------------- */
 /*  Dados                                                                     */
@@ -67,6 +70,7 @@ app.innerHTML = `
   </header>
 
   <main id="topo">
+    ${android ? arUnavailableBannerHtml(location.search) : ''}
     <section class="hero" aria-labelledby="heroTitle">
       <div class="hero__grid">
         <div class="hero__copy">
@@ -224,9 +228,16 @@ function cardHtml(item, index) {
               ${rest > 0 ? `<li class="card__more">+${rest}<span class="sr-only"> ingredientes</span></li>` : ''}
             </ul>`
           : ''}
-        <button class="btn btn--outline btn--block card__cta" type="button" data-details="${esc(item.id)}">
+        ${android && hasModel(item)
+          ? `<div class="card__actions">
+              ${androidArLink(item)}
+              <button class="btn btn--outline btn--block" type="button" data-details="${esc(item.id)}">
+                Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
+              </button>
+            </div>`
+          : `<button class="btn btn--outline btn--block card__cta" type="button" data-details="${esc(item.id)}">
           Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
-        </button>
+        </button>`}
       </div>
     </article>`;
 }
@@ -321,11 +332,12 @@ function detailsHtml(item) {
       </ul>
       ${with3d
         ? `<div class="sheet__ar">
-            ${isAndroid()
-              ? `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>`
-              : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>`}
-            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.${isAndroid() ? ' No Android, abra o site publicado diretamente no Chrome: a prévia protegida e navegadores dentro de outros aplicativos podem impedir a realidade aumentada.' : ''}</p>
-            ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">${isAndroid() ? ANDROID_AR_ERROR : 'Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.'}</p>` : ''}
+            ${android
+              ? `${androidArLink(item)}
+            <p class="sheet__ar-note">Requer Android 7.0 ou superior em aparelho certificado para ARCore, com o Google Play Services para RA e o app Google atualizados. Abra o site diretamente no Chrome: navegadores dentro de outros aplicativos bloqueiam a câmera em realidade aumentada.</p>`
+              : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
+            ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
         : ''}
@@ -478,6 +490,28 @@ $('.skip')?.addEventListener('click', () => requestAnimationFrame(() => $('#card
 initA11y();
 initCarousel($('#favoritesMount'), featured.items);
 renderMenu();
+
+if (android) {
+  const refreshAndroidArLinks = () => {
+    $$('[data-android-ar]').forEach((link) => {
+      const item = items.find((entry) => entry.id === link.dataset.androidAr);
+      if (item) link.href = androidArHref(item, modelConfig(item).glb);
+    });
+  };
+  verifyAndroidGlbs(items.filter(hasModel).map((item) => modelConfig(item).glb), refreshAndroidArLinks);
+
+  const arAlert = $('#ar-indisponivel');
+  if (arAlert) {
+    requestAnimationFrame(() => arAlert.focus({ preventScroll: true }));
+    $('[data-ar-alert-close]', arAlert).addEventListener('click', () => {
+      arAlert.remove();
+      const url = new URL(location.href);
+      url.searchParams.delete('ar-indisponivel');
+      url.hash = '';
+      history.replaceState(null, '', url);
+    });
+  }
+}
 
 // Link direto para a ficha (QR Code e retorno do Scene Viewer): #produto=x-bacon
 const deepLink = decodeURIComponent(location.hash).match(/^#produto=([\w-]+)$/);

@@ -1,7 +1,16 @@
-import { $, esc } from './dom.js';
+import { esc } from './dom.js';
 import { ICONS } from './icons.js';
 
+/**
+ * Realidade aumentada no Android — exclusivamente pelo Google Scene Viewer
+ * (Google Play Services para RA / ARCore). Sem visualizador 3D, sem WebXR e sem
+ * câmera simulada: o botão do cardápio é um link real cujo href já é o intent.
+ */
+
 export const ANDROID_AR_ERROR = 'Não foi possível iniciar a câmera em realidade aumentada neste dispositivo. Verifique a compatibilidade do aparelho e tente novamente.';
+export const ARCORE_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.google.ar.core';
+export const ARCORE_DEVICES_URL = 'https://developers.google.com/ar/devices';
+export const AR_UNAVAILABLE_PARAM = 'ar-indisponivel';
 
 /* global __PUBLIC_SITE_ORIGIN__ */
 const PUBLIC_SITE_ORIGIN = typeof __PUBLIC_SITE_ORIGIN__ === 'string' ? __PUBLIC_SITE_ORIGIN__ : '';
@@ -12,10 +21,9 @@ export function isInAppBrowser(userAgent = navigator.userAgent) {
 }
 
 /**
- * Caminho principal: intent explícito para o Google Play Services para RA (ARCore) com
+ * Intent explícito para o Google Play Services para RA (com.google.ar.core) com
  * mode=ar_only, como documentado pelo Google. Ou abre a câmera em RA com o modelo
- * ancorado na superfície detectada, ou o Chrome segue o browser_fallback_url — nunca
- * cai silenciosamente num visualizador 3D sem câmera.
+ * ancorado na superfície detectada, ou o Chrome segue o browser_fallback_url.
  */
 export function androidSceneViewerIntent({ glbUrl, title, fallbackUrl }) {
   const params = new URLSearchParams({
@@ -27,35 +35,57 @@ export function androidSceneViewerIntent({ glbUrl, title, fallbackUrl }) {
   return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end;`;
 }
 
-/**
- * Plano B: o Scene Viewer por link https comum, tratado pelo app do Google. O Google não
- * permite ar_only por esse caminho; sem ARCore ele abre só em 3D (não é RA).
- */
-export function androidSceneViewerHttpsLink({ glbUrl, title }) {
-  const params = new URLSearchParams({
-    file: glbUrl,
-    mode: 'ar_preferred',
-    title,
-    resizable: 'false',
-  });
-  return `https://arvr.google.com/scene-viewer/1.0?${params}`;
+/** Página de retorno quando o ARCore não está disponível: mostra o aviso no topo, sem abrir ficha. */
+export function arFallbackUrl(pageUrl) {
+  const url = new URL(pageUrl);
+  url.searchParams.set(AR_UNAVAILABLE_PARAM, '1');
+  url.hash = AR_UNAVAILABLE_PARAM;
+  return url.href;
+}
+
+const GLB_MAGIC = [0x67, 0x6c, 0x54, 0x46]; // "glTF"
+
+async function readFirstBytes(response, count) {
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(count);
+    let size = 0;
+    try {
+      while (size < count) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const take = value.subarray(0, count - size);
+        bytes.set(take, size);
+        size += take.length;
+      }
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+    return bytes.subarray(0, size);
+  }
+  return new Uint8Array(await response.arrayBuffer()).subarray(0, count);
 }
 
 /**
- * O Scene Viewer baixa o GLB sem os cookies do navegador. Em domínios com Vercel
- * Authentication o arquivo responde 302 para o login e a RA não abre, mesmo com a
- * página e o 3D funcionando. Testa o acesso sem credenciais antes de usar o endereço.
+ * O Scene Viewer baixa o GLB sem os cookies do navegador. Em URLs com Vercel
+ * Authentication o arquivo responde 302 para o login. Confirma, sem credenciais e
+ * sem seguir redirecionamento: HTTP 200, Content-Type model/gltf-binary e cabeçalho glTF.
  */
-export async function isPubliclyReachable(url, fetchImpl = globalThis.fetch) {
+export async function isPublicGlb(url, fetchImpl = globalThis.fetch) {
   try {
-    const response = await fetchImpl(url, { method: 'HEAD', credentials: 'omit', redirect: 'manual', cache: 'no-store' });
-    return response.ok;
+    const response = await fetchImpl(url, { method: 'GET', credentials: 'omit', redirect: 'manual', cache: 'no-store' });
+    if (response.status !== 200) return false;
+    const type = (response.headers?.get?.('content-type') || '').toLowerCase();
+    if (!type.includes('model/gltf-binary')) return false;
+    const head = await readFirstBytes(response, GLB_MAGIC.length);
+    return GLB_MAGIC.every((byte, index) => head[index] === byte);
   } catch {
     return false;
   }
 }
 
-export async function resolvePublicGlbUrl(glbPath, { pageUrl, publicOrigin = PUBLIC_SITE_ORIGIN, fetchImpl } = {}) {
+/** Endereços HTTPS possíveis do GLB: primeiro o domínio aberto, depois o domínio público de produção. */
+export function glbCandidates(glbPath, pageUrl, publicOrigin = PUBLIC_SITE_ORIGIN) {
   const candidates = [];
   const local = new URL(glbPath, pageUrl);
   if (local.protocol === 'https:') candidates.push(local.href);
@@ -63,169 +93,72 @@ export async function resolvePublicGlbUrl(glbPath, { pageUrl, publicOrigin = PUB
     const pub = new URL(glbPath, publicOrigin);
     if (pub.protocol === 'https:' && !candidates.includes(pub.href)) candidates.push(pub.href);
   }
-  for (const candidate of candidates) {
-    if (await isPubliclyReachable(candidate, fetchImpl)) return candidate;
+  return candidates;
+}
+
+export async function resolvePublicGlbUrl(glbPath, { pageUrl, publicOrigin = PUBLIC_SITE_ORIGIN, fetchImpl } = {}) {
+  for (const candidate of glbCandidates(glbPath, pageUrl, publicOrigin)) {
+    if (await isPublicGlb(candidate, fetchImpl)) return candidate;
   }
   return null;
 }
 
-let modelViewerPromise = null;
-function ensureModelViewer() {
-  modelViewerPromise ??= (async () => {
-    await import('@google/model-viewer');
-    await customElements.whenDefined('model-viewer');
-  })().catch((error) => {
-    modelViewerPromise = null;
-    throw error;
-  });
-  return modelViewerPromise;
+/** Antes da verificação terminar, o domínio público de produção é a melhor aposta. */
+export function initialGlbUrl(glbPath, pageUrl, publicOrigin = PUBLIC_SITE_ORIGIN) {
+  if (publicOrigin) {
+    const pub = new URL(glbPath, publicOrigin);
+    if (pub.protocol === 'https:') return pub.href;
+  }
+  return new URL(glbPath, pageUrl).href;
+}
+
+const verifiedGlb = new Map();
+const verification = new Map();
+
+export function androidArHref(product, glbPath, pageUrl = location.href) {
+  const glbUrl = verifiedGlb.get(glbPath) || initialGlbUrl(glbPath, pageUrl);
+  return androidSceneViewerIntent({ glbUrl, title: product.name, fallbackUrl: arFallbackUrl(pageUrl) });
 }
 
 /**
- * Android: visualização 3D na página (model-viewer, sem sessão de RA) e realidade
- * aumentada exclusivamente pelo Google Scene Viewer, aberta por um toque direto em
- * um link intent:// — sem JavaScript assíncrono entre o toque e a abertura do app.
+ * Verifica os GLBs em segundo plano, ao carregar o cardápio (nunca depois do toque),
+ * e chama onUpdate para regravar o href dos links com o endereço público confirmado.
  */
-export async function showAndroidViewer(viewer, product, config, isCurrent) {
-  const view = product.model3d?.viewer || {};
-  const cameraOrbit = view.cameraOrbit || '18deg 73deg 95%';
-  const fieldOfView = view.fieldOfView || '24deg';
-  const realSize = product.model3d?.realSizeCm;
-
-  viewer.innerHTML = `
-    <div class="viewer__top">
-      <div class="viewer__titles"><p class="viewer__kind">Visualização 3D</p><h2 class="viewer__name" id="viewerTitle">${esc(product.name)}</h2></div>
-      <button class="btn btn--ghost btn--sm viewer__close" type="button" data-viewer-close aria-label="Fechar">${ICONS.close} Fechar</button>
-    </div>
-    <div class="viewer__stage viewer__stage--android" id="androidStage">
-      <div class="viewer__loader" id="androidLoader">
-        <span class="spin" aria-hidden="true"></span>
-        <p>Preparando o hambúrguer em 3D…</p>
-      </div>
-      <div class="viewer__tools" hidden id="androidTools">
-        <button class="tool" type="button" id="androidRotate" aria-pressed="true" aria-label="Pausar rotação automática" title="Pausar rotação automática">${ICONS.rotate}</button>
-        <button class="tool" type="button" id="androidReset" aria-label="Recentralizar câmera" title="Recentralizar câmera">${ICONS.reset}</button>
-      </div>
-      ${realSize ? `<div class="viewer__size" id="androidSize" hidden>${ICONS.cube} <strong>Tamanho real ≈ ${Math.round(realSize.width)} × ${Math.round(realSize.depth)} cm</strong></div>` : ''}
-    </div>
-    <div class="viewer__bottom"><div class="viewer__bottom-inner"><div>
-      <div class="viewer__actions">
-        <a class="btn btn--primary" id="androidArAction" role="link" aria-disabled="true">${ICONS.ar} Ver na minha mesa</a>
-      </div>
-      <p class="viewer__hint" id="androidArHint" aria-live="polite">${ICONS.info}<span>Preparando a câmera em realidade aumentada…</span></p>
-      ${config.note ? `<p class="viewer__demo">${esc(config.note)}</p>` : ''}
-    </div></div></div>`;
-  viewer.classList.add('is-open');
-  viewer.setAttribute('aria-hidden', 'false');
-  viewer.removeAttribute('inert');
-  document.body.classList.add('is-locked');
-  requestAnimationFrame(() => $('[data-viewer-close]', viewer)?.focus({ preventScroll: true }));
-
-  const hint = $('#androidArHint', viewer);
-  const arAction = $('#androidArAction', viewer);
-  const setHint = (html) => { if (isCurrent()) hint.innerHTML = html; };
-
-  prepareSceneViewerLink(product, config, isCurrent, arAction, setHint);
-  mountModel(viewer, product, config, isCurrent, { cameraOrbit, fieldOfView, view });
+export function verifyAndroidGlbs(glbPaths, onUpdate, { pageUrl = location.href, publicOrigin = PUBLIC_SITE_ORIGIN, fetchImpl } = {}) {
+  for (const glbPath of new Set(glbPaths)) {
+    if (verification.has(glbPath)) continue;
+    verification.set(glbPath, resolvePublicGlbUrl(glbPath, { pageUrl, publicOrigin, fetchImpl }).then((url) => {
+      if (url) {
+        verifiedGlb.set(glbPath, url);
+        onUpdate();
+      } else {
+        console.warn(`[RA] Nenhum endereço público confirmou o GLB ${glbPath}; mantendo ${initialGlbUrl(glbPath, pageUrl)}.`);
+      }
+      return url;
+    }));
+  }
+  return Promise.all([...verification.values()]);
 }
 
-async function prepareSceneViewerLink(product, config, isCurrent, arAction, setHint) {
-  // O href é definido NA HORA (sem esperar rede): o toque abre o Scene Viewer direto.
-  const glbUrl = new URL(config.glb, location.href).href;
-  const fallback = new URL(location.href);
-  fallback.searchParams.set('ar-indisponivel', '1');
-  fallback.hash = config.shareHash || '#topo';
-  arAction.href = androidSceneViewerIntent({ glbUrl, title: product.name, fallbackUrl: fallback.href });
-  arAction.removeAttribute('aria-disabled');
-  arAction.removeAttribute('role');
-
-  const backup = `<a class="viewer__alt" href="${esc(androidSceneViewerHttpsLink({ glbUrl, title: product.name }))}">Não abriu? Tentar pelo app do Google</a>`;
-
-  if (isInAppBrowser()) {
-    setHint(`${ICONS.info}<span><strong>Abra no Chrome.</strong> Navegadores dentro do Instagram, Facebook ou WhatsApp bloqueiam a câmera em realidade aumentada. Use o menu e escolha “Abrir no Chrome”.</span>`);
-    return;
-  }
-  setHint(`${ICONS.ar}<span><strong>Ver na minha mesa:</strong> o Google Scene Viewer abre a câmera. Mova o celular devagar até a mesa ser detectada; o hambúrguer fica fixo no lugar escolhido. ${backup}</span>`);
-
-  // Verificação em segundo plano: só avisa se o GLB estiver protegido; nunca bloqueia o botão.
-  const reachable = await resolvePublicGlbUrl(config.glb, { pageUrl: location.href });
-  if (!isCurrent() || reachable) return;
-  if (PUBLIC_SITE_ORIGIN) {
-    const publicLink = new URL(config.shareHash || '/', PUBLIC_SITE_ORIGIN).href;
-    setHint(`${ICONS.info}<span><strong>Se a câmera não abrir,</strong> use o endereço público do cardápio: <a href="${esc(publicLink)}">abrir endereço público</a>. ${backup}</span>`);
-  }
+export function androidArLinkHtml(product, href) {
+  return `<a class="btn btn--primary btn--block ar-link" href="${esc(href)}" data-android-ar="${esc(product.id)}">${ICONS.ar}<span>Ver na minha mesa</span><span class="sr-only">: ${esc(product.name)} em realidade aumentada (abre a câmera)</span></a>`;
 }
 
-async function mountModel(viewer, product, config, isCurrent, { cameraOrbit, fieldOfView, view }) {
-  const showLoaderError = (text) => {
-    const loader = $('#androidLoader', viewer);
-    if (loader && isCurrent()) loader.innerHTML = `${ICONS.cube}<p>${esc(text)}</p>`;
-  };
-
-  try {
-    await ensureModelViewer();
-  } catch {
-    showLoaderError('Não foi possível carregar o visualizador 3D. A realidade aumentada continua disponível pelo botão abaixo.');
-    return;
-  }
-  if (!isCurrent()) return;
-
-  const mv = document.createElement('model-viewer');
-  mv.setAttribute('src', config.glb);
-  mv.setAttribute('alt', `Modelo 3D de ${product.name}`);
-  mv.setAttribute('loading', 'eager');
-  mv.setAttribute('camera-controls', '');
-  mv.setAttribute('touch-action', 'pan-y');
-  mv.setAttribute('auto-rotate', '');
-  mv.setAttribute('auto-rotate-delay', '1200');
-  mv.setAttribute('rotation-per-second', '14deg');
-  mv.setAttribute('interaction-prompt', 'none');
-  mv.setAttribute('environment-image', '/env/studio_small_03_1k.hdr');
-  mv.setAttribute('tone-mapping', view.toneMapping || 'neutral');
-  mv.setAttribute('exposure', String(view.exposure ?? 1.12));
-  mv.setAttribute('shadow-intensity', String(view.shadowIntensity ?? 1.4));
-  mv.setAttribute('shadow-softness', String(view.shadowSoftness ?? 0.8));
-  mv.setAttribute('camera-orbit', cameraOrbit);
-  mv.setAttribute('field-of-view', fieldOfView);
-  mv.setAttribute('min-camera-orbit', 'auto auto 35%');
-  mv.setAttribute('max-camera-orbit', 'auto auto 260%');
-
-  let ready = false;
-  const readyTimer = setInterval(() => {
-    if (!isCurrent()) return clearInterval(readyTimer);
-    if (mv.loaded) markReady();
-  }, 250);
-  function markReady() {
-    if (ready || !isCurrent()) return;
-    ready = true;
-    clearInterval(readyTimer);
-    $('#androidLoader', viewer)?.remove();
-    $('#androidTools', viewer).hidden = false;
-    const size = $('#androidSize', viewer);
-    if (size) size.hidden = false;
-    try {
-      mv.model?.materials?.[0]?.pbrMetallicRoughness?.setMetallicFactor?.(0);
-    } catch {
-      // API de materiais indisponível.
-    }
-  }
-
-  mv.addEventListener('load', markReady, { once: true });
-  mv.addEventListener('error', () => {
-    clearInterval(readyTimer);
-    showLoaderError('Não foi possível carregar o modelo 3D. A realidade aumentada continua disponível pelo botão abaixo.');
-  }, { once: true });
-
-  $('#androidRotate', viewer).addEventListener('click', (event) => {
-    const button = event.currentTarget;
-    const on = mv.toggleAttribute('auto-rotate');
-    button.setAttribute('aria-pressed', String(on));
-    button.setAttribute('aria-label', on ? 'Pausar rotação automática' : 'Retomar rotação automática');
-  });
-  $('#androidReset', viewer).addEventListener('click', () => {
-    mv.setAttribute('camera-orbit', cameraOrbit);
-    mv.setAttribute('field-of-view', fieldOfView);
-  });
-
-  $('#androidStage', viewer).appendChild(mv);
+export function arUnavailableBannerHtml(search) {
+  if (!new URLSearchParams(search).has(AR_UNAVAILABLE_PARAM)) return '';
+  return `
+    <section class="ar-alert" id="${AR_UNAVAILABLE_PARAM}" role="alert" aria-labelledby="arAlertTitle" tabindex="-1">
+      <div class="ar-alert__inner">
+        <span class="ar-alert__icon" aria-hidden="true">${ICONS.info}</span>
+        <div class="ar-alert__body">
+          <p class="ar-alert__title" id="arAlertTitle">${esc(ANDROID_AR_ERROR)}</p>
+          <p class="ar-alert__text">A realidade aumentada funciona apenas em aparelhos Android 7.0 ou superior certificados para ARCore, com o Google Play Services para RA e o app Google instalados e atualizados.</p>
+          <div class="ar-alert__actions">
+            <a class="btn btn--primary btn--sm" href="${ARCORE_PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer">Instalar ou atualizar o Google Play Services para RA<span class="sr-only"> (abre a Play Store)</span></a>
+            <a class="btn btn--ghost btn--sm" href="${ARCORE_DEVICES_URL}" target="_blank" rel="noopener noreferrer">Ver aparelhos compatíveis<span class="sr-only"> (abre em nova aba)</span></a>
+            <button class="btn btn--ghost btn--sm" type="button" data-ar-alert-close>Fechar aviso</button>
+          </div>
+        </div>
+      </div>
+    </section>`;
 }

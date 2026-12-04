@@ -1,6 +1,5 @@
 import { $, esc, isIOS, isAndroid, trapTab, announce } from './dom.js';
 import { ICONS } from './icons.js';
-import { showAndroidViewer } from './android-ar.js';
 
 export function modelConfig(product) {
   const model = product?.model3d || {};
@@ -69,14 +68,12 @@ export function initArViewer() {
 
   async function show(product, trigger) {
     if (!hasModel(product)) return;
+    // Android abre o Scene Viewer direto pelo link do cardápio; nunca usa este modal.
+    if (!isIOS() && isAndroid()) return;
     const current = ++token;
     const ios = isIOS();
     lastFocus = trigger || document.activeElement;
     open = true;
-    if (!ios && isAndroid()) {
-      await showAndroidViewer(viewer, product, modelConfig(product), () => current === token && open);
-      return;
-    }
     viewer.innerHTML = `
       <div class="viewer__top">
         <div class="viewer__titles"><p class="viewer__kind">Realidade aumentada</p><h2 class="viewer__name" id="viewerTitle">${esc(product.name)}</h2></div>
