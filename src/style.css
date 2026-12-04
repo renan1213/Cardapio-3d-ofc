@@ -1349,3 +1349,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   .btn, .pill, .thumb, .a11y__toggle, .carousel__arrow { border: 1px solid ButtonText; }
   .slide__halo, .hero::before { display: none; }
 }
+
+/* Android: link de reserva do Scene Viewer */
+.viewer__alt { display: inline-block; margin-top: 6px; color: inherit; text-decoration: underline; font-weight: 600; }

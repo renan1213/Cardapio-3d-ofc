@@ -31,9 +31,19 @@ export function androidSceneViewerIntent({ glbUrl, title, fallbackUrl }) {
     mode: 'ar_preferred',
     title,
     resizable: 'false',
-    disable_occlusion: 'true',
   });
-  return `intent://arvr.google.com/scene-viewer/1.2?${params}#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end;`;
+  return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end;`;
+}
+
+/** Plano B: o mesmo Scene Viewer por link https comum (o Android entrega ao app do Google/ARCore). */
+export function androidSceneViewerHttpsLink({ glbUrl, title }) {
+  const params = new URLSearchParams({
+    file: glbUrl,
+    mode: 'ar_preferred',
+    title,
+    resizable: 'false',
+  });
+  return `https://arvr.google.com/scene-viewer/1.0?${params}`;
 }
 
 /**
@@ -125,17 +135,8 @@ export async function showAndroidViewer(viewer, product, config, isCurrent) {
 }
 
 async function prepareSceneViewerLink(product, config, isCurrent, arAction, setHint) {
-  const glbUrl = await resolvePublicGlbUrl(config.glb, { pageUrl: location.href });
-  if (!isCurrent()) return;
-
-  if (!glbUrl) {
-    const publicLink = PUBLIC_SITE_ORIGIN
-      ? ` <a href="${esc(new URL(config.shareHash || '/', PUBLIC_SITE_ORIGIN).href)}">Abrir o endereço público</a>`
-      : '';
-    setHint(`${ICONS.info}<span><strong>A câmera não pode abrir neste endereço.</strong> O modelo 3D deste link é protegido e o Google Scene Viewer não consegue baixá-lo. Abra o cardápio pelo endereço público.${publicLink}</span>`);
-    return;
-  }
-
+  // O href é definido NA HORA (sem esperar rede): o toque abre o Scene Viewer direto.
+  const glbUrl = new URL(config.glb, location.href).href;
   const fallback = new URL(location.href);
   fallback.searchParams.set('ar-indisponivel', '1');
   fallback.hash = config.shareHash || '#topo';
@@ -143,11 +144,21 @@ async function prepareSceneViewerLink(product, config, isCurrent, arAction, setH
   arAction.removeAttribute('aria-disabled');
   arAction.removeAttribute('role');
 
+  const backup = `<a class="viewer__alt" href="${esc(androidSceneViewerHttpsLink({ glbUrl, title: product.name }))}">Não abriu? Toque aqui para tentar de outro jeito</a>`;
+
   if (isInAppBrowser()) {
     setHint(`${ICONS.info}<span><strong>Abra no Chrome.</strong> Navegadores dentro do Instagram, Facebook ou WhatsApp bloqueiam a câmera em realidade aumentada. Use o menu e escolha “Abrir no Chrome”.</span>`);
     return;
   }
-  setHint(`${ICONS.ar}<span><strong>Ver na minha mesa:</strong> o Google Scene Viewer abre a câmera. Mova o celular devagar até a mesa ser detectada; o hambúrguer fica fixo no lugar escolhido.</span>`);
+  setHint(`${ICONS.ar}<span><strong>Ver na minha mesa:</strong> o Google Scene Viewer abre a câmera. Mova o celular devagar até a mesa ser detectada; o hambúrguer fica fixo no lugar escolhido. ${backup}</span>`);
+
+  // Verificação em segundo plano: só avisa se o GLB estiver protegido; nunca bloqueia o botão.
+  const reachable = await resolvePublicGlbUrl(config.glb, { pageUrl: location.href });
+  if (!isCurrent() || reachable) return;
+  if (PUBLIC_SITE_ORIGIN) {
+    const publicLink = new URL(config.shareHash || '/', PUBLIC_SITE_ORIGIN).href;
+    setHint(`${ICONS.info}<span><strong>Se a câmera não abrir,</strong> use o endereço público do cardápio: <a href="${esc(publicLink)}">abrir endereço público</a>. ${backup}</span>`);
+  }
 }
 
 async function mountModel(viewer, product, config, isCurrent, { cameraOrbit, fieldOfView, view }) {
