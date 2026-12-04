@@ -1,19 +1,10 @@
 import { $, esc } from './dom.js';
 import { ICONS } from './icons.js';
 
-export const ANDROID_AR_ERROR = 'Não foi possível iniciar a câmera em realidade aumentada neste dispositivo.';
+export const ANDROID_AR_ERROR = 'Não foi possível iniciar a câmera em realidade aumentada neste dispositivo. Verifique a compatibilidade do aparelho e tente novamente.';
 
 /* global __PUBLIC_SITE_ORIGIN__ */
 const PUBLIC_SITE_ORIGIN = typeof __PUBLIC_SITE_ORIGIN__ === 'string' ? __PUBLIC_SITE_ORIGIN__ : '';
-
-export async function supportsImmersiveAr(xr, secureContext) {
-  if (!secureContext || !xr?.isSessionSupported) return false;
-  try {
-    return await xr.isSessionSupported('immersive-ar');
-  } catch {
-    return false;
-  }
-}
 
 /** Navegadores embutidos (Instagram, Facebook, WhatsApp, WebView) não repassam intent:// ao Android. */
 export function isInAppBrowser(userAgent = navigator.userAgent) {
@@ -21,21 +12,25 @@ export function isInAppBrowser(userAgent = navigator.userAgent) {
 }
 
 /**
- * Intent do Google Scene Viewer pelo app do Google, no formato documentado pelo Google
- * e usado pelo próprio model-viewer. O Scene Viewer só apoia o modelo depois de detectar
- * a superfície e o mantém ancorado pelo ARCore.
+ * Caminho principal: intent explícito para o Google Play Services para RA (ARCore) com
+ * mode=ar_only, como documentado pelo Google. Ou abre a câmera em RA com o modelo
+ * ancorado na superfície detectada, ou o Chrome segue o browser_fallback_url — nunca
+ * cai silenciosamente num visualizador 3D sem câmera.
  */
 export function androidSceneViewerIntent({ glbUrl, title, fallbackUrl }) {
   const params = new URLSearchParams({
     file: glbUrl,
-    mode: 'ar_preferred',
+    mode: 'ar_only',
     title,
     resizable: 'false',
   });
   return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end;`;
 }
 
-/** Plano B: o mesmo Scene Viewer por link https comum (o Android entrega ao app do Google/ARCore). */
+/**
+ * Plano B: o Scene Viewer por link https comum, tratado pelo app do Google. O Google não
+ * permite ar_only por esse caminho; sem ARCore ele abre só em 3D (não é RA).
+ */
 export function androidSceneViewerHttpsLink({ glbUrl, title }) {
   const params = new URLSearchParams({
     file: glbUrl,
@@ -144,7 +139,7 @@ async function prepareSceneViewerLink(product, config, isCurrent, arAction, setH
   arAction.removeAttribute('aria-disabled');
   arAction.removeAttribute('role');
 
-  const backup = `<a class="viewer__alt" href="${esc(androidSceneViewerHttpsLink({ glbUrl, title: product.name }))}">Não abriu? Toque aqui para tentar de outro jeito</a>`;
+  const backup = `<a class="viewer__alt" href="${esc(androidSceneViewerHttpsLink({ glbUrl, title: product.name }))}">Não abriu? Tentar pelo app do Google</a>`;
 
   if (isInAppBrowser()) {
     setHint(`${ICONS.info}<span><strong>Abra no Chrome.</strong> Navegadores dentro do Instagram, Facebook ou WhatsApp bloqueiam a câmera em realidade aumentada. Use o menu e escolha “Abrir no Chrome”.</span>`);

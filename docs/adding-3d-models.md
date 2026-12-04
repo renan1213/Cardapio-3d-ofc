@@ -92,8 +92,9 @@ Depois de gerar: `npm run validate && npm run build`.
 
 - `camera-controls` — arrastar para girar, pinça/rolagem para zoom;
 - `auto-rotate` — rotação automática (tem botão para pausar);
-- `ar` + `ar-modes="scene-viewer webxr quick-look"` — **Scene Viewer primeiro**
-  (ancora de verdade na mesa), WebXR como alternativa e Quick Look no iPhone;
+- No iPhone: `ar` + `ar-modes="quick-look"` (Quick Look ancora na mesa).
+  No Android a RA é aberta só pelo Google Scene Viewer (`src/lib/android-ar.js`,
+  intent `com.google.ar.core` com `mode=ar_only`); WebXR e câmera simulada não são usados;
 - `ar-placement="floor"` — apoia em superfície horizontal (mesa/piso);
 - `ar-scale="fixed"` — tamanho real, sem escala livre;
 - `xr-environment` — estimativa de luz no WebXR;
