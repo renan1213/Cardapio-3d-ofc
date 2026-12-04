@@ -1352,3 +1352,25 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 /* Android: link de reserva do Scene Viewer */
 .viewer__alt { display: inline-block; margin-top: 6px; color: inherit; text-decoration: underline; font-weight: 600; }
+
+/* ---------- Android: RA direta pelo Scene Viewer (classes usadas só no Android) ---------- */
+.card__actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: auto; }
+.ar-link .icon { width: 1.125rem; height: 1.125rem; }
+
+.ar-alert {
+  width: var(--wrap);
+  margin: 1rem auto 0;
+  border: 1.5px solid var(--orange);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.ar-alert:focus { outline: none; }
+.ar-alert__inner { display: flex; gap: 0.875rem; padding: 1rem 1.125rem; }
+.ar-alert__icon { flex: none; color: var(--orange-2); }
+.ar-alert__icon .icon { width: 1.5rem; height: 1.5rem; }
+.ar-alert__body { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; }
+.ar-alert__title { font-weight: 800; font-size: 1rem; line-height: 1.45; text-wrap: pretty; }
+.ar-alert__text { font-size: 0.875rem; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+.ar-alert__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ar-alert__actions .btn { white-space: normal; text-align: center; }
