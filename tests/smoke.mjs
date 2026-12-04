@@ -9,7 +9,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hasModel, sceneViewerIntent } from '../src/lib/ar-viewer.js';
-import { ANDROID_AR_ERROR, supportsImmersiveAr, androidSceneViewerIntent, resolvePublicGlbUrl, isInAppBrowser } from '../src/lib/android-ar.js';
+import { ANDROID_AR_ERROR, androidSceneViewerIntent, resolvePublicGlbUrl, isInAppBrowser } from '../src/lib/android-ar.js';
 import { normalize } from '../src/lib/dom.js';
 
 const dist = path.resolve('dist');
@@ -97,11 +97,7 @@ if (bundlePath) {
   check('bundle contém Scene Viewer no Android e Quick Look no iPhone', bundle.includes('model-viewer') && bundle.includes('scene-viewer/1.0') && bundle.includes('quick-look'));
 }
 
-check('mensagem Android corresponde à mensagem exigida', ANDROID_AR_ERROR === 'Não foi possível iniciar a câmera em realidade aumentada neste dispositivo.');
-check('WebXR exige contexto seguro', !(await supportsImmersiveAr({ isSessionSupported: async () => true }, false)));
-check('WebXR detecta suporte imersivo', await supportsImmersiveAr({ isSessionSupported: async (mode) => mode === 'immersive-ar' }, true));
-check('WebXR sem suporte usa alternativa', !(await supportsImmersiveAr({ isSessionSupported: async () => false }, true)));
-check('WebXR bloqueado não causa erro', !(await supportsImmersiveAr({ isSessionSupported: async () => { throw new Error('blocked'); } }, true)));
+check('mensagem Android corresponde à mensagem exigida', ANDROID_AR_ERROR === 'Não foi possível iniciar a câmera em realidade aumentada neste dispositivo. Verifique a compatibilidade do aparelho e tente novamente.');
 
 check('busca ignora acentos e maiúsculas', normalize('  PÃO com CHEDDAR  ') === 'pao com cheddar');
 const product = { name: 'X-Bacon', model3d: { status: 'ready', glb: '/models/x-bacon/model.glb', assetVersion: '2', shareHash: '#produto=x-bacon' } };
@@ -118,7 +114,7 @@ const intentUrl = new URL(intent.replace(/^intent:/, 'https:').split('#Intent;')
 const fallbackMatch = intent.match(/S\.browser_fallback_url=([^;]+);/);
 const fallback = fallbackMatch ? new URL(decodeURIComponent(fallbackMatch[1])) : null;
 check('Android: intent do Scene Viewer 1.0 pelo ARCore (formato do Google)', intent.startsWith('intent://arvr.google.com/scene-viewer/1.0?') && intent.includes('scheme=https;') && intent.includes('package=com.google.ar.core;') && intent.includes('action=android.intent.action.VIEW;') && intent.endsWith(';end;'));
-check('Android: parâmetros file/mode/title/resizable corretos', intentUrl.searchParams.get('file') === glbAbs && intentUrl.searchParams.get('mode') === 'ar_preferred' && intentUrl.searchParams.get('title') === 'X-Bacon' && intentUrl.searchParams.get('resizable') === 'false');
+check('Android: parâmetros file/mode/title/resizable corretos', intentUrl.searchParams.get('file') === glbAbs && intentUrl.searchParams.get('mode') === 'ar_only' && intentUrl.searchParams.get('title') === 'X-Bacon' && intentUrl.searchParams.get('resizable') === 'false');
 check('Android: retorno de AR indisponível preserva a ficha', fallback?.searchParams.get('ar-indisponivel') === '1' && fallback?.searchParams.get('mesa') === '1' && fallback?.hash === '#produto=x-bacon');
 
 const fakeFetch = (publicHosts) => async (url, opts) => {

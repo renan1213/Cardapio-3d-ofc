@@ -388,7 +388,7 @@ ok(mainJs.includes("from './lib/ar-viewer.js'"), 'main.js: módulo de realidade 
 const androidArJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-ar.js'), 'utf8');
 ok(mainJs.includes('data-open-ar='), 'main.js: botão de realidade aumentada ausente');
 ok(!mainJs.includes('data-open-manual') && !mainJs.includes('initManualCamera'), 'main.js: modo manual não deve aparecer');
-ok(!androidArJs.includes('activateAR') && !androidArJs.includes("'ar-modes'"), 'android-ar.js: Android não deve abrir sessão WebXR (o modelo acompanha a câmera)');
+ok(!androidArJs.includes('activateAR') && !androidArJs.includes("'ar-modes'") && !androidArJs.includes('immersive-ar') && !androidArJs.includes('getUserMedia'), 'android-ar.js: Android não deve abrir sessão WebXR (o modelo acompanha a câmera)');
 ok(androidArJs.includes('scene-viewer/1.0') && androidArJs.includes('com.google.ar.core') && androidArJs.includes("credentials: 'omit'") && androidArJs.includes("'camera-controls'"), 'android-ar.js: Scene Viewer com GLB público verificado ou visualização 3D ausente');
 ok(arJs.includes('if (!ios && isAndroid())') && arJs.includes('await showAndroidViewer('), 'ar-viewer.js: fluxo Android isolado ausente');
 ok(arJs.includes("import('@google/model-viewer')"), 'ar-viewer.js: integração do model-viewer não encontrada');
