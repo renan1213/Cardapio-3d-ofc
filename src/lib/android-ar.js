@@ -3,6 +3,9 @@ import { ICONS } from './icons.js';
 
 export const ANDROID_AR_ERROR = 'Não foi possível iniciar a câmera em realidade aumentada neste dispositivo.';
 
+/* global __PUBLIC_SITE_ORIGIN__ */
+const PUBLIC_SITE_ORIGIN = typeof __PUBLIC_SITE_ORIGIN__ === 'string' ? __PUBLIC_SITE_ORIGIN__ : '';
+
 export async function supportsImmersiveAr(xr, secureContext) {
   if (!secureContext || !xr?.isSessionSupported) return false;
   try {
@@ -10,6 +13,55 @@ export async function supportsImmersiveAr(xr, secureContext) {
   } catch {
     return false;
   }
+}
+
+/** Navegadores embutidos (Instagram, Facebook, WhatsApp, WebView) não repassam intent:// ao Android. */
+export function isInAppBrowser(userAgent = navigator.userAgent) {
+  return /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|; wv\)/i.test(userAgent);
+}
+
+/**
+ * Intent do Google Scene Viewer pelo app do Google, no formato documentado pelo Google
+ * e usado pelo próprio model-viewer. O Scene Viewer só apoia o modelo depois de detectar
+ * a superfície e o mantém ancorado pelo ARCore.
+ */
+export function androidSceneViewerIntent({ glbUrl, title, fallbackUrl }) {
+  const params = new URLSearchParams({
+    file: glbUrl,
+    mode: 'ar_preferred',
+    title,
+    resizable: 'false',
+    disable_occlusion: 'true',
+  });
+  return `intent://arvr.google.com/scene-viewer/1.2?${params}#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end;`;
+}
+
+/**
+ * O Scene Viewer baixa o GLB sem os cookies do navegador. Em domínios com Vercel
+ * Authentication o arquivo responde 302 para o login e a RA não abre, mesmo com a
+ * página e o 3D funcionando. Testa o acesso sem credenciais antes de usar o endereço.
+ */
+export async function isPubliclyReachable(url, fetchImpl = globalThis.fetch) {
+  try {
+    const response = await fetchImpl(url, { method: 'HEAD', credentials: 'omit', redirect: 'manual', cache: 'no-store' });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function resolvePublicGlbUrl(glbPath, { pageUrl, publicOrigin = PUBLIC_SITE_ORIGIN, fetchImpl } = {}) {
+  const candidates = [];
+  const local = new URL(glbPath, pageUrl);
+  if (local.protocol === 'https:') candidates.push(local.href);
+  if (publicOrigin) {
+    const pub = new URL(glbPath, publicOrigin);
+    if (pub.protocol === 'https:' && !candidates.includes(pub.href)) candidates.push(pub.href);
+  }
+  for (const candidate of candidates) {
+    if (await isPubliclyReachable(candidate, fetchImpl)) return candidate;
+  }
+  return null;
 }
 
 let modelViewerPromise = null;
@@ -25,15 +77,11 @@ function ensureModelViewer() {
 }
 
 /**
- * Android: implementação original restaurada.
- * - Visualização 3D: <model-viewer camera-controls> com o GLB real, carregado sob demanda.
- * - Realidade aumentada: ar-modes "scene-viewer webxr quick-look". O Scene Viewer
- *   (app do Google + ARCore) só apoia o modelo depois de detectar a mesa e o mantém
- *   ancorado; WebXR fica como alternativa.
- * - O botão de RA é um link para o intent do Scene Viewer, então a câmera continua
- *   abrindo mesmo se o WebGL do navegador falhar ao montar o 3D.
+ * Android: visualização 3D na página (model-viewer, sem sessão de RA) e realidade
+ * aumentada exclusivamente pelo Google Scene Viewer, aberta por um toque direto em
+ * um link intent:// — sem JavaScript assíncrono entre o toque e a abertura do app.
  */
-export async function showAndroidViewer(viewer, product, config, isCurrent, sceneViewerUrl) {
+export async function showAndroidViewer(viewer, product, config, isCurrent) {
   const view = product.model3d?.viewer || {};
   const cameraOrbit = view.cameraOrbit || '18deg 73deg 95%';
   const fieldOfView = view.fieldOfView || '24deg';
@@ -57,9 +105,9 @@ export async function showAndroidViewer(viewer, product, config, isCurrent, scen
     </div>
     <div class="viewer__bottom"><div class="viewer__bottom-inner"><div>
       <div class="viewer__actions">
-        <a class="btn btn--primary" id="androidArAction" href="${esc(sceneViewerUrl)}">${ICONS.ar} Ver na minha mesa</a>
+        <a class="btn btn--primary" id="androidArAction" role="link" aria-disabled="true">${ICONS.ar} Ver na minha mesa</a>
       </div>
-      <p class="viewer__hint" id="androidArHint" aria-live="polite">${ICONS.cube}<span><strong>Gire e aproxime:</strong> arraste com o dedo e use a pinça. Para ver na mesa, toque em “Ver na minha mesa” e mova o celular devagar até a superfície ser detectada.</span></p>
+      <p class="viewer__hint" id="androidArHint" aria-live="polite">${ICONS.info}<span>Preparando a câmera em realidade aumentada…</span></p>
       ${config.note ? `<p class="viewer__demo">${esc(config.note)}</p>` : ''}
     </div></div></div>`;
   viewer.classList.add('is-open');
@@ -68,10 +116,41 @@ export async function showAndroidViewer(viewer, product, config, isCurrent, scen
   document.body.classList.add('is-locked');
   requestAnimationFrame(() => $('[data-viewer-close]', viewer)?.focus({ preventScroll: true }));
 
-  const stage = $('#androidStage', viewer);
   const hint = $('#androidArHint', viewer);
   const arAction = $('#androidArAction', viewer);
-  const setHint = (text) => { if (isCurrent()) hint.innerHTML = `${ICONS.info}<span>${esc(text)}</span>`; };
+  const setHint = (html) => { if (isCurrent()) hint.innerHTML = html; };
+
+  prepareSceneViewerLink(product, config, isCurrent, arAction, setHint);
+  mountModel(viewer, product, config, isCurrent, { cameraOrbit, fieldOfView, view });
+}
+
+async function prepareSceneViewerLink(product, config, isCurrent, arAction, setHint) {
+  const glbUrl = await resolvePublicGlbUrl(config.glb, { pageUrl: location.href });
+  if (!isCurrent()) return;
+
+  if (!glbUrl) {
+    const publicLink = PUBLIC_SITE_ORIGIN
+      ? ` <a href="${esc(new URL(config.shareHash || '/', PUBLIC_SITE_ORIGIN).href)}">Abrir o endereço público</a>`
+      : '';
+    setHint(`${ICONS.info}<span><strong>A câmera não pode abrir neste endereço.</strong> O modelo 3D deste link é protegido e o Google Scene Viewer não consegue baixá-lo. Abra o cardápio pelo endereço público.${publicLink}</span>`);
+    return;
+  }
+
+  const fallback = new URL(location.href);
+  fallback.searchParams.set('ar-indisponivel', '1');
+  fallback.hash = config.shareHash || '#topo';
+  arAction.href = androidSceneViewerIntent({ glbUrl, title: product.name, fallbackUrl: fallback.href });
+  arAction.removeAttribute('aria-disabled');
+  arAction.removeAttribute('role');
+
+  if (isInAppBrowser()) {
+    setHint(`${ICONS.info}<span><strong>Abra no Chrome.</strong> Navegadores dentro do Instagram, Facebook ou WhatsApp bloqueiam a câmera em realidade aumentada. Use o menu e escolha “Abrir no Chrome”.</span>`);
+    return;
+  }
+  setHint(`${ICONS.ar}<span><strong>Ver na minha mesa:</strong> o Google Scene Viewer abre a câmera. Mova o celular devagar até a mesa ser detectada; o hambúrguer fica fixo no lugar escolhido.</span>`);
+}
+
+async function mountModel(viewer, product, config, isCurrent, { cameraOrbit, fieldOfView, view }) {
   const showLoaderError = (text) => {
     const loader = $('#androidLoader', viewer);
     if (loader && isCurrent()) loader.innerHTML = `${ICONS.cube}<p>${esc(text)}</p>`;
@@ -104,14 +183,13 @@ export async function showAndroidViewer(viewer, product, config, isCurrent, scen
   mv.setAttribute('field-of-view', fieldOfView);
   mv.setAttribute('min-camera-orbit', 'auto auto 35%');
   mv.setAttribute('max-camera-orbit', 'auto auto 260%');
-  mv.setAttribute('ar', '');
-  mv.setAttribute('ar-modes', 'scene-viewer webxr quick-look');
-  mv.setAttribute('ar-placement', 'floor');
-  mv.setAttribute('ar-scale', 'fixed');
-  mv.setAttribute('xr-environment', '');
 
   let ready = false;
-  const markReady = () => {
+  const readyTimer = setInterval(() => {
+    if (!isCurrent()) return clearInterval(readyTimer);
+    if (mv.loaded) markReady();
+  }, 250);
+  function markReady() {
     if (ready || !isCurrent()) return;
     ready = true;
     clearInterval(readyTimer);
@@ -124,41 +202,13 @@ export async function showAndroidViewer(viewer, product, config, isCurrent, scen
     } catch {
       // API de materiais indisponível.
     }
-  };
-
-  // O model-viewer pode segurar o "load" quando a aba está oculta; o polling evita
-  // que a interface fique presa no carregamento.
-  const readyTimer = setInterval(() => {
-    if (!isCurrent()) return clearInterval(readyTimer);
-    if (mv.loaded) markReady();
-  }, 250);
+  }
 
   mv.addEventListener('load', markReady, { once: true });
   mv.addEventListener('error', () => {
     clearInterval(readyTimer);
     showLoaderError('Não foi possível carregar o modelo 3D. A realidade aumentada continua disponível pelo botão abaixo.');
   }, { once: true });
-
-  let attempting = false;
-  mv.addEventListener('ar-status', (event) => {
-    if (event.detail.status === 'failed' && attempting) {
-      attempting = false;
-      window.location.href = sceneViewerUrl;
-    } else if (event.detail.status === 'session-started' || event.detail.status === 'not-presenting') {
-      attempting = false;
-    }
-  });
-
-  arAction.addEventListener('click', (event) => {
-    if (!ready || !mv.canActivateAR) return;
-    event.preventDefault();
-    attempting = true;
-    mv.activateAR().catch(() => {
-      attempting = false;
-      setHint(ANDROID_AR_ERROR);
-      window.location.href = sceneViewerUrl;
-    });
-  });
 
   $('#androidRotate', viewer).addEventListener('click', (event) => {
     const button = event.currentTarget;
@@ -171,5 +221,5 @@ export async function showAndroidViewer(viewer, product, config, isCurrent, scen
     mv.setAttribute('field-of-view', fieldOfView);
   });
 
-  stage.appendChild(mv);
+  $('#androidStage', viewer).appendChild(mv);
 }
