@@ -15,7 +15,8 @@
     "video": "node scripts/encode-dish-video.mjs",
     "ground": "node scripts/ground-model.mjs",
     "enhance": "node scripts/enhance-model.mjs",
-    "test": "node scripts/validate-project.mjs && vite build && node tests/smoke.mjs"
+    "test": "node scripts/validate-project.mjs && node tests/android-ar.unit.mjs && vite build && node tests/smoke.mjs",
+    "test:android:browser": "node tests/android-ar.browser.mjs"
   },
   "dependencies": {
     "@google/model-viewer": "3.5.0",

@@ -6,10 +6,11 @@ import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig, sceneViewerIntent } from './lib/ar-viewer.js';
-import { androidArHref, androidArLinkHtml, arUnavailableBannerHtml, verifyAndroidGlbs } from './lib/android-ar.js';
+import { androidArButtonHtml, openAndroidAr } from './lib/android-ar.js';
+import { initVLibras } from './lib/vlibras.js';
 
 const android = isAndroid();
-const androidArLink = (item) => androidArLinkHtml(item, androidArHref(item, modelConfig(item).glb));
+const androidArLink = (item) => androidArButtonHtml(item);
 
 /* -------------------------------------------------------------------------- */
 /*  Dados                                                                     */
@@ -70,7 +71,6 @@ app.innerHTML = `
   </header>
 
   <main id="topo">
-    ${android ? arUnavailableBannerHtml(location.search) : ''}
     <section class="hero" aria-labelledby="heroTitle">
       <div class="hero__grid">
         <div class="hero__copy">
@@ -334,7 +334,7 @@ function detailsHtml(item) {
         ? `<div class="sheet__ar">
             ${android
               ? `${androidArLink(item)}
-            <p class="sheet__ar-note">Requer Android 7.0 ou superior em aparelho certificado para ARCore, com o Google Play Services para RA e o app Google atualizados. Abra o site diretamente no Chrome: navegadores dentro de outros aplicativos bloqueiam a câmera em realidade aumentada.</p>`
+            <p class="sheet__ar-note">Abre a câmera traseira do celular e mostra o hambúrguer 3D por cima do ambiente. Você escolhe onde colocá-lo e ajusta tamanho e giro com os dedos. Permita o acesso à câmera e, de preferência, abra o site no Chrome.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
             <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
@@ -440,6 +440,14 @@ document.addEventListener('click', (event) => {
   const details = event.target.closest('[data-details]');
   if (details) return openDetails(details.dataset.details, details);
 
+  const androidBtn = android ? event.target.closest('[data-android-ar]') : null;
+  if (androidBtn) {
+    const product = items.find((entry) => entry.id === androidBtn.dataset.androidAr);
+    if (!product) return;
+    const glbUrl = new URL(modelConfig(product).glb, location.href).href;
+    return openAndroidAr({ product, glbUrl, trigger: androidBtn });
+  }
+
   const arBtn = event.target.closest('[data-open-ar]');
   if (arBtn) {
     const product = items.find((entry) => entry.id === arBtn.dataset.openAr);
@@ -488,30 +496,9 @@ $('.skip')?.addEventListener('click', () => requestAnimationFrame(() => $('#card
 /* -------------------------------------------------------------------------- */
 
 initA11y();
+initVLibras();
 initCarousel($('#favoritesMount'), featured.items);
 renderMenu();
-
-if (android) {
-  const refreshAndroidArLinks = () => {
-    $$('[data-android-ar]').forEach((link) => {
-      const item = items.find((entry) => entry.id === link.dataset.androidAr);
-      if (item) link.href = androidArHref(item, modelConfig(item).glb);
-    });
-  };
-  verifyAndroidGlbs(items.filter(hasModel).map((item) => modelConfig(item).glb), refreshAndroidArLinks);
-
-  const arAlert = $('#ar-indisponivel');
-  if (arAlert) {
-    requestAnimationFrame(() => arAlert.focus({ preventScroll: true }));
-    $('[data-ar-alert-close]', arAlert).addEventListener('click', () => {
-      arAlert.remove();
-      const url = new URL(location.href);
-      url.searchParams.delete('ar-indisponivel');
-      url.hash = '';
-      history.replaceState(null, '', url);
-    });
-  }
-}
 
 // Link direto para a ficha (QR Code e retorno do Scene Viewer): #produto=x-bacon
 const deepLink = decodeURIComponent(location.hash).match(/^#produto=([\w-]+)$/);

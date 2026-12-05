@@ -1374,3 +1374,141 @@ ul { margin: 0; padding: 0; list-style: none; }
 .ar-alert__text { font-size: 0.875rem; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
 .ar-alert__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .ar-alert__actions .btn { white-space: normal; text-align: center; }
+
+/* ---------- Android: câmera real + hambúrguer 3D com posicionamento manual ---------- */
+/* Classes usadas apenas pelo fluxo Android (src/lib/android-ar.js). */
+.arcam {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  overflow: hidden;
+  background: #000;
+  color: var(--text);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.arcam__video,
+.arcam__canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.arcam__video { object-fit: cover; background: #000; }
+.arcam__canvas { display: block; touch-action: none; outline: none; }
+.arcam__canvas:focus-visible { outline: 3px solid var(--orange-2); outline-offset: -3px; }
+
+.arcam__top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: calc(0.75rem + env(safe-area-inset-top)) calc(0.875rem + env(safe-area-inset-right)) 1.25rem calc(0.875rem + env(safe-area-inset-left));
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+.arcam__top > * { pointer-events: auto; }
+.arcam__name { margin: 0; display: flex; flex-direction: column; font-family: var(--font-display); font-size: 1.25rem; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); min-width: 0; }
+.arcam__kicker { font-family: var(--font-body); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.12em; color: var(--orange-2); }
+
+.arcam__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(10, 9, 8, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.arcam__btn:hover { border-color: var(--orange); }
+.arcam__btn:focus-visible { outline: 3px solid var(--orange-2); outline-offset: 2px; }
+.arcam__btn .icon { width: 1.125rem; height: 1.125rem; }
+.arcam__btn--close { flex: none; }
+.arcam__btn--switch[aria-checked='true'] { background: var(--orange); border-color: var(--orange); color: var(--on-orange); }
+.arcam__tag { font-size: 0.625rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
+
+.arcam__status {
+  position: absolute;
+  z-index: 2;
+  top: calc(4.75rem + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--radius-sm);
+  background: rgba(10, 9, 8, 0.78);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+.arcam__status[hidden] { display: none; }
+
+.arcam__panel {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem calc(0.875rem + env(safe-area-inset-right)) calc(0.875rem + env(safe-area-inset-bottom)) calc(0.875rem + env(safe-area-inset-left));
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 62%, rgba(0, 0, 0, 0));
+}
+.arcam__panel[hidden] { display: none; }
+/* O degradê do painel não pode interceptar toques destinados ao canvas: só os controles recebem toque. */
+.arcam__panel { pointer-events: none; }
+.arcam__panel > .arcam__sliders,
+.arcam__panel > .arcam__actions,
+.arcam__panel > .arcam__note { pointer-events: auto; }
+.arcam__sliders { display: grid; gap: 0.5rem 1rem; grid-template-columns: 1fr 1fr; }
+.arcam__field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.arcam__label { display: flex; justify-content: space-between; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; }
+.arcam__label output { color: var(--orange-2); font-variant-numeric: tabular-nums; }
+.arcam input[type='range'] { width: 100%; min-height: 2.75rem; accent-color: var(--orange); touch-action: pan-x; }
+.arcam input[type='range']:disabled { opacity: 0.45; }
+.arcam__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.arcam__note { margin: 0; font-size: 0.6875rem; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+
+.arcam__error {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0.875rem calc(0.875rem + env(safe-area-inset-bottom)) 0.875rem;
+  max-width: 32rem;
+  margin-inline: auto;
+  padding: 1.125rem;
+  border: 1.5px solid var(--orange);
+  border-radius: var(--radius-sm);
+  background: rgba(21, 18, 15, 0.96);
+  box-shadow: var(--shadow);
+}
+.arcam__error[hidden] { display: none; }
+.arcam__error-title { margin: 0 0 0.375rem; font-size: 1rem; font-weight: 800; line-height: 1.35; }
+.arcam__error-text { margin: 0 0 0.875rem; font-size: 0.875rem; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+.arcam__error-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.arcam__error-actions [hidden] { display: none; }
+.arcam__error-actions .btn { white-space: normal; text-align: center; }
+
+@media (orientation: landscape) and (max-height: 32rem) {
+  .arcam__panel { inset: 0 0 0 auto; width: min(22rem, 46vw); justify-content: flex-end; background: linear-gradient(to left, rgba(0, 0, 0, 0.78) 70%, rgba(0, 0, 0, 0)); }
+  .arcam__sliders { grid-template-columns: 1fr; }
+  .arcam__status { top: calc(4rem + env(safe-area-inset-top)); }
+}
+
+/* ---------- VLibras (widget oficial do Governo Federal) ---------- */
+/* Fora da câmera em RA: o widget some enquanto a câmera do Android está aberta, e no
+   visualizador de RA do iPhone (que continua exatamente como antes). */
+.arcam-open [vw],
+html:has(.viewer.is-open) [vw] { display: none !important; }

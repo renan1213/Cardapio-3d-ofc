@@ -41,7 +41,9 @@ npm test           # validate + build + smoke test do pacote final
 - Visualizador 3D real com `<model-viewer>` (`@google/model-viewer` 3.5.0).
 - Render fotográfico: HDR de estúdio CC0, tone mapping PBR Neutral, sombra suave e
   enquadramento de produto (configurável em `model3d.viewer`).
-- AR real: **Scene Viewer** (ARCore, âncora na mesa), WebXR (Chrome Android) e Quick Look (Safari).
+- RA no iPhone: **Quick Look** (Safari), com detecção automática de superfície.
+- RA no Android: **câmera traseira real** (`getUserMedia`) + hambúrguer 3D (Three.js) com **posicionamento manual** — sem ARCore/Scene Viewer. Veja `docs/android-ar.md`.
+- **VLibras** oficial (tradução para Libras) em todas as páginas.
 - QR Code gerado em tempo de execução no visualizador (aponta para a raiz do site).
 
 ## Vídeo do prato (X-Bacon)
