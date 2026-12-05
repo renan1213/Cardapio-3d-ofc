@@ -1,0 +1,32 @@
+{
+  "name": "brasa-burger-cardapio",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cardápio digital da BRASA BURGER com vídeo do prato, visualização 3D e realidade aumentada.",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "validate": "node scripts/validate-project.mjs",
+    "qr": "node scripts/generate-qrs.mjs",
+    "photos": "node scripts/fetch-demo-photos.mjs",
+    "photos:webp": "node scripts/optimize-photos.mjs",
+    "video": "node scripts/encode-dish-video.mjs",
+    "ground": "node scripts/ground-model.mjs",
+    "enhance": "node scripts/enhance-model.mjs",
+    "test": "node scripts/validate-project.mjs && node tests/android-ar.unit.mjs && vite build && node tests/smoke.mjs",
+    "test:android:browser": "node tests/android-ar.browser.mjs"
+  },
+  "dependencies": {
+    "@google/model-viewer": "3.5.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "three": "0.163.0",
+    "three-subdivide": "^1.1.5",
+    "vite": "5.4.11"
+  }
+}

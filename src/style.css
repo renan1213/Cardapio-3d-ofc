@@ -1512,3 +1512,33 @@ ul { margin: 0; padding: 0; list-style: none; }
    visualizador de RA do iPhone (que continua exatamente como antes). */
 .arcam-open [vw],
 html:has(.viewer.is-open) [vw] { display: none !important; }
+
+/* ---------- Android: Realidade Aumentada WebXR (immersive-ar + hit-test + dom-overlay) ---------- */
+/* Classes usadas apenas pelo fluxo Android (src/lib/android-webxr.js). Reaproveitam o visual
+   .arcam__*; durante a sessão a câmera real é desenhada pelo navegador ATRÁS desta camada,
+   por isso o fundo precisa ser transparente. */
+.arcam--xr { background: transparent; }
+.arcam--xr[data-xr-state='starting'] { background: rgba(10, 9, 8, 0.82); }
+.arcam--xr:xr-overlay { background: transparent; }
+.arcam--xr .arcam__status { pointer-events: none; }
+.arcam__xrscale {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.arcam__xrscale output { color: var(--orange-2); font-variant-numeric: tabular-nums; }
+
+/* Aviso fora da câmera (aparelho incompatível, permissão negada etc.). */
+.arcam--msg {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(10, 9, 8, 0.82);
+  touch-action: auto;
+}
+.arcam--msg .arcam__error { position: relative; inset: auto; width: calc(100% - 1.75rem); margin: 0 auto calc(0.875rem + env(safe-area-inset-bottom)); }

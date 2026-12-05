@@ -95,11 +95,11 @@ if (bundlePath) {
   const bundle = Buffer.from((await get(bundlePath)).body).toString('utf8');
   check('bundle contém os itens do cardápio', bundle.includes('X-Bacon') && bundle.includes('Duplo Cheddar'));
   check('bundle contém a busca (normalização de acentos)', bundle.includes('normalize("NFD")'));
-  check('bundle principal contém Quick Look (iPhone) e getUserMedia (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('getUserMedia'));
+  check('bundle principal contém Quick Look (iPhone) e WebXR immersive-ar (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('immersive-ar') && bundle.includes('hit-test'));
   check('bundle sem Scene Viewer, ar_preferred e app Google', !bundle.includes('scene-viewer/1.0') && !bundle.includes('ar_preferred') && !bundle.includes('googlequicksearchbox'));
-  check('bundle contém o VLibras oficial', bundle.includes('vlibras.gov.br/app/vlibras-plugin.js'));
+  check('bundle contém o VLibras oficial', bundle.includes('https://vlibras.gov.br/app') && bundle.includes('/vlibras-plugin.js'));
   const assets = fs.readdirSync(path.join(dist, 'assets'));
-  check('Three.js fica em chunk separado (carregado só no toque Android)', assets.some((f) => /^android-ar-scene-.*\.js$/.test(f)) && !bundle.includes('WebGLRenderer'));
+  check('Three.js fica em chunk separado (carregado só no toque Android)', assets.some((f) => /^android-webxr-scene-.*\.js$/.test(f)) && !bundle.includes('WebGLRenderer'));
 }
 
 check('mensagem de erro Android definida', /câmera/.test(ANDROID_AR_ERROR));
