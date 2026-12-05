@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hasModel, sceneViewerIntent } from '../src/lib/ar-viewer.js';
 import crypto from 'node:crypto';
-import { ANDROID_AR_ERROR, androidArButtonHtml, isInAppBrowser } from '../src/lib/android-ar.js';
+import { androidArLinkHtml, isInAppBrowser } from '../src/lib/android-scene-viewer.js';
 import { normalize } from '../src/lib/dom.js';
 
 const dist = path.resolve('dist');
@@ -95,14 +95,12 @@ if (bundlePath) {
   const bundle = Buffer.from((await get(bundlePath)).body).toString('utf8');
   check('bundle contém os itens do cardápio', bundle.includes('X-Bacon') && bundle.includes('Duplo Cheddar'));
   check('bundle contém a busca (normalização de acentos)', bundle.includes('normalize("NFD")'));
-  check('bundle principal contém Quick Look (iPhone) e câmera in-page (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('getUserMedia') && !bundle.includes('immersive-ar') && !bundle.includes('hit-test'));
-  check('bundle sem Scene Viewer, ar_preferred e app Google', !bundle.includes('scene-viewer/1.0') && !bundle.includes('ar_preferred') && !bundle.includes('googlequicksearchbox'));
+  check('bundle principal contém Quick Look (iPhone) e Scene Viewer ar_only (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('arvr.google.com/scene-viewer/1.0') && bundle.includes('package=com.google.ar.core'));
+  check('bundle sem câmera interna, WebXR, ar_preferred e app Google', !bundle.includes('getUserMedia') && !bundle.includes('immersive-ar') && !bundle.includes('ar_preferred') && !bundle.includes('googlequicksearchbox'));
   check('bundle contém o VLibras oficial', bundle.includes('https://vlibras.gov.br/app') && bundle.includes('/vlibras-plugin.js'));
   const assets = fs.readdirSync(path.join(dist, 'assets'));
-  check('Three.js fica em chunk separado (carregado só no toque Android)', assets.some((f) => /^android-ar-scene-.*\.js$/.test(f)) && !bundle.includes('WebGLRenderer'));
+  check('build não gera mais os chunks da câmera interna', !assets.some((f) => /^android-(ar-scene|webxr)/.test(f)));
 }
-
-check('mensagem de erro Android definida', /câmera/.test(ANDROID_AR_ERROR));
 
 check('busca ignora acentos e maiúsculas', normalize('  PÃO com CHEDDAR  ') === 'pao com cheddar');
 const product = { name: 'X-Bacon', model3d: { status: 'ready', glb: '/models/x-bacon/model.glb', assetVersion: '2', shareHash: '#produto=x-bacon' } };
@@ -112,9 +110,9 @@ globalThis.location = new URL('https://example.com/?mesa=1#topo');
 const iosIntent = sceneViewerIntent(product);
 check('ar-viewer.js (fluxo do iPhone) mantém o formato anterior à PR #8', iosIntent.includes('scene-viewer/1.0?') && iosIntent.includes('mode=ar_only'));
 
-// ---- Android: botão direto no cardápio, câmera real, sem Scene Viewer ----
-const btnHtml = androidArButtonHtml({ id: 'x-bacon', name: 'X-Bacon' });
-check('Android: botão é <button data-android-ar> sem intent nem href', /^<button /.test(btnHtml) && btnHtml.includes('data-android-ar="x-bacon"') && !btnHtml.includes('intent://') && !btnHtml.includes('href='));
+// ---- Android: link direto para o Scene Viewer ----
+const btnHtml = androidArLinkHtml({ id: 'x-bacon', name: 'X-Bacon' }, '/models/x-bacon/model.glb?v=2', 'https://example.com/');
+check('Android: "Ver na minha mesa" é um <a href=intent://> do Scene Viewer', /^<a /.test(btnHtml) && btnHtml.includes('data-android-ar="x-bacon"') && btnHtml.includes('href="intent://arvr.google.com/scene-viewer/1.0?'));
 const mainSrc = fs.readFileSync('src/main.js', 'utf8');
 // O checkout no Windows usa CRLF; normalizar para LF antes dos marcadores/hashes do iPhone.
 // Os hashes esperados são os do arquivo original em LF e não mudam.

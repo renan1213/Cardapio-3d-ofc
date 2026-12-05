@@ -1,25 +1,52 @@
-import { isInAppBrowser } from './android-ar.js';
+import { esc } from './dom.js';
+import { ICONS } from './icons.js';
 
 /**
- * Android: câmera NATIVA do celular pelo Google Scene Viewer (ARCore), modo ar_only.
- * O Scene Viewer detecta a mesa e deixa mover, girar e ajustar o hambúrguer no ambiente.
- * Se o Scene Viewer não existir no aparelho, o Chrome segue o browser_fallback_url, que
- * reabre o cardápio já com a câmera dentro do site (android-ar.js).
+ * Android: "Ver na minha mesa" abre o Google Scene Viewer (RA nativa), fora do site.
+ *
+ * Estratégia AR-only: mode=ar_only + pacote com.google.ar.core (Google Play Services para RA).
+ * O app do Google (googlequicksearchbox) não é usado: ele não aceita ar_only e, sem RA,
+ * mostraria o produto num visualizador 3D.
+ *
+ * Câmera, detecção da superfície, posicionamento, giro e ancoragem são do Scene Viewer.
+ * Sem ARCore no aparelho, o Chrome segue o browser_fallback_url e o cardápio avisa.
+ *
+ * O botão é um <a href="intent://..."> pronto antes do toque: nada assíncrono entre o
+ * toque e a abertura do app. O fluxo do iPhone (ar-viewer.js) não passa por aqui.
+ * Referência: https://developers.google.com/ar/develop/scene-viewer
  */
 
 /* global __PUBLIC_SITE_ORIGIN__ */
 const PUBLIC_SITE_ORIGIN = typeof __PUBLIC_SITE_ORIGIN__ === 'string' ? __PUBLIC_SITE_ORIGIN__ : '';
-export const FALLBACK_HASH_PREFIX = '#ar-camera=';
 
-export function androidSceneViewerIntent({ glbUrl, title, fallbackUrl }) {
-  const params = new URLSearchParams({ file: glbUrl, mode: 'ar_only', title, resizable: 'true' });
-  return `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end;`;
+export const AR_UNAVAILABLE_PARAM = 'ar-indisponivel';
+export const ARCORE_STORE_URL = 'https://play.google.com/store/apps/details?id=com.google.ar.core';
+export const AR_UNAVAILABLE_MESSAGE =
+  'Não foi possível abrir a realidade aumentada. Instale ou atualize o Google Play Services para RA e abra o cardápio no Chrome. Se o aparelho não for compatível com ARCore, a visualização na mesa não está disponível nele.';
+export const IN_APP_MESSAGE =
+  'Este navegador, dentro de outro aplicativo, não abre a realidade aumentada. Abra o cardápio diretamente no Chrome.';
+
+/** Navegadores embutidos (Instagram, Facebook, WhatsApp, WebView) não repassam intent:// ao Android. */
+export function isInAppBrowser(userAgent = navigator.userAgent) {
+  return /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|; wv\)/i.test(userAgent);
 }
 
-/** Página de retorno quando o Scene Viewer não está disponível: abre a câmera dentro do site. */
-export function cameraFallbackUrl(pageUrl, productId) {
+export function androidSceneViewerIntent({ glbUrl, title, fallbackUrl }) {
+  // resizable=false: o produto aparece no tamanho real do GLB (metros), sem pinça para redimensionar.
+  const query = [
+    `file=${encodeURIComponent(glbUrl)}`,
+    'mode=ar_only',
+    `title=${encodeURIComponent(title)}`,
+    'resizable=false',
+  ].join('&');
+  return `intent://arvr.google.com/scene-viewer/1.0?${query}#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end;`;
+}
+
+/** Retorno quando a RA não abre: o próprio cardápio, na ficha do produto, com o aviso. */
+export function arUnavailableUrl(pageUrl, productId) {
   const url = new URL(pageUrl);
-  url.hash = `${FALLBACK_HASH_PREFIX}${productId}`;
+  url.searchParams.set(AR_UNAVAILABLE_PARAM, '1');
+  url.hash = `produto=${productId}`;
   return url.href;
 }
 
@@ -95,9 +122,13 @@ export function initialGlbUrl(glbPath, pageUrl, publicOrigin = PUBLIC_SITE_ORIGI
 const verifiedGlb = new Map();
 const verification = new Map();
 
-export function androidArHref(product, glbPath, pageUrl = location.href) {
+export function androidSceneViewerHref(product, glbPath, pageUrl = location.href) {
   const glbUrl = verifiedGlb.get(glbPath) || initialGlbUrl(glbPath, pageUrl);
-  return androidSceneViewerIntent({ glbUrl, title: product.name, fallbackUrl: arFallbackUrl(pageUrl) });
+  return androidSceneViewerIntent({ glbUrl, title: product.name, fallbackUrl: arUnavailableUrl(pageUrl, product.id) });
+}
+
+export function androidArLinkHtml(product, glbPath, pageUrl = location.href) {
+  return `<a class="btn btn--primary btn--block ar-link" data-android-ar="${esc(product.id)}" href="${esc(androidSceneViewerHref(product, glbPath, pageUrl))}">${ICONS.ar}<span>Ver na minha mesa</span><span class="sr-only">: ${esc(product.name)} em realidade aumentada</span></a>`;
 }
 
 /**
@@ -112,25 +143,10 @@ export function verifyAndroidGlbs(glbPaths, onUpdate, { pageUrl = location.href,
         verifiedGlb.set(glbPath, url);
         onUpdate();
       } else {
-        console.warn(`[RA] Nenhum endereço público confirmou o GLB ${glbPath}; mantendo ${initialGlbUrl(glbPath, pageUrl)}.`);
+        console.warn(`[RA] Nenhum endereço público confirmou o GLB ${glbPath}; mantendo ${initialGlbUrl(glbPath, pageUrl, publicOrigin)}.`);
       }
       return url;
     }));
   }
   return Promise.all([...verification.values()]);
-}
-
-
-export function androidSceneViewerHref(product, glbPath, pageUrl = location.href) {
-  const glbUrl = verifiedGlb.get(glbPath) || initialGlbUrl(glbPath, pageUrl);
-  return androidSceneViewerIntent({ glbUrl, title: product.name, fallbackUrl: cameraFallbackUrl(pageUrl, product.id) });
-}
-
-/**
- * Toque em "Ver na minha mesa": Scene Viewer (câmera nativa). Em navegadores embutidos
- * (Instagram, WhatsApp), que não repassam intent://, abre a câmera dentro do site.
- */
-export function launchAndroidAr({ product, glbPath, openInPageCamera, navigate = (href) => { location.href = href; }, userAgent = navigator.userAgent, pageUrl = location.href }) {
-  if (isInAppBrowser(userAgent)) return openInPageCamera();
-  navigate(androidSceneViewerHref(product, glbPath, pageUrl));
 }

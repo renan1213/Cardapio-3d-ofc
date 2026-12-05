@@ -93,14 +93,12 @@ Depois de gerar: `npm run validate && npm run build`.
 - `camera-controls` — arrastar para girar, pinça/rolagem para zoom;
 - `auto-rotate` — rotação automática (tem botão para pausar);
 - No iPhone: `ar` + `ar-modes="quick-look"` (Quick Look ancora na mesa).
-  No Android a RA é aberta só pelo Google Scene Viewer (`src/lib/android-ar.js`,
-  intent `com.google.ar.core` com `mode=ar_only`); WebXR e câmera simulada não são usados;
+  No Android a RA é aberta só pelo Google Scene Viewer (`src/lib/android-scene-viewer.js`,
+  intent `com.google.ar.core` com `mode=ar_only`), sem passar pelo `<model-viewer>`;
 - `ar-placement="floor"` — apoia em superfície horizontal (mesa/piso);
 - `ar-scale="fixed"` — tamanho real, sem escala livre;
 - `xr-environment` — estimativa de luz no WebXR;
 - `ios-src` — só quando o `usdz` existe (senão o `model-viewer` gera na hora).
 
-O botão **VER NA MINHA MESA** chama `activateAR()`. Se o navegador não liberar a
-RA, no Android ele navega direto para o intent do Scene Viewer (e a dica mostra um
-link "Abrir no app do Google (AR)"); no desktop, explica o motivo e oferece o QR
-Code para abrir no celular.
+No iPhone, o botão **VER NA MINHA MESA** chama `activateAR()`. No Android ele é um link direto para o
+Scene Viewer; no desktop, há o QR Code para abrir no celular.

@@ -42,7 +42,7 @@ npm test           # validate + build + smoke test do pacote final
 - Render fotográfico: HDR de estúdio CC0, tone mapping PBR Neutral, sombra suave e
   enquadramento de produto (configurável em `model3d.viewer`).
 - RA no iPhone: **Quick Look** (Safari), com detecção automática de superfície.
-- RA no Android: **câmera traseira real** (`getUserMedia`) + hambúrguer 3D (Three.js) com **posicionamento manual** — sem ARCore/Scene Viewer. Veja `docs/android-ar.md`.
+- RA no Android: **Google Scene Viewer** (RA nativa, fora do site), em aparelhos com ARCore. Veja `docs/android-ar.md`.
 - **VLibras** oficial (tradução para Libras) em todas as páginas.
 - QR Code gerado em tempo de execução no visualizador (aponta para a raiz do site).
 
@@ -193,17 +193,13 @@ para o cardápio pelo `vercel.json`.
 
 ## Realidade aumentada: como o hambúrguer para na mesa
 
-No Android o fluxo principal é a **câmera in-page**: `getUserMedia` (câmera traseira) +
-Three.js, com **posicionamento manual** por gestos — sem ARCore, sem Scene Viewer e sem
-WebXR. Os módulos WebXR e Scene Viewer ficam preservados no repositório, fora do fluxo.
-
 | Plataforma | O que abre | Como ancora |
 | --- | --- | --- |
-| Android (navegador com câmera + HTTPS) | Câmera real dentro do cardápio + hambúrguer 3D (Three.js) | **manual**: o cliente toca, arrasta, pinça e gira; **não há detecção automática de superfícies** |
+| Android compatível com ARCore | Google Scene Viewer (`ar_only`) | detecção de superfície do ARCore |
 | iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit, com detecção automática |
 | Desktop | 3D + QR Code | — |
 
-Detalhes, requisitos e segurança do fluxo Android: `docs/android-ar.md`.
+Detalhes e requisitos do fluxo Android: `docs/android-ar.md`.
 
 **Base do modelo em Y = 0** é obrigatória (veja acima): sem isso, metade do
 hambúrguer afunda na mesa em qualquer motor de RA.

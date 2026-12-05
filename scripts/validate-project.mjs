@@ -385,18 +385,17 @@ const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
 const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 ok(mainJs.includes("from './lib/ar-viewer.js'"), 'main.js: módulo de realidade aumentada não encontrado');
-const androidArJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-ar.js'), 'utf8');
+const androidSvJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-scene-viewer.js'), 'utf8');
 ok(mainJs.includes('data-open-ar='), 'main.js: botão de realidade aumentada ausente');
 ok(!mainJs.includes('data-open-manual') && !mainJs.includes('initManualCamera'), 'main.js: modo manual não deve aparecer');
-const androidSceneJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-ar-scene.js'), 'utf8');
-ok(!androidArJs.includes('activateAR') && !androidArJs.includes("'ar-modes'") && !androidArJs.includes('immersive-ar'), 'android-ar.js: Android não deve abrir sessão WebXR');
-ok(androidArJs.includes('getUserMedia') && androidArJs.includes("facingMode: { ideal: 'environment' }") && androidArJs.includes('video.srcObject = stream'), 'android-ar.js: câmera traseira real (getUserMedia + srcObject) ausente');
-ok(androidSceneJs.includes('new GLTFLoader().load(glbUrl') && androidSceneJs.includes('alpha: true'), 'android-ar-scene.js: cena Three.js transparente com o GLB do produto ausente');
-for (const forbidden of ['scene-viewer', 'com.google.ar.core', 'ar_preferred', 'googlequicksearchbox', 'model-viewer', 'auto-rotate', 'autoRotate', 'showAndroidViewer', 'window.open']) {
-  ok(!androidArJs.includes(forbidden) && !androidSceneJs.includes(forbidden), `fluxo Android: "${forbidden}" não pode aparecer`);
+ok(!mainJs.includes("lib/android-ar.js'") && !mainJs.includes('android-webxr'), 'main.js: a câmera interna/WebXR não pode voltar ao fluxo Android');
+ok(androidSvJs.includes('intent://arvr.google.com/scene-viewer/1.0?') && androidSvJs.includes("'mode=ar_only'") && androidSvJs.includes('package=com.google.ar.core;'), 'android-scene-viewer.js: intent AR-only do Scene Viewer ausente');
+ok(androidSvJs.includes('S.browser_fallback_url='), 'android-scene-viewer.js: retorno para aparelhos sem suporte ausente');
+for (const forbidden of ['getUserMedia', 'requestSession', "from './android-ar", 'package=com.google.android.googlequicksearchbox', 'mode=ar_preferred']) {
+  ok(!androidSvJs.includes(forbidden), `fluxo Android: "${forbidden}" não pode aparecer`);
 }
 ok(!arJs.includes('android-ar.js') && !arJs.includes('showAndroidViewer') && arJs.includes('if (!isIOS() && isAndroid()) return;'), 'ar-viewer.js: Android não pode abrir o modal 3D');
-ok(mainJs.includes('androidArLink(item)') && mainJs.includes('openAndroidAr('), 'main.js: botão RA direto no card Android ausente');
+ok(mainJs.includes('androidArLink(item)') && mainJs.includes('androidArLinkHtml('), 'main.js: botão RA direto no card Android ausente');
 ok(fs.existsSync(path.join(root, 'src', 'lib', 'vlibras.js')) && mainJs.includes('initVLibras()'), 'main.js: VLibras não inicializado');
 ok(arJs.includes("import('@google/model-viewer')"), 'ar-viewer.js: integração do model-viewer não encontrada');
 ok(/ar-modes',\s*'quick-look'/.test(arJs), 'ar-viewer.js: Quick Look não configurado para iOS');

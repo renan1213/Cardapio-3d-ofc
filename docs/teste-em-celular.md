@@ -26,23 +26,16 @@
 
 ## Checklist — Android
 
-1. Abrir a URL no Chrome e tocar em **VER O VÍDEO** no cartão do X-Bacon; no
-   visualizador, tocar no seletor **3D** (ou ir direto em **VER EM 3D**).
-   - Esperado: modelo carrega, gira com o dedo, zoom com pinça.
-2. Tocar em **VER NA MINHA MESA**.
-   - Esperado: abre o **Scene Viewer** (app do Google) já com a câmera ligada.
-   - Se aparecer "RA indisponível", usar o link **Abrir no app do Google (AR)**.
-3. Apontar o celular para a mesa e mover **devagar** até surgirem os pontinhos.
-   - Esperado: tocar na superfície para apoiar o hambúrguer.
-4. **Teste principal — andar em volta da mesa.**
-   - Esperado: o hambúrguer **fica parado no mesmo ponto**, mesmo com o celular se
-     movendo. Se ele "colar" na câmera, o rastreamento do ARCore se perdeu (mesa
-     escura, de vidro ou muito reflexiva): aponte para uma área com textura e
-     reposicione.
-5. Conferir a base: o hambúrguer deveria estar **apoiado** na mesa (~9 cm de altura),
-   sem afundar nem flutuar.
-6. Conferir tamanho: ~12 cm de diâmetro.
-7. Reposicionar/girar pelo próprio Scene Viewer e voltar ao cardápio.
+1. Abrir o site publicado direto no Chrome e tocar em **VER NA MINHA MESA** no X-Bacon.
+   - Esperado: abre o **Scene Viewer**, fora do site, com a câmera ligada.
+2. Mover o celular **devagar** sobre uma mesa bem iluminada e com textura.
+   - Esperado: o hambúrguer aparece apoiado na superfície.
+3. Andar em volta da mesa.
+   - Esperado: o hambúrguer fica parado no mesmo ponto.
+4. Conferir a base (sem afundar nem flutuar) e o tamanho (~12 cm de largura, ~9 cm de altura).
+5. Mover e girar pelo próprio Scene Viewer; voltar ao cardápio.
+6. Em um aparelho sem ARCore: o cardápio deve voltar à ficha com o aviso e o botão da Play Store.
+7. Dentro do Instagram/WhatsApp: deve aparecer o aviso para abrir no Chrome.
 
 ## Checklist — iPhone / iPad
 
@@ -72,8 +65,7 @@
 - Confirme HTTPS e que a página foi servida pelo domínio final.
 - Android: verifique se o ARCore está instalado e atualizado
   (`adb shell pm list packages | grep arcore`). Sem ele, o Scene Viewer não abre.
-- Android: se o botão não fizer nada, use o link "Abrir no app do Google (AR)" na
-  dica — ele monta o intent do Scene Viewer direto.
+- Android: se o botão não fizer nada, abra o site direto no Chrome e atualize o Google Play Services para RA.
 - iPhone: só Safari abre o Quick Look; navegador embutido (Instagram, WhatsApp,
   Facebook, TikTok) bloqueia. Use o menu do navegador e abra no Safari.
 - Se o hambúrguer **acompanhar o celular** em vez de ficar parado: é perda de
