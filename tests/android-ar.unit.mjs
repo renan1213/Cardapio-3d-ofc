@@ -10,6 +10,7 @@ import {
   rayPlaneHit, clampToPlane, deviceQuaternion, rotateVector,
 } from '../src/lib/android-ar-math.js';
 import { describeCameraError, requestRearCamera, isInAppBrowser, checkSupport, androidArButtonHtml, stopStream } from '../src/lib/android-ar.js';
+import { androidSceneViewerIntent, cameraFallbackUrl, launchAndroidAr, androidSceneViewerHref } from '../src/lib/android-scene-viewer.js';
 import { vlibrasMarkup, VLIBRAS_SCRIPT_URL, VLIBRAS_APP_URL } from '../src/lib/vlibras.js';
 
 let failures = 0;
@@ -94,6 +95,19 @@ check('câmera: stopStream encerra todas as trilhas', stopped === 2);
 const btn = androidArButtonHtml({ id: 'x-bacon', name: 'X-Bacon' });
 check('botão: é <button> direto no cardápio, com o texto "Ver na minha mesa"', /^<button /.test(btn) && btn.includes('data-android-ar="x-bacon"') && btn.includes('Ver na minha mesa') && !btn.includes('intent://') && !btn.includes('href='));
 
+
+/* ---- Android: câmera nativa (Scene Viewer) como caminho principal ---- */
+const intent = androidSceneViewerIntent({ glbUrl: 'https://x.app/models/x-bacon/model.glb?v=2', title: 'X-Bacon', fallbackUrl: cameraFallbackUrl('https://x.app/?a=1', 'x-bacon') });
+check('Scene Viewer: intent ar_only para o ARCore com o GLB', intent.startsWith('intent://arvr.google.com/scene-viewer/1.0?') && intent.includes('mode=ar_only') && intent.includes('package=com.google.ar.core') && intent.endsWith(';end;'));
+check('Scene Viewer: permite mover, girar e ajustar o tamanho (resizable=true)', intent.includes('resizable=true'));
+check('Scene Viewer: se não existir, o retorno reabre o cardápio com a câmera do site', decodeURIComponent(intent.match(/S\.browser_fallback_url=([^;]+);/)[1]) === 'https://x.app/?a=1#ar-camera=x-bacon');
+let nav = null, inPage = 0;
+launchAndroidAr({ product: { id: 'x-bacon', name: 'X-Bacon' }, glbPath: '/models/x-bacon/model.glb?v=2', openInPageCamera: () => inPage++, navigate: (h) => { nav = h; }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile Safari/537.36', pageUrl: 'https://x.app/' });
+check('toque no Chrome Android navega para o Scene Viewer (câmera nativa)', nav?.startsWith('intent://arvr.google.com/scene-viewer') && inPage === 0);
+nav = null;
+launchAndroidAr({ product: { id: 'x-bacon', name: 'X-Bacon' }, glbPath: '/models/x-bacon/model.glb', openInPageCamera: () => inPage++, navigate: (h) => { nav = h; }, userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) Instagram 300', pageUrl: 'https://x.app/' });
+check('navegador embutido (Instagram/WhatsApp) usa a câmera dentro do site', nav === null && inPage === 1);
+
 /* ---- VLibras ---- */
 const markup = vlibrasMarkup();
 check('VLibras: marcação oficial (vw, botão de acesso, wrapper)', markup.includes('vw class="enabled"') && markup.includes('vw-access-button') && markup.includes('vw-plugin-wrapper') && markup.includes('vw-plugin-top-wrapper'));
@@ -120,7 +134,7 @@ check('VLibras escondido enquanto a câmera está aberta', read('src/style.css')
 const mainJs = read('src/main.js');
 check('main.js: o clique Android só vale quando android === true', mainJs.includes("android ? event.target.closest('[data-android-ar]') : null"));
 const androidBlock = mainJs.slice(mainJs.indexOf('if (androidBtn) {'), mainJs.indexOf('const arBtn = event.target.closest'));
-check('main.js: o bloco Android abre direto a câmera (openAndroidAr) e nunca o modal 3D', androidBlock.includes('openAndroidAr(') && !androidBlock.includes('arViewer.open') && !androidBlock.includes('openDetails'));
+check('main.js: o bloco Android abre direto a câmera nativa (launchAndroidAr) e nunca o modal 3D', androidBlock.includes('launchAndroidAr(') && !androidBlock.includes('arViewer.open') && !androidBlock.includes('openDetails'));
 
 console.log(failures ? `\nFALHOU: ${failures} verificação(ões)` : '\nOK: testes unitários Android/VLibras');
 process.exit(failures ? 1 : 0);

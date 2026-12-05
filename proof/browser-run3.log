@@ -1,0 +1,58 @@
+PASS  toque no botão abre direto o overlay da câmera (sem etapa intermediária)
+PASS  a câmera física é solicitada (getUserMedia) uma única vez
+PASS  pede a câmera TRASEIRA (facingMode environment) e nenhum áudio — {"video":{"facingMode":{"ideal":"environment"},"width":{"ideal":1280},"height":{"ideal":720},"frameRate":{"ideal":30,"max":30}},"audio":false}
+PASS  o fundo é um MediaStream ao vivo (não arquivo, não imagem, sem poster)
+PASS  o vídeo está tocando em tempo real (relógio avança, tem dimensões) — 1280x720, +0.70s
+PASS  vídeo inline e mudo (exigência do Chrome Android)
+PASS  a cena recebeu a URL do GLB original do X-Bacon — http://127.0.0.1:41377/models/x-bacon/model.glb?v=2
+PASS  a perspectiva 3D é ajustada ao vídeo (FOV e tamanho do canvas) — fov=42.3
+PASS  o hambúrguer entra posicionado no centro ao abrir
+PASS  o #app fica inerte e a página não rola atrás da câmera
+PASS  sem imagem estática, sem model-viewer; só 1 vídeo (câmera) e 1 canvas (3D)
+PASS  nenhuma rotação automática: parado, nada muda a cena
+PASS  toque rápido escolhe onde colocar (place no ponto tocado) — [["place",0.538,-1.366]]
+PASS  arrastar com um dedo move o hambúrguer — 6 movimentos
+PASS  arrastar não é confundido com toque (não reposiciona com place)
+PASS  pinça aumenta o tamanho — → 2.75
+PASS  girar dois dedos gira o hambúrguer — yaw=-0.72
+PASS  controle de tamanho (slider) funciona
+PASS  controle de giro (slider) funciona
+PASS  "Remover" tira o hambúrguer; o botão vira "Colocar"
+PASS  "Colocar" devolve o hambúrguer
+PASS  "Centralizar" reposiciona
+PASS  aviso honesto: sobreposição sem rastreamento espacial
+PASS  teclado: setas movem, + aumenta, ] gira
+PASS  abrir de novo não cria um segundo overlay nem pede outra câmera
+PASS  antes de fechar: trilha da câmera está "live"
+PASS  fechar: todas as trilhas da câmera são encerradas ("ended") — ended
+PASS  fechar: overlay removido, página destravada e #app ativo de novo
+PASS  fechar: o WebGL/cena é descartado exatamente uma vez
+PASS  fechar: o foco volta ao botão "Ver na minha mesa"
+PASS  fechar: o histórico do navegador não fica com entrada da câmera
+PASS  sem erros de JavaScript no fluxo completo
+PASS  botão voltar do Android fecha a câmera e a trilha é encerrada
+PASS  Esc fecha a câmera
+PASS  reabrir depois de fechar funciona (nova câmera)
+PASS  permissão negada: mensagem clara em português, com instrução — A câmera está bloqueada
+PASS  permissão negada: nenhuma câmera falsa, nenhum 3D, nenhum controle
+PASS  "Tentar novamente" depois de liberar a permissão abre a câmera
+PASS  aparelho sem câmera: mensagem específica
+PASS  falha ao carregar o GLB/3D: mensagem clara
+PASS  falha do 3D: a câmera NÃO é trocada por visualizador falso
+PASS  falha do 3D: ao fechar a câmera é encerrada
+PASS  sem WebGL: mensagem clara e a câmera nem é pedida
+PASS  VLibras: 1 bloco, 1 botão, 1 script e 1 widget mesmo com 3 inicializações — {"roots":1,"buttons":1,"scripts":1,"calls":1,"root":"https://vlibras.gov.br/app","ready":"1"}
+PASS  VLibras: usa o script e a raiz oficiais de vlibras.gov.br
+PASS  VLibras: o botão do cardápio continua clicável (widget não cobre)
+PASS  VLibras: sem painel aberto, o X não aparece
+PASS  VLibras: ao abrir o avatar aparece o botão X (Fechar)
+PASS  VLibras: o X fecha o avatar e some
+PASS  VLibras: Esc também fecha e dá para reabrir
+PASS  VLibras: some enquanto a câmera/RA está aberta (não interfere) — none
+PASS  VLibras: volta ao fechar a câmera
+PASS  VLibras: o texto do cardápio continua selecionável para tradução
+PASS  VLibras fora do ar: a página segue normal (promessa resolve, sem erro)
+PASS  GLB original do X-Bacon intacto (SHA-256 igual ao do início do trabalho) — 22d366bbffff
+
+OK: testes de navegador (câmera de teste do Chromium; cena 3D simulada por duplo de teste)
+exit=0
