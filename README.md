@@ -193,28 +193,20 @@ para o cardápio pelo `vercel.json`.
 
 ## Realidade aumentada: como o hambúrguer para na mesa
 
-Ordem de modos em `src/main.js` (`ar-modes`): **Scene Viewer → WebXR → Quick Look**.
+No Android o fluxo principal é a **câmera in-page**: `getUserMedia` (câmera traseira) +
+Three.js, com **posicionamento manual** por gestos — sem ARCore, sem Scene Viewer e sem
+WebXR. Os módulos WebXR e Scene Viewer ficam preservados no repositório, fora do fluxo.
 
 | Plataforma | O que abre | Como ancora |
 | --- | --- | --- |
-| Android (Chrome) | **Scene Viewer** (app do Google + ARCore) | só apoia o hambúrguer depois de detectar a superfície; fica ancorado no mundo |
-| Android sem Scene Viewer | WebXR no próprio Chrome | ancorado no primeiro plano detectado |
-| iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit |
+| Android (navegador com câmera + HTTPS) | Câmera real dentro do cardápio + hambúrguer 3D (Three.js) | **manual**: o cliente toca, arrasta, pinça e gira; **não há detecção automática de superfícies** |
+| iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit, com detecção automática |
 | Desktop | 3D + QR Code | — |
 
-**Por que o Scene Viewer vem primeiro:** ele não posiciona o objeto "no ar" antes de
-achar a mesa. O WebXR do `model-viewer` coloca o modelo imediatamente e, quando o
-rastreamento do ARCore falha (mesa escura, vidro, reflexo, câmera tampada), a pose
-de emergência faz o objeto parecer **colado no celular** — que é justamente o
-sintoma de "não fica parado". No Scene Viewer o objeto só aparece sobre um plano
-detectado e usa âncora, então ele fica na mesa mesmo se você andar.
-
-Se o navegador não liberar o Scene Viewer, o botão **Ver na minha mesa** cai
-automaticamente no intent do Scene Viewer, e a dica mostra um link direto
-"**Abrir no app do Google (AR)**".
+Detalhes, requisitos e segurança do fluxo Android: `docs/android-ar.md`.
 
 **Base do modelo em Y = 0** é obrigatória (veja acima): sem isso, metade do
-hambúrguer afunda na mesa em qualquer um dos três motores.
+hambúrguer afunda na mesa em qualquer motor de RA.
 
 O teste em aparelhos físicos (Android e iPhone) **não foi executado nesta entrega** —
 só é possível validar em um celular real com câmera. Checklist em `docs/teste-em-celular.md`.

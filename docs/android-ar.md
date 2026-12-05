@@ -1,38 +1,48 @@
-# RA no Android — WebXR dentro do cardápio
+# RA no Android — câmera in-page com posicionamento manual
 
 ## Fluxo atual (a partir de 05/12/2026)
-Toque em **Ver na minha mesa** (card ou ficha) → `navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay'], domOverlay: { root } })` → o Chrome abre a **câmera real dentro da própria página** com rastreamento 6DoF (ARCore do aparelho) → a mira aparece sobre a mesa real detectada → toque coloca o GLB original em **tamanho real** → gestos ajustam.
+Toque em **Ver na minha mesa** (card ou ficha) → o cardápio abre uma tela própria por cima da página, pede autorização da câmera → `navigator.mediaDevices.getUserMedia` (câmera **traseira**, `facingMode: environment`) → o vídeo fica no fundo → o hambúrguer 3D (GLB original, Three.js) é desenhado por cima, sincronizado com o vídeo → o cliente **posiciona manualmente** com os dedos.
 
-Nada de Scene Viewer, `intent://`, aplicativo externo, `getUserMedia`, câmera simulada ou visualizador 3D com fundo artificial.
+Tudo acontece dentro do próprio cardápio. **Não exige WebXR, ARCore, Google Play Services para RA nem instalação de aplicativos.**
+
+## O que o modo NÃO faz
+- **Não há detecção automática de superfícies.** O produto não fica ancorado na mesa: ele acompanha a tela. O cliente aponta, toca e ajusta. (Detecção automática no Android é melhoria futura.)
+- O giroscópio (opcional, rotulado "experimental") compensa só o giro do celular, nunca o deslocamento.
+- No iPhone nada mudou: Quick Look/ARKit continuam com detecção automática de superfície.
+
+## Requisitos
+- Navegador com suporte à câmera (`getUserMedia`).
+- **HTTPS** (ou `localhost`); a Vercel já fornece.
+- O usuário precisa **autorizar** a câmera.
+- Navegadores embutidos (Instagram, WhatsApp, Facebook) podem bloquear a câmera: aparece aviso com o botão "Abrir no Chrome".
 
 ## Arquivos
-- `src/lib/android-webxr.js`: verificação de suporte, sessão, interface sobre a câmera (dom-overlay), gestos, mensagens de erro e encerramento.
-- `src/lib/android-webxr-scene.js`: Three.js com `renderer.xr`, hit-test (centro da tela e sob o dedo), mira, GLB, sombra, perda de rastreamento. Carregado sob demanda (pré-carregado em segundo plano só quando o aparelho suporta).
-- `src/main.js`: apenas os ramos `android` chamam o módulo acima.
-- iPhone: `src/lib/ar-viewer.js` (Quick Look) não foi alterado.
+- `src/lib/android-ar.js`: interface, câmera (`getUserMedia`), erros, `WakeLock`, encerramento.
+- `src/lib/android-ar-scene.js`: Three.js sobre o vídeo, GLB, sombra. Carregado sob demanda (chunk separado).
+- `src/lib/android-ar-gestures.js` e `src/lib/android-ar-math.js`: gestos de toque (Pointer Events) e matemática de pinça/giro.
+- `src/main.js`: os ramos `android` chamam `openAndroidAr` (importado como `openAndroidCamera`).
+- iPhone: `src/lib/ar-viewer.js` (Quick Look) **não foi alterado**.
 
 ## Gestos
 | Ação | Resultado |
 |---|---|
-| Toque (sem produto) | coloca na superfície sob o dedo (ou na mira) |
-| Toque (com produto) | muda o produto de lugar |
-| Arrastar 1 dedo | move sobre a superfície real (hit-test do toque) |
-| Pinça | tamanho (50%–300%; 100% = tamanho real) |
-| Girar 2 dedos | gira o produto |
-| Tamanho real / Reposicionar / Fechar | botões na tela |
+| Toque rápido | coloca / leva o produto ao ponto tocado |
+| Arrastar 1 dedo | move sobre o plano virtual |
+| Pinça (2 dedos) | tamanho |
+| Girar (2 dedos) | gira o produto |
+| Controles na tela / teclado | tamanho, giro, reposicionar, fechar (Esc) |
 
-## Compatibilidade (limitações reais)
-- Exige **Google Chrome para Android** em aparelho **compatível com ARCore** e **Google Play Services para RA** instalado (o Chrome pede a instalação quando falta). Lista: https://developers.google.com/ar/devices
-- Exige **HTTPS** (a Vercel já fornece).
-- Navegadores dentro de apps (Instagram, WhatsApp, Facebook) e WebViews normalmente **não** têm WebXR: aparece aviso com o botão "Abrir no Chrome".
-- Firefox, Samsung Internet antigo e aparelhos sem ARCore: aviso de incompatibilidade. Não há alternativa automática (por decisão do projeto).
-- Superfícies sem textura (vidro, mesa branca lisa, pouca luz) podem demorar ou não ser detectadas; o aviso orienta o cliente. Nunca simulamos a superfície.
-- Em iframes (ex.: prévia do editor) a WebXR é bloqueada pelo navegador; teste pelo endereço publicado.
+## Segurança e ciclo de vida
+- **"Abrir no Chrome"** (`intent://`): só `host + caminho` da página, `scheme=https` fixo e pacote `com.android.chrome`. Query e `#hash` do link **nunca** entram no intent (um `#Intent;...` no link não troca o lançamento). Vale também para o módulo dormente `android-webxr.js`.
+- **Câmera:** o stream é encerrado ao fechar, no `pagehide`, no botão voltar e em **qualquer erro irrecuperável** (inclusive falha ao carregar o GLB). "Tentar novamente" reabre a câmera.
+- **WakeLock:** liberado ao fechar, em erro e antes de cada nova tentativa; se a câmera fecha durante o pedido, o sentinel é solto na hora.
+- **`decodeURIComponent`** do hash `#produto=` (em `main.js`) é protegido por `try/catch`: hash malformado não derruba o cardápio.
 
-## Arquivos antigos (mantidos, não usados no fluxo)
-`android-ar.js`, `android-ar-scene.js`, `android-ar-gestures.js`, `android-ar-math.js` (sobreposição sem rastreamento) e `android-scene-viewer.js` (Scene Viewer). Ficaram no repositório para histórico/testes; o build não os inclui no bundle (tree-shaking). Backup do estado anterior: `backup/2026-12-05-pre-webxr/`.
+## WebXR e Scene Viewer (preservados, fora do fluxo)
+`android-webxr.js`, `android-webxr-scene.js` e `android-scene-viewer.js` continuam no repositório, mas `main.js` não os importa e o build não os inclui no bundle. Backups: `backup/2026-12-05-pre-webxr/`, `backup/2026-12-05-pre-inpage-restore/`, `backup/2026-12-05-pre-security-fix/`, `backup/2026-12-05-pre-wakelock-fix/`, `backup/2026-12-05-pre-docs-update/`.
 
 ## Testes
-- `node tests/android-webxr.unit.mjs` — suporte, parâmetros da sessão, erros, horizontalidade, gestos e garantias estáticas.
-- `tests/webxr-harness.html` (abrir no `npm run dev`) — controlador real com WebXR falsa: sessão, dom-overlay, toque/pinça/giro/arraste, erros, encerramento.
-- **Obrigatório:** teste em Android físico (ver `proof/webxr/RELATORIO.md`).
+- `node tests/android-ar.unit.mjs` — wiring, nota de requisitos, intent seguro, stream, WakeLock, hash malformado.
+- `node tests/android-webxr.unit.mjs` — módulo dormente (inclui o intent seguro).
+- `npm test` — validação + testes unitários + build + smoke (inclui os hashes do iPhone).
+- `npm run test:android:browser` — Playwright/Chromium com câmera de teste do navegador (precisa de `playwright` instalado). **Não substitui** o teste em Android físico.

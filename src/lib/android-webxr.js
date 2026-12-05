@@ -141,8 +141,9 @@ function showMessage({ doc, win, info, trigger, onRetry }) {
   box.dataset.xrMessage = info.code || 'error';
   const chromeHref = (() => {
     if (!info.inApp) return '';
+    // Só host + caminho: um fragmento #Intent;... do link não pode trocar o lançamento.
     const url = new URL(win.location.href);
-    return `intent://${url.host}${url.pathname}${url.search}${url.hash}#Intent;scheme=${url.protocol.replace(':', '')};package=com.android.chrome;end`;
+    return `intent://${url.host}${url.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
   })();
   box.innerHTML = `
     <div class="arcam__error">

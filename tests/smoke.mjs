@@ -95,11 +95,11 @@ if (bundlePath) {
   const bundle = Buffer.from((await get(bundlePath)).body).toString('utf8');
   check('bundle contém os itens do cardápio', bundle.includes('X-Bacon') && bundle.includes('Duplo Cheddar'));
   check('bundle contém a busca (normalização de acentos)', bundle.includes('normalize("NFD")'));
-  check('bundle principal contém Quick Look (iPhone) e WebXR immersive-ar (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('immersive-ar') && bundle.includes('hit-test'));
+  check('bundle principal contém Quick Look (iPhone) e câmera in-page (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('getUserMedia') && !bundle.includes('immersive-ar') && !bundle.includes('hit-test'));
   check('bundle sem Scene Viewer, ar_preferred e app Google', !bundle.includes('scene-viewer/1.0') && !bundle.includes('ar_preferred') && !bundle.includes('googlequicksearchbox'));
   check('bundle contém o VLibras oficial', bundle.includes('https://vlibras.gov.br/app') && bundle.includes('/vlibras-plugin.js'));
   const assets = fs.readdirSync(path.join(dist, 'assets'));
-  check('Three.js fica em chunk separado (carregado só no toque Android)', assets.some((f) => /^android-webxr-scene-.*\.js$/.test(f)) && !bundle.includes('WebGLRenderer'));
+  check('Three.js fica em chunk separado (carregado só no toque Android)', assets.some((f) => /^android-ar-scene-.*\.js$/.test(f)) && !bundle.includes('WebGLRenderer'));
 }
 
 check('mensagem de erro Android definida', /câmera/.test(ANDROID_AR_ERROR));
@@ -116,7 +116,9 @@ check('ar-viewer.js (fluxo do iPhone) mantém o formato anterior à PR #8', iosI
 const btnHtml = androidArButtonHtml({ id: 'x-bacon', name: 'X-Bacon' });
 check('Android: botão é <button data-android-ar> sem intent nem href', /^<button /.test(btnHtml) && btnHtml.includes('data-android-ar="x-bacon"') && !btnHtml.includes('intent://') && !btnHtml.includes('href='));
 const mainSrc = fs.readFileSync('src/main.js', 'utf8');
-const arViewerSrc = fs.readFileSync('src/lib/ar-viewer.js', 'utf8');
+// O checkout no Windows usa CRLF; normalizar para LF antes dos marcadores/hashes do iPhone.
+// Os hashes esperados são os do arquivo original em LF e não mudam.
+const arViewerSrc = fs.readFileSync('src/lib/ar-viewer.js', 'utf8').replace(/\r\n/g, '\n');
 check('Android: card e ficha usam o mesmo botão direto', /function cardHtml[\s\S]*android && hasModel\(item\)[\s\S]*androidArLink\(item\)[\s\S]*function filteredItems/.test(mainSrc) && /\$\{android\s*\?\s*`\$\{androidArLink\(item\)\}/.test(mainSrc));
 check('Android: ar-viewer.js nunca abre modal 3D no Android', arViewerSrc.includes('if (!isIOS() && isAndroid()) return;') && !arViewerSrc.includes('android-ar.js'));
 

@@ -6,13 +6,13 @@ import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig, sceneViewerIntent } from './lib/ar-viewer.js';
-import { androidXrButtonHtml, openAndroidWebXr, preflightWebXr } from './lib/android-webxr.js';
+import { androidArButtonHtml, openAndroidAr as openAndroidCamera } from './lib/android-ar.js';
 import { initVLibras } from './lib/vlibras.js';
 
 const android = isAndroid();
-const androidArLink = (item) => androidXrButtonHtml(item);
+const androidArLink = (item) => androidArButtonHtml(item);
 const openAndroidAr = (product, trigger) =>
-  openAndroidWebXr({ product, glbUrl: new URL(modelConfig(product).glb, location.href).href, trigger });
+  openAndroidCamera({ product, glbUrl: new URL(modelConfig(product).glb, location.href).href, trigger });
 
 /* -------------------------------------------------------------------------- */
 /*  Dados                                                                     */
@@ -336,7 +336,7 @@ function detailsHtml(item) {
         ? `<div class="sheet__ar">
             ${android
               ? `${androidArLink(item)}
-            <p class="sheet__ar-note">Abre a câmera do celular aqui no cardápio: aponte para a mesa, toque para colocar o produto e use os dedos para mover, girar e ajustar o tamanho. Requer Chrome em um Android compatível com realidade aumentada (ARCore).</p>`
+            <p class="sheet__ar-note">Abre a câmera do celular aqui no cardápio: toque para colocar o produto na mesa e use os dedos para mover, girar e ajustar o tamanho. Precisa de um navegador com suporte à câmera e de acesso por HTTPS; o site pede sua autorização para usar a câmera. O posicionamento é manual: não há detecção automática de superfícies.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
             <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
@@ -502,17 +502,15 @@ initCarousel($('#favoritesMount'), featured.items);
 renderMenu();
 
 if (android) {
-  // Verifica o suporte a WebXR 'immersive-ar' ao carregar (sem pedir câmera) e, se houver,
-  // baixa o Three.js em segundo plano para o toque em "Ver na minha mesa" abrir rápido.
-  preflightWebXr().then((support) => {
-    if (support.ok) (window.requestIdleCallback || setTimeout)(() => import('./lib/android-webxr-scene.js').catch(() => {}));
-  });
   // Links antigos do retorno do Scene Viewer (#ar-camera=...) não abrem mais nada sozinhos.
   if (location.hash.startsWith('#ar-camera=')) history.replaceState(null, '', location.pathname + location.search);
 }
 
 // Link direto para a ficha (QR Code e retorno do Scene Viewer): #produto=x-bacon
-const deepLink = decodeURIComponent(location.hash).match(/^#produto=([\w-]+)$/);
+let deepLink = null;
+try {
+  deepLink = decodeURIComponent(location.hash).match(/^#produto=([\w-]+)$/);
+} catch { /* hash malformado não pode derrubar o cardápio */ }
 if (deepLink && items.some((entry) => entry.id === deepLink[1])) {
   $(`#card-${deepLink[1]}`)?.closest('.card')?.scrollIntoView({ block: 'center' });
   openDetails(deepLink[1], $(`[data-details="${deepLink[1]}"]`));

@@ -85,5 +85,10 @@ for (const forbidden of ['scene-viewer', 'com.google.ar.core', 'getUserMedia', '
 }
 check('iPhone: ar-viewer.js não importa nada do Android', !read('src/lib/ar-viewer.js').includes('android-'));
 
+/* ---- "Abrir no Chrome" (mensagem fora da câmera): mesmo intent seguro ---- */
+const chromeHrefSrc = ctl.slice(ctl.indexOf('const chromeHref'), ctl.indexOf('box.innerHTML'));
+check('intent: "Abrir no Chrome" não interpola search/hash e fixa scheme=https', chromeHrefSrc.length > 0 && !chromeHrefSrc.includes('${url.search}') && !chromeHrefSrc.includes('${url.hash}') && chromeHrefSrc.includes('scheme=https'));
+check('intent: "Abrir no Chrome" aponta só host + caminho', chromeHrefSrc.includes('intent://${url.host}${url.pathname}#Intent;') && chromeHrefSrc.includes('package=com.android.chrome'));
+
 console.log(failures ? `\nFALHOU: ${failures} verificação(ões)` : '\nOK: testes unitários WebXR Android');
 process.exit(failures ? 1 : 0);

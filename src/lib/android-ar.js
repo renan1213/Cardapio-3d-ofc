@@ -202,7 +202,23 @@ export function openAndroidAr({ product, glbUrl, trigger, env = {} }) {
     if (text) announce(text);
   };
 
+  // Libera a trava de tela e zera a referência (nunca deixa um sentinel órfão).
+  function releaseWakeLock() {
+    const lock = wakeLock;
+    wakeLock = null;
+    try { lock?.release?.()?.catch?.(() => {}); } catch { /* já liberada */ }
+  }
+
   function showError({ title, text, retry }) {
+    // Erro irrecuperável: a câmera e a trava de tela são soltas já. "Tentar novamente" pede de novo.
+    try {
+      if (stream) {
+        stopStream(stream);
+        stream = null;
+        video.srcObject = null;
+      }
+    } catch { /* já encerrada */ }
+    releaseWakeLock();
     setState('error');
     setStatus('');
     panel.hidden = true;
@@ -212,8 +228,9 @@ export function openAndroidAr({ product, glbUrl, trigger, env = {} }) {
     const chrome = q('[data-arcam-chrome]');
     chrome.hidden = !inApp;
     if (inApp) {
+      // Só host + caminho: um fragmento #Intent;... do link não pode trocar o lançamento.
       const url = new URL(win.location.href);
-      chrome.href = `intent://${url.host}${url.pathname}${url.search}${url.hash}#Intent;scheme=${url.protocol.replace(':', '')};package=com.android.chrome;end`;
+      chrome.href = `intent://${url.host}${url.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
     }
     errorBox.hidden = false;
     announce(`${title}. ${text}`);
@@ -233,8 +250,7 @@ export function openAndroidAr({ product, glbUrl, trigger, env = {} }) {
     stream = null;
     video.pause?.();
     video.srcObject = null;
-    wakeLock?.release?.().catch?.(() => {});
-    wakeLock = null;
+    releaseWakeLock();
     overlay.remove();
     if (appRoot) { appRoot.inert = false; appRoot.removeAttribute('aria-hidden'); }
     doc.documentElement.classList.remove('arcam-open');
@@ -336,7 +352,8 @@ export function openAndroidAr({ product, glbUrl, trigger, env = {} }) {
       }
       if (stale()) { stopStream(stream); return; }
       const track = stream.getVideoTracks()[0];
-      track?.addEventListener('ended', () => { if (!closed) showError({ title: 'A câmera foi interrompida', text: 'O navegador encerrou a câmera. Toque em Tentar novamente.', retry: true }); });
+      // `stream` já nulo significa que o próprio showError encerrou as trilhas: não repete o aviso.
+      track?.addEventListener('ended', () => { if (!closed && stream) showError({ title: 'A câmera foi interrompida', text: 'O navegador encerrou a câmera. Toque em Tentar novamente.', retry: true }); });
       track?.addEventListener('mute', () => { if (!closed) setStatus('Câmera pausada pelo aparelho…'); });
       track?.addEventListener('unmute', () => { if (!closed) { setStatus(''); video.play?.().catch(() => {}); } });
       video.srcObject = stream;
@@ -361,8 +378,12 @@ export function openAndroidAr({ product, glbUrl, trigger, env = {} }) {
     const settings = stream.getVideoTracks()[0]?.getSettings?.() || {};
     const rear = settings.facingMode !== 'user';
 
+    releaseWakeLock(); // "Tentar novamente": não sobrescreve um sentinel anterior sem soltá-lo
     try {
-      wakeLock = await nav.wakeLock?.request?.('screen');
+      const lock = await nav.wakeLock?.request?.('screen');
+      // Se a câmera foi fechada (ou reiniciada) durante o pedido, o sentinel não pode ficar preso.
+      if (stale()) { try { lock?.release?.()?.catch?.(() => {}); } catch { /* ignora */ } return; }
+      wakeLock = lock || null;
     } catch { wakeLock = null; }
 
     // Cena 3D com o GLB original.
@@ -382,7 +403,7 @@ export function openAndroidAr({ product, glbUrl, trigger, env = {} }) {
         if (stale()) return;
         console.warn('[RA Android] falha ao preparar a cena 3D', error);
         scene = null;
-        return showError({ title: 'Não foi possível carregar o hambúrguer 3D', text: 'Verifique sua conexão e tente novamente. A câmera continua desligando normalmente ao fechar.', retry: true });
+        return showError({ title: 'Não foi possível carregar o hambúrguer 3D', text: 'Verifique sua conexão e tente novamente. A câmera foi desligada; toque em Tentar novamente para reabrir.', retry: true });
       }
       if (stale()) { scene?.dispose(); scene = null; return; }
       scene.onChange = syncControls;

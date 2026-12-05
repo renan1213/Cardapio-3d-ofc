@@ -134,8 +134,31 @@ check('VLibras escondido enquanto a câmera está aberta', read('src/style.css')
 const mainJs = read('src/main.js');
 check('main.js: o clique Android só vale quando android === true', mainJs.includes("android ? event.target.closest('[data-android-ar]') : null"));
 const androidBlock = mainJs.slice(mainJs.indexOf('if (androidBtn) {'), mainJs.indexOf('const arBtn = event.target.closest'));
-check('main.js: o bloco Android abre a RA WebXR dentro do cardápio e nunca o modal 3D nem o Scene Viewer', androidBlock.includes('openAndroidAr(') && !androidBlock.includes('launchAndroidAr') && !androidBlock.includes('arViewer.open') && !androidBlock.includes('openDetails'));
-check('main.js: o clique Android usa o módulo WebXR', mainJs.includes("from './lib/android-webxr.js'") && mainJs.includes('openAndroidWebXr({') && !mainJs.includes('android-scene-viewer.js'));
+check('main.js: o bloco Android abre a câmera in-page e nunca o modal 3D nem o Scene Viewer', androidBlock.includes('openAndroidAr(') && !androidBlock.includes('launchAndroidAr') && !androidBlock.includes('arViewer.open') && !androidBlock.includes('openDetails'));
+check('main.js: importa o módulo in-page (alias openAndroidCamera) e passa o GLB do produto', mainJs.includes("from './lib/android-ar.js'") && mainJs.includes('openAndroidAr as openAndroidCamera') && mainJs.includes('openAndroidCamera({ product, glbUrl:'));
+check('main.js: sem WebXR, sem pré-verificação e sem preload do módulo antigo', !mainJs.includes('android-webxr.js') && !mainJs.includes('openAndroidWebXr') && !mainJs.includes('preflightWebXr') && !mainJs.includes('android-webxr-scene.js'));
+
+const androidNoteStart = mainJs.indexOf('? `${androidArLink(item)}');
+const androidNote = androidNoteStart === -1 ? '' : mainJs.slice(androidNoteStart, mainJs.indexOf('data-open-ar', androidNoteStart));
+check('nota Android: cita HTTPS, autorização da câmera, posicionamento manual e ausência de detecção de superfícies', androidNote.includes('HTTPS') && /autoriza|permiss/i.test(androidNote) && /c[âa]mera/i.test(androidNote) && /posicionamento\s+(é\s+)?manual/i.test(androidNote) && /n[ãa]o h[áa] detec[çc][ãa]o autom[áa]tica/i.test(androidNote), androidNote.length ? '' : 'nota não encontrada');
+check('nota Android: não exige ARCore', androidNote.length > 0 && !/ARCore/.test(androidNote));
+
+/* ---- correções de segurança: intent, câmera no erro, wakeLock, hash malformado ---- */
+const showErrorSrc = ar.slice(ar.indexOf('function showError('), ar.indexOf('/* ---- encerramento'));
+check('segurança: "Abrir no Chrome" não interpola search/hash e fixa scheme=https', showErrorSrc.length > 0 && !showErrorSrc.includes('${url.search}') && !showErrorSrc.includes('${url.hash}') && showErrorSrc.includes('scheme=https'));
+check('segurança: "Abrir no Chrome" aponta só host + caminho', showErrorSrc.includes('intent://${url.host}${url.pathname}#Intent;') && showErrorSrc.includes('package=com.android.chrome'));
+check('erro irrecuperável: encerra o stream e solta o vídeo (Tentar novamente reabre)', /stopStream\(stream\)/.test(showErrorSrc) && showErrorSrc.includes('video.srcObject = null'));
+check('erro irrecuperável: não chama stopStream sem checar o stream', /if \(stream\)/.test(showErrorSrc));
+const wakeStart = ar.indexOf('const lock = await');
+const wakeSrc = ar.slice(wakeStart - 120, wakeStart + 420);
+check('wakeLock: fechar durante o pedido libera a trava e sai do start', wakeStart > 0 && wakeSrc.includes('if (stale())') && wakeSrc.includes('lock?.release?.()') && /if \(stale\(\)\)[^\n]*return;/.test(wakeSrc));
+const releaseSrc = ar.slice(ar.indexOf('function releaseWakeLock('), ar.indexOf('function showError('));
+check('wakeLock: releaseWakeLock solta o sentinel e zera a referência', releaseSrc.includes('wakeLock?.') === false && releaseSrc.includes('lock?.release?.()') && releaseSrc.includes('wakeLock = null'));
+check('wakeLock: erro irrecuperável também solta a trava de tela', /releaseWakeLock\(\)/.test(showErrorSrc));
+const closeSrc = ar.slice(ar.indexOf('function close('), ar.indexOf('/* ---- câmera + cena'));
+check('wakeLock: close() solta a trava', /releaseWakeLock\(\)/.test(closeSrc) && !/wakeLock\?\.release/.test(closeSrc));
+check('wakeLock: "Tentar novamente" solta o sentinel anterior antes de pedir outro', /releaseWakeLock\(\);[^\r\n]*\r?\n\s*try \{\r?\n\s*const lock = await nav\.wakeLock/.test(ar));
+check('main.js: hash malformado não derruba o módulo (decode dentro de try/catch)', /try\s*\{[\s\S]*?decodeURIComponent\(location\.hash\)[\s\S]*?\}\s*catch/.test(mainJs));
 
 console.log(failures ? `\nFALHOU: ${failures} verificação(ões)` : '\nOK: testes unitários Android/VLibras');
 process.exit(failures ? 1 : 0);
