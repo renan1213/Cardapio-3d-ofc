@@ -134,7 +134,8 @@ check('VLibras escondido enquanto a câmera está aberta', read('src/style.css')
 const mainJs = read('src/main.js');
 check('main.js: o clique Android só vale quando android === true', mainJs.includes("android ? event.target.closest('[data-android-ar]') : null"));
 const androidBlock = mainJs.slice(mainJs.indexOf('if (androidBtn) {'), mainJs.indexOf('const arBtn = event.target.closest'));
-check('main.js: o bloco Android abre direto a câmera nativa (launchAndroidAr) e nunca o modal 3D', androidBlock.includes('launchAndroidAr(') && !androidBlock.includes('arViewer.open') && !androidBlock.includes('openDetails'));
+check('main.js: o bloco Android abre a RA WebXR dentro do cardápio e nunca o modal 3D nem o Scene Viewer', androidBlock.includes('openAndroidAr(') && !androidBlock.includes('launchAndroidAr') && !androidBlock.includes('arViewer.open') && !androidBlock.includes('openDetails'));
+check('main.js: o clique Android usa o módulo WebXR', mainJs.includes("from './lib/android-webxr.js'") && mainJs.includes('openAndroidWebXr({') && !mainJs.includes('android-scene-viewer.js'));
 
 console.log(failures ? `\nFALHOU: ${failures} verificação(ões)` : '\nOK: testes unitários Android/VLibras');
 process.exit(failures ? 1 : 0);

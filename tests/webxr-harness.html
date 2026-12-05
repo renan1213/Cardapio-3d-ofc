@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Harness WebXR Android (teste)</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <!--
+    Página SÓ de teste (não entra no build de produção). Exercita o controlador real
+    src/lib/android-webxr.js com um DUPLO de teste da WebXR (navigator.xr falso) e uma
+    cena falsa. Prova: parâmetros da sessão, dom-overlay, gestos, erros e encerramento.
+    NÃO prova: câmera real, ARCore, hit-test real nem renderização Three.js.
+  -->
+  <div id="app"><main><button id="open" class="btn btn--primary" type="button">Ver na minha mesa</button></main></div>
+  <div class="sr-only" id="srAnnouncer" aria-live="polite" aria-atomic="true"></div>
+  <script type="module">
+    import { openAndroidWebXr, __activeXr } from '/src/lib/android-webxr.js';
+
+    const log = (window.__log = []);
+    class FakeSession extends EventTarget {
+      constructor(init) { super(); this.init = init; this.domOverlayState = init.domOverlay ? { type: 'screen' } : null; this.ended = false; }
+      end() { this.ended = true; log.push(['session.end']); this.dispatchEvent(new Event('end')); return Promise.resolve(); }
+    }
+    const scene = {
+      placed: false, scale: 1, yaw: 0, dragging: false, surface: true,
+      modelReady: null,
+      isPlaced() { return this.placed; },
+      getScale() { return this.scale; },
+      getYaw() { return this.yaw; },
+      placeAtTap() { if (!this.surface) return false; this.placed = true; log.push(['placeAtTap']); return true; },
+      setDragging(on) { if (on !== this.dragging) log.push(['setDragging', on]); this.dragging = on; },
+      setScale(v) { this.scale = Math.min(3, Math.max(0.5, v)); log.push(['setScale', this.scale]); },
+      setYaw(v) { this.yaw = v; log.push(['setYaw', v]); },
+      remove() { this.placed = false; log.push(['remove']); },
+      dispose() { log.push(['dispose']); },
+    };
+    window.__scene = scene;
+    window.__mode = 'ok';
+
+    const fakeXr = {
+      isSessionSupported: async () => true,
+      requestSession: async (mode, init) => {
+        log.push(['requestSession', mode, init.requiredFeatures, init.optionalFeatures, Boolean(init.domOverlay?.root?.isConnected)]);
+        if (window.__mode !== 'ok') { const e = new Error(window.__mode); e.name = window.__mode; throw e; }
+        window.__session = new FakeSession(init);
+        return window.__session;
+      },
+    };
+
+    window.__open = () => openAndroidWebXr({
+      product: { id: 'x-bacon', name: 'X-Bacon' },
+      glbUrl: '/models/x-bacon/model.glb?v=2',
+      trigger: document.getElementById('open'),
+      env: {
+        support: window.__unsupported ? { ok: false, code: 'ar-unsupported', title: 'Realidade aumentada indisponível neste aparelho', text: 'teste' } : { ok: true },
+        nav: { xr: fakeXr, userAgent: navigator.userAgent },
+        loadScene: async () => ({
+          createXrScene: async (opts) => {
+            log.push(['createXrScene', opts.glbUrl, opts.session === window.__session]);
+            window.__sceneOpts = opts;
+            scene.modelReady = window.__glbFail ? Promise.reject(new Error('404')) : Promise.resolve();
+            return scene;
+          },
+        }),
+      },
+    });
+    window.__select = () => window.__session.dispatchEvent(new Event('select'));
+    window.__active = __activeXr;
+    document.getElementById('open').addEventListener('click', () => window.__open());
+    window.__ready = true;
+  </script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+GLB x-bacon: 1 mesh(es), 3 textura(s), caixa real 12 × 9 × 12 cm
+GLB x-bacon: original intacto, escala real preservada (±3%) · apoio Y -0.0 cm (original -4.7 cm)
+Cardápio: 14 itens | 3 categorias | 1 modelo(s) 3D pronto(s) | 5 em preparação
+
+OK: 324 verificações sem problemas
+PASS  FOV: vídeo vertical em tela vertical usa o campo todo (≈69°) — 69.00
+PASS  FOV: paisagem corta em altura e fica menor que o lado maior — 35.24
+PASS  FOV: dimensões inválidas caem num valor seguro
+PASS  tamanho: limites mínimo e máximo respeitados
+PASS  pinça: dedos 2× mais afastados dobram o tamanho
+PASS  pinça: aproximar os dedos diminui
+PASS  pinça: nunca passa do limite
+PASS  pinça: distância inicial inválida não quebra
+PASS  ângulo: normaliza para (-π, π]
+PASS  ângulo: menor diferença atravessa ±π
+PASS  giro: dedos no sentido horário da tela giram o objeto no sentido horário visto de cima
+PASS  giro: sem movimento dos dedos, sem rotação
+PASS  plano: o centro da tela cai ~0,72 m à frente — 0.720
+PASS  plano: raio apontando para cima ou horizontal não acerta o chão
+PASS  plano: distância máxima limitada
+PASS  plano: distância mínima limitada
+PASS  plano: ponto na origem não gera NaN
+PASS  constantes: tamanho padrão dentro da faixa
+PASS  giroscópio: celular em pé, câmera olha horizontalmente para -Z — 0.000,-0.000,-1.000
+PASS  giroscópio: celular deitado, câmera olha para baixo — 0.000,-1.000,0.000
+PASS  giroscópio: inclinado 45° olha 45° para baixo
+PASS  giroscópio: girar 90° (alpha) leva o olhar para o lado
+PASS  giroscópio: o deslocamento de alpha zera a direção inicial
+PASS  erro: permissão negada orienta a liberar a câmera e permite tentar de novo
+PASS  erro: sem câmera
+PASS  erro: câmera em uso
+PASS  erro: genérico mantém mensagem clara
+PASS  erro: navegador embutido recebe a dica do Chrome
+PASS  navegador embutido: detecta Instagram e WebView; Chrome normal não
+PASS  suporte: sem HTTPS é recusado com mensagem
+PASS  suporte: sem getUserMedia é recusado
+PASS  suporte: sem WebGL é recusado
+PASS  suporte: com HTTPS, câmera e WebGL segue
+PASS  câmera: pede facingMode environment (traseira) primeiro, sem áudio
+PASS  câmera: relaxa as restrições se o aparelho não atende
+PASS  câmera: permissão negada falha na hora, sem insistir
+PASS  câmera: stopStream encerra todas as trilhas
+PASS  botão: é <button> direto no cardápio, com o texto "Ver na minha mesa"
+PASS  Scene Viewer: intent ar_only para o ARCore com o GLB
+PASS  Scene Viewer: permite mover, girar e ajustar o tamanho (resizable=true)
+PASS  Scene Viewer: se não existir, o retorno reabre o cardápio com a câmera do site
+PASS  toque no Chrome Android navega para o Scene Viewer (câmera nativa)
+PASS  navegador embutido (Instagram/WhatsApp) usa a câmera dentro do site
+PASS  VLibras: marcação oficial (vw, botão de acesso, wrapper)
+PASS  VLibras: script e app oficiais em vlibras.gov.br
+PASS  código Android não contém "scene-viewer"
+PASS  código Android não contém "com.google.ar.core"
+PASS  código Android não contém "immersive-ar"
+PASS  código Android não contém "requestSession"
+PASS  código Android não contém "model-viewer"
+PASS  código Android não contém "ar_preferred"
+PASS  código Android não contém "googlequicksearchbox"
+PASS  código Android não contém "autoRotate"
+PASS  código Android não contém "auto-rotate"
+PASS  código Android não contém "OrbitControls"
+PASS  código Android não contém "capture.mp4"
+PASS  código Android não contém "poster="
+PASS  código Android não contém ".mp4"
+PASS  código Android não contém "new Image("
+PASS  câmera real: usa getUserMedia pelas APIs do navegador
+PASS  vídeo vem de srcObject (stream ao vivo), nunca de arquivo
+PASS  cena: usa o GLB recebido pelo botão (sem outro modelo embutido)
+PASS  cena: fundo transparente (alpha) para ver a câmera por baixo
+PASS  cena: nenhuma rotação automática no loop (só renderiza sob demanda)
+PASS  encerramento: para trilhas, solta srcObject e descarta o WebGL
+PASS  Android: o botão voltar fecha a câmera (history/popstate)
+PASS  VLibras escondido enquanto a câmera está aberta
+PASS  main.js: o clique Android só vale quando android === true
+PASS  main.js: o bloco Android abre a RA WebXR dentro do cardápio e nunca o modal 3D nem o Scene Viewer
+PASS  main.js: o clique Android usa o módulo WebXR
+
+OK: testes unitários Android/VLibras
+PASS  sessão: hit-test é OBRIGATÓRIO (sem superfície real não há RA)
+PASS  sessão: dom-overlay é opcional e usa a camada do cardápio
+PASS  sessão: não pede recursos que não usa
+PASS  suporte: Chrome com immersive-ar → ok
+PASS  suporte: sem navigator.xr → aviso claro, sem alternativa automática
+PASS  suporte: immersive-ar não suportado → aviso de incompatibilidade
+PASS  suporte: isSessionSupported com erro → tratado como incompatível
+PASS  suporte: http (sem HTTPS) → exige conexão segura
+PASS  suporte: navegador do Instagram/WhatsApp → orienta abrir no Chrome
+PASS  in-app: detecta WebView
+PASS  erro: permissão negada → explica como liberar e permite tentar de novo
+PASS  erro: hit-test indisponível → incompatível, sem simular superfície
+PASS  erro: sessão já em uso
+PASS  erro: falha desconhecida → mensagem genérica com nova tentativa
+PASS  erro: nenhuma mensagem sugere Scene Viewer
+PASS  superfície: pose identidade (mesa) é horizontal
+PASS  superfície: parede (90°) é rejeitada
+PASS  superfície: 20° de inclinação ainda vale
+PASS  superfície: giro em Y não muda a horizontalidade
+PASS  tamanho: padrão é o tamanho real do GLB (1 = 100%)
+PASS  tamanho: limites
+PASS  pinça: dobrar a distância dobra o tamanho
+PASS  pinça: distância inválida não quebra
+PASS  giro: sem movimento, sem rotação
+PASS  giro: horário na tela → yaw negativo
+PASS  botão: <button data-android-ar> sem intent nem href
+PASS  botão: mantém o texto "Ver na minha mesa"
+PASS  WebXR: requestSession('immersive-ar') dentro do fluxo de toque
+PASS  WebXR: hit-test real (viewer + toque)
+PASS  WebXR: renderer Three.js ligado à sessão
+PASS  WebXR: perda de rastreamento tratada
+PASS  WebXR: toques nos controles não colocam o produto (beforexrselect)
+PASS  WebXR: encerra e limpa (end, setAnimationLoop(null), cancel, dispose)
+PASS  WebXR: só coloca com superfície real (sem plano virtual)
+PASS  WebXR: não usa scene-viewer
+PASS  WebXR: não usa com.google.ar.core
+PASS  WebXR: não usa getUserMedia
+PASS  WebXR: não usa srcObject
+PASS  WebXR: não usa model-viewer
+PASS  WebXR: não usa OrbitControls
+PASS  WebXR: não usa autoRotate
+PASS  WebXR: não usa location.href =
+PASS  WebXR: não usa .mp4
+PASS  iPhone: ar-viewer.js não importa nada do Android
+
+OK: testes unitários WebXR Android
+vite v5.4.11 building for production...
+transforming...
+✓ 186 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                2.86 kB │ gzip:   1.26 kB
+dist/assets/index-DHZJOFwb.css                41.37 kB │ gzip:   8.46 kB
+dist/assets/android-webxr-scene-DuQpCgaA.js    6.71 kB │ gzip:   3.13 kB
+dist/assets/browser-r_pDzzCF.js               24.47 kB │ gzip:   9.63 kB
+dist/assets/index-BoIyqdjD.js                 57.54 kB │ gzip:  19.58 kB
+dist/assets/model-viewer-B8Hm_grd.js         359.56 kB │ gzip: 114.11 kB
+dist/assets/GLTFLoader-0gtaV-_8.js           574.68 kB │ gzip: 147.49 kB
+✓ built in 1.74s
+PASS  GET / responde 200
+PASS  HTML é a página do cardápio — <!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="
+PASS  HTML carrega a aplicação
+PASS  sem qr.html no dist
+PASS  sem pasta de restaurantes no dist
+PASS  foto do X-Bacon — 164 KB
+PASS  WebP da foto servido — 106 KB
+PASS  GLB do X-Bacon servido — 2.8 MB
+PASS  GLB com Content-Type correto — model/gltf-binary
+PASS  HTML não pré-carrega a foto removida do hero
+PASS  bundle contém os itens do cardápio
+PASS  bundle contém a busca (normalização de acentos)
+PASS  bundle principal contém Quick Look (iPhone) e WebXR immersive-ar (Android)
+PASS  bundle sem Scene Viewer, ar_preferred e app Google
+PASS  bundle contém o VLibras oficial
+PASS  Three.js fica em chunk separado (carregado só no toque Android)
+PASS  mensagem de erro Android definida
+PASS  busca ignora acentos e maiúsculas
+PASS  modelo pronto fica disponível
+PASS  modelo pendente fica indisponível
+PASS  ar-viewer.js (fluxo do iPhone) mantém o formato anterior à PR #8
+PASS  Android: botão é <button data-android-ar> sem intent nem href
+PASS  Android: card e ficha usam o mesmo botão direto
+PASS  Android: ar-viewer.js nunca abre modal 3D no Android
+PASS  iPhone: bloco Quick Look de ar-viewer.js idêntico ao original — d9fed7e3b8a4
+PASS  iPhone: modelConfig/hasModel/QR de ar-viewer.js idênticos ao original — a608297a4b21
+PASS  Android: detecta navegador embutido do Instagram/WhatsApp
+PASS  favicon publicado
+PASS  créditos das fotos publicados
+
+OK: pacote final consistente
