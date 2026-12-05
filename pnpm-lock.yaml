@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@8thwall/engine-binary':
+        specifier: 1.0.0
+        version: 1.0.0
       '@google/model-viewer':
         specifier: 3.5.0
         version: 3.5.0(three@0.163.0)
@@ -32,6 +35,9 @@ importers:
         version: 5.4.11
 
 packages:
+
+  '@8thwall/engine-binary@1.0.0':
+    resolution: {integrity: sha512-qH0WH7+HHQFtwzKL+TDEg8RT+RadC2eR3c2v+GcJW3Z+7ZedJYadHmA0lZcOXwntBbcQZkeKkj1HYuUKcZanrA==}
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -766,6 +772,8 @@ packages:
     engines: {node: '>=8'}
 
 snapshots:
+
+  '@8thwall/engine-binary@1.0.0': {}
 
   '@emnapi/runtime@1.11.3':
     dependencies:

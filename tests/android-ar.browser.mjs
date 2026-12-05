@@ -1,9 +1,7 @@
 /**
- * Teste de navegador do botão "Ver na minha mesa" (Playwright + Chromium) sobre o dist/ real.
- * Uso: npm run build && npm run test:android:browser
- *
- * PROVA: o que o site entrega ao Android e ao iPhone (link, intent, nenhum getUserMedia, fallback).
- * NÃO PROVA: que o Scene Viewer abre, usa a câmera ou ancora o produto. Isso exige Android físico.
+ * Testes do cardápio publicado em dist/ (Playwright + Chromium).
+ * A câmera e os dados espaciais destes testes são controlados pelo Chromium.
+ * Para testar a ancoragem física, siga docs/teste-em-celular.md.
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -25,7 +23,7 @@ const server = http.createServer((req, res) => {
   const file = path.join(dist, url === '/' ? 'index.html' : url);
   if (!file.startsWith(dist) || !fs.existsSync(file)) { res.writeHead(404); return res.end('nf'); }
   res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
-  res.end(fs.readFileSync(file));
+  fs.createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -38,102 +36,251 @@ const check = (name, ok, detail = '') => {
 
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+});
 
-async function newPage(userAgent, address = '/') {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent });
+async function newPage(userAgent, init) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent, permissions: ['camera'],
+  });
   await context.route((u) => !u.href.startsWith(base), (route) => route.abort());
+  if (init) await context.addInitScript(init);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => {
-    window.__gum = 0;
-    if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { window.__gum++; throw new Error('proibido'); };
-    // Registra o destino do toque sem deixar o navegador de teste tentar abrir o intent://.
-    window.__taps = [];
-    window.addEventListener('click', (e) => {
-      const a = e.target.closest?.('a[data-android-ar]');
-      if (!a) return;
-      window.__taps.push({ href: a.getAttribute('href'), blocked: e.defaultPrevented });
-      e.preventDefault();
-    });
-  });
-  await page.goto(base + address);
+  await page.goto(base);
   await page.waitForSelector('.card');
   return { page, context, errors };
 }
 
-/* ---- Android: card e ficha ---- */
-{
-  const { page, context, errors } = await newPage(ANDROID_UA);
-  for (const [where, selector] of [['card', '.card a[data-android-ar="x-bacon"]'], ['ficha', '#modalContent a[data-android-ar="x-bacon"]']]) {
-    if (where === 'ficha') await page.click('[data-details="x-bacon"]');
-    await page.click(selector);
-    const tap = await page.evaluate(() => window.__taps.at(-1));
-    check(`Android (${where}): o toque segue para o intent do Scene Viewer sem ser interceptado`, tap && !tap.blocked && tap.href.startsWith('intent://arvr.google.com/scene-viewer/1.0?') && tap.href.includes('mode=ar_only') && tap.href.includes('package=com.google.ar.core'));
-    const file = new URL(tap.href.split('#Intent;')[0].replace('intent://', 'https://')).searchParams.get('file');
-    check(`Android (${where}): GLB em URL HTTPS`, /^https:\/\/[^/]+\/models\/x-bacon\/model\.glb\?v=2$/.test(file), file);
-  }
-  check('Android: nenhuma câmera do site, canvas, vídeo ou modal 3D', await page.evaluate(() => window.__gum === 0 && !document.querySelector('.arcam, .viewer.is-open, model-viewer, #modalContent canvas, #modalContent video')));
-  check('Android: sem os controles antigos', await page.evaluate(() => !document.querySelector('[data-arcam-size], [data-arcam-yaw], [data-arcam-center], [data-arcam-gyro]') && !/Centralizar|Acompanhar giro/.test(document.body.textContent)));
-  check('Android: sem erros de JavaScript', errors.length === 0, errors.join(' | '));
-  await context.close();
-}
-
-/* ---- Android sem ARCore: o Chrome segue o browser_fallback_url ---- */
-{
-  const { page, context } = await newPage(ANDROID_UA, '/?ar-indisponivel=1#produto=x-bacon');
-  await page.waitForSelector('#modalContent [role="alert"]');
-  check('fallback: ficha aberta com aviso claro e link da Play Store', await page.evaluate(() => /Não foi possível abrir a realidade aumentada/.test(document.querySelector('#modalContent [role="alert"]').textContent) && !!document.querySelector('#modalContent a[href*="id=com.google.ar.core"]')));
-  check('fallback: parâmetro removido da barra (nova falha volta a avisar)', !page.url().includes('ar-indisponivel') && page.url().endsWith('#produto=x-bacon'), page.url());
-  check('fallback: nenhuma RA simulada', await page.evaluate(() => window.__gum === 0 && !document.querySelector('.arcam, model-viewer')));
-  await context.close();
-}
-
-/* ---- navegador embutido ---- */
-{
-  const { page, context } = await newPage('Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Instagram 300 Mobile');
-  await page.click('.card a[data-android-ar="x-bacon"]');
-  const tap = await page.evaluate(() => window.__taps.at(-1));
-  check('navegador embutido: não tenta o intent e orienta abrir no Chrome', tap.blocked && /Chrome/.test(await page.textContent('#toast')));
-  await context.close();
-}
-
-/* ---- iPhone ---- */
-{
-  const { page, context, errors } = await newPage(IOS_UA);
-  check('iPhone: nenhum link Android no cardápio', (await page.locator('[data-android-ar], a[href^="intent:"]').count()) === 0);
-  await page.click('[data-details="x-bacon"]');
-  await page.click('[data-open-ar="x-bacon"]');
-  await page.waitForSelector('.viewer.is-open model-viewer', { state: 'attached' });
-  const mv = await page.evaluate(() => { const m = document.querySelector('.viewer model-viewer'); return [m.getAttribute('ar-modes'), m.getAttribute('ar-scale'), m.getAttribute('ar-placement'), m.getAttribute('src')]; });
-  check('iPhone: Quick Look configurado como antes', JSON.stringify(mv) === JSON.stringify(['quick-look', 'fixed', 'floor', '/models/x-bacon/model.glb?v=2']), JSON.stringify(mv));
-  check('iPhone: sem erros de JavaScript', errors.length === 0, errors.join(' | '));
-  await context.close();
-}
-
-/* ---- VLibras ---- */
-{
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: ANDROID_UA });
-  await context.route((u) => !u.href.startsWith(base) && !u.href.startsWith('https://vlibras.gov.br/'), (route) => route.abort());
-  const page = await context.newPage();
-  let scriptHits = 0;
-  await context.route('https://vlibras.gov.br/app/vlibras-plugin.js', (route) => {
-    scriptHits++;
-    route.fulfill({ contentType: 'text/javascript', body: `window.VLibras={Widget:function(root){window.__vl=(window.__vl||0)+1;window.__vlRoot=root;var b=document.querySelector('[vw-access-button]');var w=document.querySelector('[vw-plugin-wrapper]');w.style.cssText='display:none;position:fixed;right:0;top:0;width:280px;height:100vh;background:#223';if(b){b.setAttribute('data-ready','1');b.style.cssText='position:fixed;right:0;top:50%;width:48px;height:48px;background:#06f';b.addEventListener('click',function(){w.style.display=w.style.display==='none'?'block':'none'})}}};` });
+const cardAr = '.card button[data-android-ar="x-bacon"]';
+const sheetAr = '#modalContent button[data-android-ar="x-bacon"]';
+async function state(page, value) {
+  const dialog = page.locator('.android-ar');
+  await dialog.and(page.locator(`[data-ar-state="${value}"]`)).waitFor({ timeout: 20000 }).catch(async (error) => {
+    const current = await page.evaluate(() => {
+      const element = document.querySelector('.android-ar');
+      return element ? `${element.dataset.arState} · ${element.textContent.trim()}` : 'sessão fechada';
+    });
+    throw new Error(`Estado esperado ${value}, atual ${current}`, { cause: error });
   });
-  await page.goto(base + '/');
-  await page.waitForFunction(() => window.__vl === 1, null, { timeout: 15000 });
-  check('VLibras: carrega um único widget oficial', scriptHits === 1 && (await page.locator('[vw]').count()) === 1);
-  await page.click('[vw-access-button]');
-  await page.waitForFunction(() => !document.getElementById('vlibrasClose').hidden);
-  await page.click('#vlibrasClose');
-  await page.waitForFunction(() => document.getElementById('vlibrasClose').hidden);
-  check('VLibras: abre e fecha', true);
-  await context.close();
+}
+const exit = (page) => page.getByRole('button', { name: 'Sair', exact: true }).tap();
+
+async function captureFixture(deny = false) {
+  if (!window.DeviceOrientationEvent || !window.DeviceMotionEvent || !navigator.mediaDevices) return;
+  Object.defineProperty(navigator, 'xr', { configurable: true, value: undefined });
+  window.__stream = null;
+  window.__cameraRequests = [];
+  for (const sensor of [DeviceOrientationEvent, DeviceMotionEvent]) {
+    Object.defineProperty(sensor, 'requestPermission', { configurable: true, value: async () => 'granted' });
+  }
+  setInterval(() => {
+    dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 55, gamma: 0 }));
+    dispatchEvent(new DeviceMotionEvent('devicemotion', {
+      acceleration: { x: 0, y: 0, z: 0 },
+      accelerationIncludingGravity: { x: 0, y: 7, z: 7 },
+      rotationRate: { alpha: 0, beta: 0, gamma: 0 },
+      interval: 25,
+    }));
+  }, 25);
+  const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async ({ video }) => {
+    window.__cameraRequests.push(video.facingMode?.exact);
+    if (deny) throw new DOMException('Câmera bloqueada pelo teste', 'NotAllowedError');
+    // A câmera virtual do Chromium não tem o atributo físico de câmera traseira.
+    const { facingMode, ...constraints } = video;
+    window.__stream = await capture({ video: constraints });
+    return window.__stream;
+  };
 }
 
-await browser.close();
-server.close();
-console.log(failures ? `\nFALHOU: ${failures} verificação(ões)` : '\nOK: testes de navegador (não substituem o Android físico)');
-process.exit(failures ? 1 : 0);
+try {
+  // Binário oficial, câmera virtual do navegador, GLB e ciclo de vida reais do app.
+  {
+    const { page, context, errors } = await newPage(ANDROID_UA, captureFixture);
+    const requests = [];
+    page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+    check('Android não pede câmera nem carrega o motor antes do toque', await page.evaluate(() => !window.XR8 && window.__cameraRequests.length === 0));
+    for (const selector of [cardAr, sheetAr]) {
+      if (selector === sheetAr) await page.locator('.card [data-details="x-bacon"]').tap();
+      const glb = page.waitForResponse((r) => new URL(r.url()).pathname === '/models/x-bacon/model.glb');
+      await page.locator(selector).tap();
+      const modelResponse = await glb;
+      check('Android recebe o GLB versionado do X-Bacon', modelResponse.ok() && modelResponse.url().endsWith('/model.glb?v=2'));
+      await page.waitForFunction(() =>
+        ['scanning', 'ready'].includes(document.querySelector('.android-ar')?.dataset.arState));
+      check('Android ativa o pipeline, solicita câmera traseira e esconde o cardápio', await page.evaluate(() =>
+        window.__stream?.getVideoTracks()[0].readyState === 'live' && window.__cameraRequests.every((mode) => mode === 'environment') &&
+        document.fullscreenElement?.matches('.android-ar__view') &&
+        getComputedStyle(document.querySelector('#app')).visibility === 'hidden' &&
+        getComputedStyle(document.querySelector('[vw]')).visibility === 'hidden' &&
+        document.querySelectorAll('.android-ar button').length === 1 &&
+        !document.querySelector('.viewer.is-open')));
+      await exit(page);
+      await page.waitForFunction(() => !document.fullscreenElement);
+      check('Sair libera a câmera, remove a sessão e restaura o foco', await page.evaluate((selector) =>
+        window.__stream.getTracks().every((track) => track.readyState === 'ended') &&
+        !document.querySelector('.android-ar') && document.activeElement.matches(selector) &&
+        getComputedStyle(document.querySelector('#app')).visibility === 'visible', selector));
+    }
+    check('Motor e módulo SLAM vieram da origem do cardápio', ['xr.js', 'xr-slam.js'].every((file) =>
+      requests.includes('/external/8thwall/1.0.0/' + file)));
+    check('Android com o binário oficial sem erros JavaScript', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  {
+    const { page, context } = await newPage(ANDROID_UA, {
+      content: `(${captureFixture})(true)`,
+    });
+    await page.locator(cardAr).tap();
+    await state(page, 'error');
+    check('Permissão negada informa como liberar a câmera', /permissão de câmera/.test(await page.locator('.android-ar__status').textContent()));
+    await exit(page);
+    await context.close();
+  }
+
+  {
+    const { page, context } = await newPage(ANDROID_UA, captureFixture);
+    await page.route((u) => u.pathname === '/models/x-bacon/model.glb', (route) => route.fulfill({ status: 404 }));
+    await page.locator(cardAr).tap();
+    await state(page, 'error');
+    check('GLB indisponível informa erro e libera a câmera', await page.evaluate(() =>
+      document.querySelector('.android-ar__status').textContent.includes('modelo 3D') &&
+      window.__stream.getTracks().every((track) => track.readyState === 'ended')));
+    await exit(page);
+    await context.close();
+  }
+
+  // Pontos e poses controlados para verificar a lógica do app em dist/.
+  {
+    const { page, context } = await newPage(ANDROID_UA, () => {
+      for (const sensor of [window.DeviceOrientationEvent, window.DeviceMotionEvent]) {
+        if (sensor) Object.defineProperty(sensor, 'requestPermission', { configurable: true, value: async () => 'granted' });
+      }
+      let module;
+      let frame;
+      let rendererDisposed = false;
+      const fixture = window.__fixture = {
+        phase: 'no-points',
+        inspect: () => {
+          const anchor = fixture.view.scene.children.find((child) => child.isGroup);
+          return { visible: anchor?.visible, pos: anchor?.position.toArray(), yaw: anchor?.rotation.y };
+        },
+        cleaned: () => rendererDisposed && !module && !window.THREE,
+      };
+      window.XR8 = {
+        loadChunk: async () => {},
+        XrConfig: { device: () => ({ MOBILE: 'mobile' }), camera: () => ({ BACK: 'back' }) },
+        XrDevice: { isDeviceBrowserCompatible: () => true },
+        XrController: { configure: () => {}, pipelineModule: () => ({}), updateCameraProjectionMatrix: () => {} },
+        GlTextureRenderer: { pipelineModule: () => ({}) },
+        Threejs: { pipelineModule: () => ({}), xrScene: () => fixture.view },
+        addCameraPipelineModules(modules) { module = modules.at(-1); },
+        clearCameraPipelineModules() { module = null; },
+        stop() { cancelAnimationFrame(frame); },
+        run({ canvas }) {
+          const t = window.THREE;
+          const camera = new t.PerspectiveCamera(55, canvas.clientWidth / canvas.clientHeight, 0.01, 15);
+          fixture.view = {
+            camera, scene: new t.Scene(),
+            renderer: { dispose() { rendererDisposed = true; }, setSize() {}, forceContextLoss() {} },
+          };
+          module.onStart();
+          function tick() {
+            const phase = fixture.phase;
+            camera.position.set(phase === 'moving' ? 0.2 : 0, 1.35, 0.55);
+            camera.lookAt(0, 0.78, 0);
+            camera.updateMatrixWorld();
+            const points = [-0.055, 0, 0.055].flatMap((x, i) => [-0.055, 0, 0.055].map((z, j) => ({
+              id: i * 3 + j + (phase === 'new-map' ? 10 : 0), confidence: 1, position: { x, y: 0.78, z },
+            })));
+            module.onUpdate({ processCpuResult: { reality: {
+              position: camera.position,
+              intrinsics: camera.projectionMatrix.elements,
+              trackingStatus: phase === 'lost' ? 'LIMITED' : 'NORMAL',
+              worldPoints: phase === 'no-points' ? [] : points,
+            } } });
+            frame = requestAnimationFrame(tick);
+          }
+          frame = requestAnimationFrame(tick);
+        },
+      };
+    });
+    const arCamera = page.locator('.android-ar__camera');
+    await page.locator(cardAr).tap();
+    await state(page, 'ready');
+    await arCamera.tap();
+    await state(page, 'no-surface');
+    check('Toque sem pontos de apoio mantém modelo invisível', await page.evaluate(() => !window.__fixture.inspect().visible));
+
+    await page.evaluate(() => { window.__fixture.phase = 'surface'; });
+    await arCamera.tap();
+    await state(page, 'placed');
+    const anchor = await page.evaluate(() => window.__fixture.inspect());
+    check('Toque com superfície estimada fixa o produto no espaço rastreado', anchor.visible && Math.abs(anchor.pos[1] - 0.78) < 0.001);
+    await page.evaluate(() => { window.__fixture.phase = 'moving'; });
+    await arCamera.tap({ position: { x: 130, y: 440 } });
+    const afterMove = await page.evaluate(() => window.__fixture.inspect());
+    check('Mover a câmera e tocar de novo preservam a transformação original', JSON.stringify(anchor) === JSON.stringify(afterMove));
+
+    await page.evaluate(() => { window.__fixture.phase = 'lost'; });
+    await state(page, 'recovering');
+    await page.evaluate(() => { window.__fixture.phase = 'new-map'; });
+    await arCamera.tap();
+    check('Perda de rastreamento e mapa diferente mantêm o modelo oculto', await page.evaluate(() => !window.__fixture.inspect().visible));
+    await page.evaluate(() => { window.__fixture.phase = 'surface'; });
+    await state(page, 'placed');
+    check('Recuperar o mesmo mapa restaura a transformação', JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
+    await exit(page);
+    check('Sair descarta a cena e o pipeline', await page.evaluate(() => window.__fixture.cleaned()));
+    await context.close();
+  }
+
+  {
+    const { page, context, errors } = await newPage(IOS_UA);
+    const xrRequests = [];
+    page.on('request', (r) => { if (r.url().includes('8thwall')) xrRequests.push(r.url()); });
+    check('iPhone não oferece botão Android', (await page.locator('[data-android-ar]').count()) === 0);
+    await page.locator('.card [data-details="x-bacon"]').tap();
+    await page.locator('[data-open-ar="x-bacon"]').tap();
+    const mv = page.locator('.viewer.is-open model-viewer');
+    await mv.waitFor({ state: 'attached' });
+    const attrs = await mv.evaluate((model) =>
+      ['ar-modes', 'ar-scale', 'ar-placement', 'src'].map((attr) => model.getAttribute(attr)));
+    check('iPhone mantém Quick Look e o GLB anterior', JSON.stringify(attrs) === JSON.stringify(['quick-look', 'fixed', 'floor', '/models/x-bacon/model.glb?v=2']));
+    check('iPhone não carrega 8th Wall nem tem erros JavaScript', xrRequests.length === 0 && errors.length === 0);
+    await context.close();
+  }
+
+  /* ---- VLibras ---- */
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: ANDROID_UA });
+    await context.route((u) => !u.href.startsWith(base) && !u.href.startsWith('https://vlibras.gov.br/'), (route) => route.abort());
+    const page = await context.newPage();
+    let scriptHits = 0;
+    await context.route('https://vlibras.gov.br/app/vlibras-plugin.js', (route) => {
+      scriptHits++;
+      route.fulfill({ contentType: 'text/javascript', body: `window.VLibras={Widget:function(root){window.__vl=(window.__vl||0)+1;window.__vlRoot=root;var b=document.querySelector('[vw-access-button]');var w=document.querySelector('[vw-plugin-wrapper]');w.style.cssText='display:none;position:fixed;right:0;top:0;width:280px;height:100vh;background:#223';if(b){b.setAttribute('data-ready','1');b.style.cssText='position:fixed;right:0;top:50%;width:48px;height:48px;background:#06f';b.addEventListener('click',function(){w.style.display=w.style.display==='none'?'block':'none'})}}};` });
+    });
+    await page.goto(base + '/');
+    await page.waitForFunction(() => window.__vl === 1, null, { timeout: 15000 });
+    check('VLibras: carrega um único widget oficial', scriptHits === 1 && (await page.locator('[vw]').count()) === 1);
+    await page.click('[vw-access-button]');
+    await page.waitForFunction(() => !document.getElementById('vlibrasClose').hidden);
+    await page.click('#vlibrasClose');
+    await page.waitForFunction(() => document.getElementById('vlibrasClose').hidden);
+    check('VLibras: abre e fecha', true);
+    await context.close();
+  }
+
+} finally {
+  await browser.close();
+  server.close();
+}
+console.log(failures ? `\nFALHOU: ${failures} verificação(ões)` : '\nOK: testes de navegador com câmera e rastreamento controlados');
+process.exitCode = Number(failures > 0);

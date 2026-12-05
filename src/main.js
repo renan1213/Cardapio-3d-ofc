@@ -5,17 +5,11 @@ import { ICONS } from './lib/icons.js';
 import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
-import { initArViewer, hasModel, modelConfig, sceneViewerIntent } from './lib/ar-viewer.js';
-import {
-  androidArLinkHtml, androidSceneViewerHref, verifyAndroidGlbs, isInAppBrowser,
-  AR_UNAVAILABLE_PARAM, AR_UNAVAILABLE_MESSAGE, ARCORE_STORE_URL, IN_APP_MESSAGE,
-} from './lib/android-scene-viewer.js';
+import { initArViewer, hasModel, modelConfig } from './lib/ar-viewer.js';
+import { androidArButtonHtml, openAndroidAr } from './lib/android-8thwall.js';
 import { initVLibras } from './lib/vlibras.js';
 
 const android = isAndroid();
-const androidArLink = (item) => androidArLinkHtml(item, modelConfig(item).glb);
-// Retorno do Scene Viewer quando o aparelho não consegue abrir a RA (só Android).
-const androidArFailed = android && new URLSearchParams(location.search).has(AR_UNAVAILABLE_PARAM);
 
 /* -------------------------------------------------------------------------- */
 /*  Dados                                                                     */
@@ -235,7 +229,7 @@ function cardHtml(item, index) {
           : ''}
         ${android && hasModel(item)
           ? `<div class="card__actions">
-              ${androidArLink(item)}
+              ${androidArButtonHtml(item)}
               <button class="btn btn--outline btn--block" type="button" data-details="${esc(item.id)}">
                 Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
               </button>
@@ -338,10 +332,8 @@ function detailsHtml(item) {
       ${with3d
         ? `<div class="sheet__ar">
             ${android
-              ? `${androidArLink(item)}
-            <p class="sheet__ar-note">Abre a realidade aumentada do Google, fora do cardápio: aponte a câmera para uma mesa bem iluminada e mova o celular devagar até o produto aparecer sobre ela. Precisa de um Android compatível com ARCore, com o Google Play Services para RA atualizado.</p>
-            ${androidArFailed ? `<p class="sheet__ar-note" role="alert">${esc(AR_UNAVAILABLE_MESSAGE)}</p>
-            <a class="btn btn--outline btn--block" href="${ARCORE_STORE_URL}" target="_blank" rel="noopener">Instalar ou atualizar na Play Store</a>` : ''}`
+              ? `${androidArButtonHtml(item)}
+            <p class="sheet__ar-note">Aponte a câmera para uma mesa iluminada, mova o celular devagar e toque no ponto onde quer colocar o produto.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
             <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
@@ -447,13 +439,10 @@ document.addEventListener('click', (event) => {
   const details = event.target.closest('[data-details]');
   if (details) return openDetails(details.dataset.details, details);
 
-  // Android: o link intent:// abre o Scene Viewer sozinho; o JS só intervém em navegadores embutidos.
-  const androidLink = android ? event.target.closest('[data-android-ar]') : null;
-  if (androidLink) {
-    if (isInAppBrowser()) {
-      event.preventDefault();
-      toast(IN_APP_MESSAGE);
-    }
+  const androidButton = android ? event.target.closest('[data-android-ar]') : null;
+  if (androidButton) {
+    const product = items.find((entry) => entry.id === androidButton.dataset.androidAr);
+    if (hasModel(product)) openAndroidAr({ product, glbUrl: modelConfig(product).glb, trigger: androidButton, onUnavailable: toast });
     return;
   }
 
@@ -509,19 +498,9 @@ initVLibras();
 initCarousel($('#favoritesMount'), featured.items);
 renderMenu();
 
-if (android) {
-  // Links antigos (#ar-camera=...) não abrem mais nada.
-  if (location.hash.startsWith('#ar-camera=')) history.replaceState(null, '', location.pathname + location.search);
+if (android && location.hash.startsWith('#ar-camera=')) history.replaceState(null, '', location.pathname + location.search);
 
-  verifyAndroidGlbs(items.filter(hasModel).map((item) => modelConfig(item).glb), () => {
-    $$('[data-android-ar]').forEach((link) => {
-      const item = items.find((entry) => entry.id === link.dataset.androidAr);
-      if (item) link.href = androidSceneViewerHref(item, modelConfig(item).glb);
-    });
-  });
-}
-
-// Link direto para a ficha (QR Code e retorno do Scene Viewer): #produto=x-bacon
+// Link direto para a ficha: #produto=x-bacon
 let deepLink = null;
 try {
   deepLink = decodeURIComponent(location.hash).match(/^#produto=([\w-]+)$/);
@@ -529,14 +508,6 @@ try {
 if (deepLink && items.some((entry) => entry.id === deepLink[1])) {
   $(`#card-${deepLink[1]}`)?.closest('.card')?.scrollIntoView({ block: 'center' });
   openDetails(deepLink[1], $(`[data-details="${deepLink[1]}"]`));
-}
-
-if (androidArFailed) {
-  if (!state.modalOpen) toast(AR_UNAVAILABLE_MESSAGE); // com a ficha aberta, o aviso já está nela
-  // Limpa o parâmetro: uma nova tentativa que falhe volta a recarregar a página com o aviso.
-  const url = new URL(location.href);
-  url.searchParams.delete(AR_UNAVAILABLE_PARAM);
-  history.replaceState(history.state, '', url);
 }
 
 export { toast };

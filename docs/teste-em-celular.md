@@ -9,7 +9,7 @@
 ## Pré-requisitos
 
 - URL **HTTPS** (Vercel) — AR não abre em IP de rede local via HTTP.
-- Android: Chrome atualizado + Google Play Services for AR (ARCore).
+- Android com Chrome atualizado, câmera traseira e sensores habilitados. Inclua um aparelho sem Google Play Services para RA.
 - iPhone/iPad: Safari (o Quick Look aceita o USDZ gerado na hora pelo `model-viewer`).
 
 ## Checklist — vídeo do prato (qualquer celular)
@@ -26,16 +26,16 @@
 
 ## Checklist — Android
 
-1. Abrir o site publicado direto no Chrome e tocar em **VER NA MINHA MESA** no X-Bacon.
-   - Esperado: abre o **Scene Viewer**, fora do site, com a câmera ligada.
-2. Mover o celular **devagar** sobre uma mesa bem iluminada e com textura.
-   - Esperado: o hambúrguer aparece apoiado na superfície.
-3. Andar em volta da mesa.
-   - Esperado: o hambúrguer fica parado no mesmo ponto.
-4. Conferir a base (sem afundar nem flutuar) e o tamanho (~12 cm de largura, ~9 cm de altura).
-5. Mover e girar pelo próprio Scene Viewer; voltar ao cardápio.
-6. Em um aparelho sem ARCore: o cardápio deve voltar à ficha com o aviso e o botão da Play Store.
-7. Dentro do Instagram/WhatsApp: deve aparecer o aviso para abrir no Chrome.
+1. Abra o cardápio em HTTPS no Chrome e toque em **Ver na minha mesa** no card do X-Bacon. Repita pela ficha.
+   - A câmera traseira deve ocupar a tela. A orientação discreta e o botão **Sair** são os únicos elementos visíveis sobre ela.
+2. Aponte para uma mesa iluminada e com textura. Mova o aparelho devagar e toque num ponto reconhecível fora do centro da tela.
+   - Compare o ponto escolhido com o apoio do GLB. Confira a base e o tamanho aproximado de 12 cm de largura por 9 cm de altura.
+3. Mova o telefone para os lados, aproxime-se e ande em volta da mesa. Compare a posição do produto com a marca inicial.
+   - Registre deslocamento, tremor ou mudança de escala. Gire também o telefone para conferir o alinhamento com a imagem.
+4. Cubra a lente brevemente e volte à mesma área. Confira se o produto some durante a perda e reaparece no ponto anterior quando o mapa é recuperado.
+5. Teste uma parede e uma mesa lisa, escura ou de vidro. Quando faltarem pontos de apoio, confira o aviso e a ausência de posicionamento.
+6. Negue a permissão da câmera e verifique a mensagem. Depois de concedê-la, abra novamente. Toque em **Sair** e confira o retorno ao ponto do cardápio e o fim do indicador de uso da câmera.
+7. Repita no Android sem Google Play Services para RA. Registre modelo e navegador. Se o acesso ocorrer por Instagram ou WhatsApp, confira também o comportamento do navegador embutido.
 
 ## Checklist — iPhone / iPad
 
@@ -63,14 +63,10 @@
 ## Se o AR não abrir
 
 - Confirme HTTPS e que a página foi servida pelo domínio final.
-- Android: verifique se o ARCore está instalado e atualizado
-  (`adb shell pm list packages | grep arcore`). Sem ele, o Scene Viewer não abre.
-- Android: se o botão não fizer nada, abra o site direto no Chrome e atualize o Google Play Services para RA.
+- No Android, abra direto no Chrome e confira se a câmera e os sensores estão permitidos nas configurações do site.
+- Se a câmera abrir e o produto não posicionar, aponte para uma área iluminada e com textura. Mova o aparelho lentamente antes de tocar.
 - iPhone: só Safari abre o Quick Look; navegador embutido (Instagram, WhatsApp,
   Facebook, TikTok) bloqueia. Use o menu do navegador e abra no Safari.
-- Se o hambúrguer **acompanhar o celular** em vez de ficar parado: é perda de
-  rastreamento do ARCore (mesa escura, de vidro ou reflexiva, ou câmera parcialmente
-  tampada). Aponte para uma superfície com textura e reposicione.
 - O `model-viewer` expõe `canActivateAR`: no console do celular, abra o 3D e rode
   `document.querySelector('model-viewer').canActivateAR`. `false` = aparelho/navegador
   sem suporte a nenhum dos modos pedidos em `ar-modes`.

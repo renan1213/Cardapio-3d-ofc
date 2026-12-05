@@ -1,37 +1,36 @@
-# RA no Android — Google Scene Viewer (RA nativa)
+# Realidade aumentada no Android com 8th Wall
 
-## Fluxo
-**Ver na minha mesa** (card ou ficha) é um link `intent://` que abre o Google Scene Viewer, fora do site.
-Câmera, detecção de superfície, posicionamento, giro e ancoragem são do Scene Viewer.
+**Ver na minha mesa**, no card ou na ficha do produto, abre a câmera traseira dentro do cardápio. O botão carrega o GLB versionado associado ao produto. Atualmente, o X-Bacon é o único item do cardápio com modelo pronto. O modelo mede cerca de 11,9 × 9,4 × 11,7 cm, com a base no eixo Y = 0.
 
-    intent://arvr.google.com/scene-viewer/1.0?file=<GLB https>&mode=ar_only&title=<nome>&resizable=false
-    #Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;
-    S.browser_fallback_url=<cardápio?ar-indisponivel=1#produto=id>;end;
+## Posicionamento e recuperação
 
-- `ar_only` + `com.google.ar.core`: sem visualizador 3D como substituto.
-- `resizable=false`: tamanho real do GLB.
-- Superfície horizontal é o padrão do Scene Viewer.
+1. O XR Engine inicia o SLAM em escala absoluta, em metros. A pose e a matriz de projeção entregues pelo motor alinham a cena Three.js à imagem da câmera.
+2. O toque define um raio a partir da projeção da câmera. O cardápio estima a altura de uma região horizontal usando pontos 3D do SLAM próximos ao toque. A interseção precisa ficar dentro de uma área sustentada por ao menos seis pontos, sem indícios concorrentes de apoio ou de um ponto à frente.
+3. O produto conserva sua escala e a transformação no mapa local da sessão. A orientação inicial fica voltada para o cliente. Depois do primeiro posicionamento, novos toques não movem o produto.
+4. Com rastreamento limitado, o produto fica oculto. Ele reaparece na mesma transformação quando o motor volta ao rastreamento normal e pelo menos três pontos com os mesmos IDs mantêm coordenadas próximas no mapa. Quando isso não acontece, o aviso orienta a apontar novamente para a região original. Sair e abrir de novo inicia um mapa novo.
 
-## Requisitos
-Android compatível com ARCore, Google Play Services para RA atualizado, Chrome.
-O GLB precisa responder por HTTPS **sem login** (200, `model/gltf-binary`). O site confirma isso em segundo plano
-e usa o domínio de produção (`vite.config.js`) quando o domínio aberto é protegido.
+O aplicativo estima um apoio horizontal, sem classificação semântica de mesa. Vidro, superfícies lisas, pouca luz, reflexos, movimento rápido e regiões com apoios sobrepostos podem impedir o posicionamento. Deriva, precisão métrica e recuperação dependem do aparelho e das condições de rastreamento.
 
-## Sem suporte
-- Sem Play Services para RA: o Chrome volta à ficha do produto com aviso e link da Play Store.
-- Navegador embutido (Instagram, WhatsApp, Facebook): aviso para abrir no Chrome.
+[Configuração do XrController](https://8thwall.org/docs/api/engine/xrcontroller/configure) · [Pose, projeção, estado e pontos 3D](https://8thwall.org/docs/api/engine/xrcontroller/pipelinemodule) · [Limitações do rastreamento](https://8thwall.org/docs/troubleshooting/world-tracking-issues)
 
-## Arquivos
-- `src/lib/android-scene-viewer.js`: intent, botão, verificação do GLB.
-- `src/main.js`: ramos `android`.
-- iPhone: `src/lib/ar-viewer.js` (Quick Look), não alterado.
-- Fora do fluxo e do build (preservados): `android-ar*.js` (câmera interna) e `android-webxr*.js`.
+## Motor, navegador e Vercel
 
-## Modelo X-Bacon
-11,9 × 9,4 × 11,7 cm, em metros, eixo Y para cima, base em Y = 0, centrado na origem.
+- O projeto fixa o **8th Wall Distributed Engine Binary 1.0.0** e usa **Three.js 0.163.0** e o GLTFLoader. O Vite copia `xr.js`, `xr-slam.js` e `LICENSE` do pacote original para `dist/external/8thwall/1.0.0/`. O site carrega o motor e o GLB sob demanda, na mesma origem e sem chave de API do 8th Wall.
+- A Vercel serve `dist` como saída estática. O domínio precisa oferecer HTTPS e permitir acesso à câmera e aos sensores. A experiência usa `getUserMedia` pelo XR Engine e o SLAM do próprio motor, sem depender do Google Play Services para RA.
+- O navegador precisa oferecer câmera traseira, sensores de movimento, WebGL e WebAssembly SIMD. A documentação lista Chrome, Firefox, Samsung Internet e Edge no Android. WebViews dependem das permissões e APIs disponíveis no aplicativo hospedeiro. O diálogo ocupa toda a área visível quando o navegador não permite ocultar sua barra por meio da API de tela cheia.
+
+[Instalação e distribuição do motor](https://8thwall.org/docs/engine/overview) · [Requisitos do navegador](https://8thwall.org/docs/troubleshooting/browser-requirements) · [Saída estática na Vercel](https://vercel.com/docs/builds/configure-a-build)
+
+## Licença e custos
+
+O binário é gratuito sob a XR Engine License Agreement. A licença permite distribuir a versão original como componente de um produto ou serviço comercial. Ela restringe o uso em ofertas pagas cujo valor derive integral ou substancialmente do motor. Se houver cobrança pelo próprio Cardápio 3D, avalie o modelo de negócio à luz dessa cláusula. Custos do plano Vercel e de tráfego são separados.
+
+A distribuição mantém o aviso de autoria, o copyright e a licença originais da Niantic Spatial. O HTML também referencia a licença e a seção que exclui garantias. A licença não permite modificar ou fazer engenharia reversa do motor.
+
+[Guia de licença e atribuição](https://8thwall.org/docs/engine/license) · [XR Engine License Agreement](https://github.com/8thwall/engine/blob/main/LICENSE)
 
 ## Testes
-- `npm test`
-- `npm run build && npm run test:android:browser` (Playwright)
 
-Nenhum deles prova a RA em si: valide em um Android físico (`docs/teste-em-celular.md`).
+- `npm test` valida a integração, a geometria do posicionamento, os arquivos oficiais servidos e os hashes do fluxo Quick Look.
+- `npm run build && npm run test:android:browser` cobre a experiência no Chromium com câmera virtual de teste, o carregamento do GLB real, o encerramento da câmera e a configuração do Quick Look. Os testes de posicionamento e recuperação usam poses e pontos de teste. O script usa Playwright quando disponível.
+- O [roteiro de teste em celular](teste-em-celular.md) cobre a câmera física, o SLAM e o Quick Look nativo.

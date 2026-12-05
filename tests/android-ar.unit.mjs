@@ -1,5 +1,5 @@
 /**
- * Testes unitários do AR Android (Google Scene Viewer). Node puro, sem navegador.
+ * Testes unitários do módulo legado Google Scene Viewer e das garantias de integração.
  * NÃO substituem o teste em aparelho Android físico compatível com ARCore.
  */
 import fs from 'node:fs';
@@ -67,7 +67,7 @@ check('VLibras: script e app oficiais em vlibras.gov.br', VLIBRAS_SCRIPT_URL ===
 const sv = read('src/lib/android-scene-viewer.js');
 const mainJs = read('src/main.js');
 const imports = mainJs.match(/from '[^']+'/g).join(' ');
-check('main.js: usa o Scene Viewer e não importa câmera interna nem WebXR', imports.includes('android-scene-viewer.js') && !imports.includes("lib/android-ar.js'") && !imports.includes('android-webxr') && !mainJs.includes('openAndroidAr'));
+check('main.js: integra o 8th Wall e mantém os módulos antigos fora do fluxo', imports.includes('android-8thwall.js') && !/android-(ar\.js|webxr|scene-viewer)/.test(imports));
 for (const forbidden of ['getUserMedia', 'srcObject', 'WebGLRenderer', 'requestSession', "from 'three", 'data-arcam', 'DeviceOrientation']) {
   check(`fluxo Android sem "${forbidden}"`, !sv.includes(forbidden) && !mainJs.includes(forbidden));
 }
@@ -75,7 +75,7 @@ for (const control of ['Centralizar', 'Acompanhar giro', 'data-arcam-size', 'dat
   check(`fluxo Android sem o controle antigo "${control}"`, !sv.includes(control) && !mainJs.includes(control));
 }
 check('main.js: o clique Android só vale quando android === true', mainJs.includes("android ? event.target.closest('[data-android-ar]') : null"));
-check('main.js: verificação dos GLBs só no Android', /if \(android\) \{[\s\S]*?verifyAndroidGlbs\(/.test(mainJs));
+check('main.js: o botão usa a versão do GLB do produto selecionado', /if \(androidButton\) \{[\s\S]*?hasModel\(product\).*glbUrl: modelConfig\(product\).glb/.test(mainJs));
 check('main.js: hash malformado não derruba o módulo (decode dentro de try/catch)', /try\s*\{[\s\S]*?decodeURIComponent\(location\.hash\)[\s\S]*?\}\s*catch/.test(mainJs));
 check('iPhone: ar-viewer.js não importa nada do Android', !read('src/lib/ar-viewer.js').includes("from './android-"));
 

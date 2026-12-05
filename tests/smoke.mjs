@@ -10,7 +10,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hasModel, sceneViewerIntent } from '../src/lib/ar-viewer.js';
 import crypto from 'node:crypto';
-import { androidArLinkHtml, isInAppBrowser } from '../src/lib/android-scene-viewer.js';
 import { normalize } from '../src/lib/dom.js';
 
 const dist = path.resolve('dist');
@@ -95,12 +94,20 @@ if (bundlePath) {
   const bundle = Buffer.from((await get(bundlePath)).body).toString('utf8');
   check('bundle contém os itens do cardápio', bundle.includes('X-Bacon') && bundle.includes('Duplo Cheddar'));
   check('bundle contém a busca (normalização de acentos)', bundle.includes('normalize("NFD")'));
-  check('bundle principal contém Quick Look (iPhone) e Scene Viewer ar_only (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('arvr.google.com/scene-viewer/1.0') && bundle.includes('package=com.google.ar.core'));
-  check('bundle sem câmera interna, WebXR, ar_preferred e app Google', !bundle.includes('getUserMedia') && !bundle.includes('immersive-ar') && !bundle.includes('ar_preferred') && !bundle.includes('googlequicksearchbox'));
+  check('bundle principal contém Quick Look (iPhone) e o botão 8th Wall (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('data-android-ar'));
+  check('bundle principal não aciona os modos antigos de AR do Android', !bundle.includes('immersive-ar') && !bundle.includes('arvr.google.com/scene-viewer/1.0'));
   check('bundle contém o VLibras oficial', bundle.includes('https://vlibras.gov.br/app') && bundle.includes('/vlibras-plugin.js'));
   const assets = fs.readdirSync(path.join(dist, 'assets'));
-  check('build não gera mais os chunks da câmera interna', !assets.some((f) => /^android-(ar-scene|webxr)/.test(f)));
+  check('sessão 8th Wall em chunk sob demanda', assets.some((f) => f.startsWith('android-8thwall-session-')) && !assets.some((f) => /^android-(ar-scene|webxr)/.test(f)));
 }
+
+const engineDir = '/external/8thwall/1.0.0/';
+for (const file of ['xr.js', 'xr-slam.js', 'LICENSE']) {
+  const asset = await get(engineDir + file);
+  const installed = fs.readFileSync(path.join('node_modules/@8thwall/engine-binary/dist', file));
+  check(`8th Wall: ${file} servido sem alteração`, asset.status === 200 && Buffer.from(asset.body).equals(installed));
+}
+check('atribuição da Niantic Spatial presente no HTML publicado', html.includes('Copyright © 2026 Niantic Spatial') && html.includes('github.com/8thwall/engine/blob/main/LICENSE'));
 
 check('busca ignora acentos e maiúsculas', normalize('  PÃO com CHEDDAR  ') === 'pao com cheddar');
 const product = { name: 'X-Bacon', model3d: { status: 'ready', glb: '/models/x-bacon/model.glb', assetVersion: '2', shareHash: '#produto=x-bacon' } };
@@ -110,14 +117,12 @@ globalThis.location = new URL('https://example.com/?mesa=1#topo');
 const iosIntent = sceneViewerIntent(product);
 check('ar-viewer.js (fluxo do iPhone) mantém o formato anterior à PR #8', iosIntent.includes('scene-viewer/1.0?') && iosIntent.includes('mode=ar_only'));
 
-// ---- Android: link direto para o Scene Viewer ----
-const btnHtml = androidArLinkHtml({ id: 'x-bacon', name: 'X-Bacon' }, '/models/x-bacon/model.glb?v=2', 'https://example.com/');
-check('Android: "Ver na minha mesa" é um <a href=intent://> do Scene Viewer', /^<a /.test(btnHtml) && btnHtml.includes('data-android-ar="x-bacon"') && btnHtml.includes('href="intent://arvr.google.com/scene-viewer/1.0?'));
+// ---- Android: mesma experiência no card e na ficha ----
 const mainSrc = fs.readFileSync('src/main.js', 'utf8');
 // O checkout no Windows usa CRLF; normalizar para LF antes dos marcadores/hashes do iPhone.
 // Os hashes esperados são os do arquivo original em LF e não mudam.
 const arViewerSrc = fs.readFileSync('src/lib/ar-viewer.js', 'utf8').replace(/\r\n/g, '\n');
-check('Android: card e ficha usam o mesmo botão direto', /function cardHtml[\s\S]*android && hasModel\(item\)[\s\S]*androidArLink\(item\)[\s\S]*function filteredItems/.test(mainSrc) && /\$\{android\s*\?\s*`\$\{androidArLink\(item\)\}/.test(mainSrc));
+check('Android: card e ficha usam o mesmo botão', /function cardHtml[\s\S]*android && hasModel\(item\)[\s\S]*androidArButtonHtml\(item\)[\s\S]*function filteredItems/.test(mainSrc) && /\$\{android\s*\?\s*`\$\{androidArButtonHtml\(item\)\}/.test(mainSrc));
 check('Android: ar-viewer.js nunca abre modal 3D no Android', arViewerSrc.includes('if (!isIOS() && isAndroid()) return;') && !arViewerSrc.includes('android-ar.js'));
 
 // ---- iPhone: Quick Look idêntico ao anterior ----
@@ -127,7 +132,6 @@ const iosHash = crypto.createHash('sha256').update(arViewerSrc.slice(iosStart, i
 check('iPhone: bloco Quick Look de ar-viewer.js idêntico ao original', iosHash === 'd9fed7e3b8a4275b93e0d7d28b730fb6a8f5c95a82846dac83bd5a6859bc7df7', iosHash.slice(0, 12));
 const iosHead = crypto.createHash('sha256').update(arViewerSrc.slice(0, arViewerSrc.indexOf('export function initArViewer'))).digest('hex');
 check('iPhone: modelConfig/hasModel/QR de ar-viewer.js idênticos ao original', iosHead === 'a608297a4b215ff12afb424a444515f6101f8d57f5bd752f1a4da6152b93d436', iosHead.slice(0, 12));
-check('Android: detecta navegador embutido do Instagram/WhatsApp', isInAppBrowser('Mozilla/5.0 (Linux; Android 14; wv) Instagram 300') && !isInAppBrowser('Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile Safari/537.36'));
 
 // 5. favicon e manifesto de fotos
 check('favicon publicado', (await get('/favicon.svg')).status === 200);

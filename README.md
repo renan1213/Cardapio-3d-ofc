@@ -42,7 +42,7 @@ npm test           # validate + build + smoke test do pacote final
 - Render fotográfico: HDR de estúdio CC0, tone mapping PBR Neutral, sombra suave e
   enquadramento de produto (configurável em `model3d.viewer`).
 - RA no iPhone: **Quick Look** (Safari), com detecção automática de superfície.
-- RA no Android: **Google Scene Viewer** (RA nativa, fora do site), em aparelhos com ARCore. Veja `docs/android-ar.md`.
+- RA no Android com **8th Wall** dentro do cardápio, usando câmera traseira e rastreamento espacial. Veja `docs/android-ar.md`.
 - **VLibras** oficial (tradução para Libras) em todas as páginas.
 - QR Code gerado em tempo de execução no visualizador (aponta para a raiz do site).
 
@@ -87,25 +87,11 @@ Detalhes e o porquê de cada escolha: `docs/video-do-prato.md`.
 
 ## Modelo 3D piloto (X-Bacon)
 
-O GLB enviado foi copiado para:
-
-```
-public/models/x-bacon/model.glb
-```
-
-com **um único ajuste**: o nó raiz recebeu uma translação de +4,7 cm em Y para que
-a **base fique em Y = 0**. Sem isso, a AR enterra metade do hambúrguer na mesa
-(Scene Viewer e Quick Look apoiam o objeto pela origem, e a origem deste modelo
-está no centro da geometria).
-
-Vértices, normais, UVs e texturas continuam **byte a byte idênticos** ao original
-(o `npm run validate` compara o chunk BIN, o número de meshes/materiais e a caixa).
-O arquivo original permanece intocado em
-`source-models/x-bacon/hamburger-530.original.glb`; para regerar o GLB apoiado:
-
-```bash
-npm run ground
-```
+O GLB publicado fica em `public/models/x-bacon/model.glb`. Sua base está
+em Y = 0 para apoiar o modelo na superfície, e a geometria usa metros.
+O original fica em `source-models/x-bacon/hamburger-530.original.glb`.
+O comando `npm run validate` confere a integridade do original e as dimensões
+do modelo publicado.
 
 Esse modelo é **demonstrativo** (hambúrguer genérico, licença CC0) e o próprio
 visualizador avisa que ele ainda não é o modelo exato do X-Bacon vendido.
@@ -189,20 +175,19 @@ para o cardápio pelo `vercel.json`.
 
 1. Suba o projeto (raiz = esta pasta).
 2. Framework: **Vite** · Build: `npm run build` · Output: `dist` (já configurado em `vercel.json`).
-3. Publique. AR funciona porque a Vercel entrega HTTPS.
+3. A saída HTTPS da Vercel serve o motor do Android e os GLBs. Valide a câmera e a ancoragem em aparelhos físicos antes de publicar para clientes.
 
 ## Realidade aumentada: como o hambúrguer para na mesa
 
 | Plataforma | O que abre | Como ancora |
 | --- | --- | --- |
-| Android compatível com ARCore | Google Scene Viewer (`ar_only`) | detecção de superfície do ARCore |
+| Android com navegador e sensores compatíveis | 8th Wall no cardápio | apoio horizontal estimado a partir dos pontos do SLAM, com posicionamento por toque |
 | iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit, com detecção automática |
 | Desktop | 3D + QR Code | — |
 
 Detalhes e requisitos do fluxo Android: `docs/android-ar.md`.
 
-**Base do modelo em Y = 0** é obrigatória (veja acima): sem isso, metade do
-hambúrguer afunda na mesa em qualquer motor de RA.
+O GLB publicado usa metros e tem a base em Y = 0. O posicionamento no Android mantém a escala e apoia a base do modelo na altura estimada.
 
 O teste em aparelhos físicos (Android e iPhone) **não foi executado nesta entrega** —
 só é possível validar em um celular real com câmera. Checklist em `docs/teste-em-celular.md`.

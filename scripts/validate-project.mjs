@@ -385,17 +385,15 @@ const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
 const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 ok(mainJs.includes("from './lib/ar-viewer.js'"), 'main.js: módulo de realidade aumentada não encontrado');
-const androidSvJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-scene-viewer.js'), 'utf8');
+const androidArJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-8thwall-session.js'), 'utf8');
 ok(mainJs.includes('data-open-ar='), 'main.js: botão de realidade aumentada ausente');
 ok(!mainJs.includes('data-open-manual') && !mainJs.includes('initManualCamera'), 'main.js: modo manual não deve aparecer');
-ok(!mainJs.includes("lib/android-ar.js'") && !mainJs.includes('android-webxr'), 'main.js: a câmera interna/WebXR não pode voltar ao fluxo Android');
-ok(androidSvJs.includes('intent://arvr.google.com/scene-viewer/1.0?') && androidSvJs.includes("'mode=ar_only'") && androidSvJs.includes('package=com.google.ar.core;'), 'android-scene-viewer.js: intent AR-only do Scene Viewer ausente');
-ok(androidSvJs.includes('S.browser_fallback_url='), 'android-scene-viewer.js: retorno para aparelhos sem suporte ausente');
-for (const forbidden of ['getUserMedia', 'requestSession', "from './android-ar", 'package=com.google.android.googlequicksearchbox', 'mode=ar_preferred']) {
-  ok(!androidSvJs.includes(forbidden), `fluxo Android: "${forbidden}" não pode aparecer`);
-}
+ok(!/android-(ar\.js|webxr|scene-viewer)/.test(mainJs), 'main.js: somente o 8th Wall deve abrir a RA no Android');
+ok(androidArJs.includes("xr.loadChunk('slam')") && androidArJs.includes("scale: 'absolute'") &&
+  androidArJs.includes('enableWorldPoints: true'), '8th Wall: SLAM com pontos em escala física ausente');
+ok(!/requestSession|navigator\.xr|com\.google\.ar\.core/.test(androidArJs), '8th Wall: o fluxo Android deve usar a câmera do XR Engine');
 ok(!arJs.includes('android-ar.js') && !arJs.includes('showAndroidViewer') && arJs.includes('if (!isIOS() && isAndroid()) return;'), 'ar-viewer.js: Android não pode abrir o modal 3D');
-ok(mainJs.includes('androidArLink(item)') && mainJs.includes('androidArLinkHtml('), 'main.js: botão RA direto no card Android ausente');
+ok(mainJs.includes('androidArButtonHtml(item)') && mainJs.includes('glbUrl: modelConfig(product).glb'), 'main.js: botão Android deve abrir o GLB do produto selecionado');
 ok(fs.existsSync(path.join(root, 'src', 'lib', 'vlibras.js')) && mainJs.includes('initVLibras()'), 'main.js: VLibras não inicializado');
 ok(arJs.includes("import('@google/model-viewer')"), 'ar-viewer.js: integração do model-viewer não encontrada');
 ok(/ar-modes',\s*'quick-look'/.test(arJs), 'ar-viewer.js: Quick Look não configurado para iOS');

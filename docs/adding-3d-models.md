@@ -7,11 +7,11 @@ Todo hambúrguer já tem a estrutura pronta. O 3D e o AR só aparecem quando
 
 - Unidades em **metros**, escala real do hambúrguer, eixo **Y para cima**.
 - **Base apoiada em `y = 0`** e modelo centrado em X/Z. Isso não é detalhe de
-  estilo: Scene Viewer e Quick Look apoiam o objeto na mesa **pela origem**, então
+  estilo: Quick Look usa a origem do modelo como apoio, então
   um modelo com origem no centro afunda metade na mesa. Dá para corrigir depois com
   `npm run ground` (o validador reprova base fora de zero).
 - Material PBR (baseColor, metallicRoughness, normal). Evite `extensionsRequired`
-  (Draco, KTX2, Meshopt podem falhar no Scene Viewer e no Quick Look).
+  (Draco, KTX2, Meshopt podem falhar nos visualizadores de RA).
 - Alvo para celular: até ~5 MB, até ~100 mil triângulos, texturas até 2048 px.
 - Guarde o arquivo original em `source-models/<id>/` para rastreabilidade.
 
@@ -88,17 +88,11 @@ Depois de gerar: `npm run validate && npm run build`.
 
 ## 5. Como a aplicação usa o modelo
 
-`src/main.js` cria um `<model-viewer>` com:
+No Android, **Ver na minha mesa** abre o 8th Wall dentro do cardápio. A sessão
+usa o GLB versionado do produto em escala métrica. O toque posiciona a base
+sobre o apoio horizontal estimado com os pontos 3D do SLAM.
 
-- `camera-controls` — arrastar para girar, pinça/rolagem para zoom;
-- `auto-rotate` — rotação automática (tem botão para pausar);
-- No iPhone: `ar` + `ar-modes="quick-look"` (Quick Look ancora na mesa).
-  No Android a RA é aberta só pelo Google Scene Viewer (`src/lib/android-scene-viewer.js`,
-  intent `com.google.ar.core` com `mode=ar_only`), sem passar pelo `<model-viewer>`;
-- `ar-placement="floor"` — apoia em superfície horizontal (mesa/piso);
-- `ar-scale="fixed"` — tamanho real, sem escala livre;
-- `xr-environment` — estimativa de luz no WebXR;
-- `ios-src` — só quando o `usdz` existe (senão o `model-viewer` gera na hora).
-
-No iPhone, o botão **VER NA MINHA MESA** chama `activateAR()`. No Android ele é um link direto para o
-Scene Viewer; no desktop, há o QR Code para abrir no celular.
+No iPhone, `src/lib/ar-viewer.js` prepara o `model-viewer` com
+`ar-modes="quick-look"`, `ar-placement="floor"` e `ar-scale="fixed"`.
+O botão **Abrir câmera** aciona `activateAR()`, e o `model-viewer` gera o USDZ.
+No desktop, o visualizador oferece um QR Code para abrir o cardápio no celular.
