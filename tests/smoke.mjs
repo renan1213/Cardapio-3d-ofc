@@ -95,7 +95,8 @@ if (bundlePath) {
   check('bundle contém os itens do cardápio', bundle.includes('X-Bacon') && bundle.includes('Duplo Cheddar'));
   check('bundle contém a busca (normalização de acentos)', bundle.includes('normalize("NFD")'));
   check('bundle principal contém Quick Look (iPhone) e o botão 8th Wall (Android)', bundle.includes('model-viewer') && bundle.includes('quick-look') && bundle.includes('data-android-ar'));
-  check('bundle principal não aciona os modos antigos de AR do Android', !bundle.includes('immersive-ar') && !bundle.includes('arvr.google.com/scene-viewer/1.0'));
+  check('bundle Android inclui a reserva Scene Viewer em modo AR-only', !bundle.includes('immersive-ar') &&
+    bundle.includes('arvr.google.com/scene-viewer/1.0') && bundle.includes('mode=ar_only') && bundle.includes('Abrir RA nativa'));
   check('bundle contém o VLibras oficial', bundle.includes('https://vlibras.gov.br/app') && bundle.includes('/vlibras-plugin.js'));
   const assets = fs.readdirSync(path.join(dist, 'assets'));
   check('sessão 8th Wall em chunk sob demanda', assets.some((f) => f.startsWith('android-8thwall-session-')) && !assets.some((f) => /^android-(ar-scene|webxr)/.test(f)));

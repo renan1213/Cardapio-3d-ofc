@@ -118,11 +118,13 @@ async function captureFixture(deny = false) {
   window.__stream = null;
   window.__cameraRequests = [];
   window.__cameraOrigins = [];
+  window.__cameraReconfigurations = 0;
   window.addEventListener('xrloaded', () => {
     const addModules = window.XR8.addCameraPipelineModules.bind(window.XR8);
     window.XR8.addCameraPipelineModules = (modules) => {
       const session = modules.find(({ name }) => name === 'cardapio-android-ar');
       if (session) {
+        window.__simulateEngineError = session.onException;
         const start = session.onStart;
         session.onStart = (...args) => {
           const controller = window.XR8.XrController;
@@ -157,6 +159,13 @@ async function captureFixture(deny = false) {
     // A câmera virtual do Chromium não tem o atributo físico de câmera traseira.
     const { facingMode, ...constraints } = video;
     window.__stream = await capture({ video: constraints });
+    for (const track of window.__stream.getVideoTracks()) {
+      const applyConstraints = track.applyConstraints.bind(track);
+      track.applyConstraints = (...args) => {
+        window.__cameraReconfigurations++;
+        return applyConstraints(...args);
+      };
+    }
     return window.__stream;
   };
 }
@@ -234,8 +243,11 @@ try {
       check('O XR8 recebe uma origem inicial com altura positiva', await page.evaluate(() =>
         window.__cameraOrigins.length > 0 && window.__cameraOrigins.at(-1) > 0));
       check('A tela normal não exibe indicadores de diagnóstico', (await page.locator('.android-ar__diagnostics').count()) === 0);
+      check('A alternativa nativa não aparece enquanto a câmera inicia normalmente',
+        !(await page.getByRole('link', { name: 'Abrir RA nativa' }).isVisible()));
       const portrait = await cameraFrames(page);
       check('Câmera renderiza pixels e mantém o tamanho em uma tela Android DPR 3', portrait.ok, JSON.stringify(portrait));
+      check('A sessão preserva a configuração original da câmera', await page.evaluate(() => window.__cameraReconfigurations === 0));
       if (selector === cardAr) {
         await page.setViewportSize({ width: 844, height: 390 });
         const landscape = await cameraFrames(page);
@@ -262,6 +274,36 @@ try {
     await page.waitForFunction(() => /Câmera \d+×\d+/.test(document.querySelector('.android-ar__diagnostics')?.textContent));
     check('Diagnóstico opcional mostra sensores, rastreamento e resolução', /Sensores: movimento [1-9]\d*/.test(await stats.textContent()));
     await exit(page);
+    await context.close();
+  }
+
+  {
+    const { page, context } = await newPage(ANDROID_UA, captureFixture, '/?ar-diagnostico=1');
+    await page.locator(cardAr).tap();
+    await state(page, 'scanning');
+    const native = page.getByRole('link', { name: 'Abrir RA nativa' });
+    await native.waitFor({ timeout: 20000 });
+    check('A calibração prolongada oferece RA nativa com a câmera web ainda ativa',
+      await page.evaluate(() => window.__stream.getVideoTracks()[0].readyState === 'live'));
+
+    await page.evaluate(() => window.__simulateEngineError(new Error('Falha de inicialização controlada')));
+    await state(page, 'error');
+    check('Um erro do motor encerra a captura e conserva o diagnóstico', await page.evaluate(() =>
+      window.__stream.getTracks().every((track) => track.readyState === 'ended') &&
+      /Falha: .*Falha de inicialização controlada/.test(document.querySelector('.android-ar__diagnostics').textContent)));
+    const intent = await native.getAttribute('href');
+    const glb = new URL(new URL(intent).searchParams.get('file'));
+    check('A reserva usa o GLB público selecionado, em modo AR, com escala fixa',
+      glb.protocol === 'https:' && glb.pathname === '/models/x-bacon/model.glb' && glb.search === '?v=2' &&
+      intent.includes('mode=ar_only') && intent.includes('resizable=false') && intent.includes('package=com.google.ar.core'));
+
+    // O Chromium de teste não tem Activity Android. Conferimos o toque e o retorno HTTP do intent.
+    await native.tap();
+    await page.locator('.android-ar').waitFor({ state: 'detached' });
+    const returnUrl = decodeURIComponent(intent.match(/;S\.browser_fallback_url=([^;]+);/)[1]);
+    await page.goto(returnUrl);
+    await page.locator('#modalContent').getByText('A RA nativa não abriu.', { exact: false }).waitFor();
+    check('Retorno da RA nativa reabre a ficha do mesmo produto', await page.locator(sheetAr).isVisible());
     await context.close();
   }
 
@@ -374,7 +416,7 @@ try {
           const camera = new t.PerspectiveCamera(55, canvas.clientWidth / canvas.clientHeight, 0.01, 15);
           fixture.view = {
             camera, scene: new t.Scene(),
-            renderer: { dispose() { rendererDisposed = true; }, setSize() {}, forceContextLoss() {} },
+            renderer: { dispose() { rendererDisposed = true; }, setSize() {} },
           };
           module.onStart();
           function tick() {
@@ -444,6 +486,7 @@ try {
       ['ar-modes', 'ar-scale', 'ar-placement', 'src'].map((attr) => model.getAttribute(attr)));
     check('iPhone mantém Quick Look e o GLB anterior', JSON.stringify(attrs) === JSON.stringify(['quick-look', 'fixed', 'floor', '/models/x-bacon/model.glb?v=2']));
     check('iPhone não carrega 8th Wall nem tem erros JavaScript', xrRequests.length === 0 && errors.length === 0);
+    check('iPhone não oferece a reserva nativa do Android', (await page.locator('a[href^="intent://"]').count()) === 0);
     await context.close();
   }
 

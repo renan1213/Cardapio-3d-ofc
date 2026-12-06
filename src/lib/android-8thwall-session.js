@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { preferSharperCamera } from './android-8thwall-camera.js';
 import { startTrackingDiagnostics } from './android-8thwall-diagnostics.js';
 import { MIN_SURFACE_POINTS, findSurfaceAtTap, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
 
@@ -17,6 +16,7 @@ const TRACKING_HINTS = {
 };
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
+const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
 const MODEL_ERROR = 'Não foi possível carregar o modelo 3D deste produto. Verifique a conexão e abra novamente.';
 let engineLoading;
 
@@ -110,11 +110,17 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
   let placed = false;
   let recovering = false;
   let surfaceRejected = false;
+  let stage = 'carregando motor';
 
-  function reportError(message, error) {
+  function reportError(message, error, failedStage = stage) {
     queueMicrotask(() => {
       if (signal.aborted) return;
       if (error) console.warn('[8th Wall]', error);
+      if (diagnostics) {
+        const details = [error?.permission, error?.name, error?.message || (typeof error === 'string' && error)]
+          .filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 180);
+        diagnostics.error = [failedStage, details || message].join(' · ');
+      }
       fail(message);
     });
   }
@@ -186,7 +192,6 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
     if (gltf) disposeModel(gltf.scenes);
     anchor.removeFromParent();
     renderer?.dispose();
-    renderer?.forceContextLoss();
     latest = null;
     surfacePoints.clear();
     mapReference.clear();
@@ -255,17 +260,20 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
   async function boot() {
     xr = await loadEngine();
     if (signal.aborted) return;
+    stage = 'verificando compatibilidade';
     const allowedDevices = xr.XrConfig.device().MOBILE;
     if (!xr.XrDevice.isDeviceBrowserCompatible({ allowedDevices })) {
       reportError('Este aparelho ou navegador não atende aos requisitos da realidade aumentada. Tente abrir o cardápio no Chrome atualizado.');
       return;
     }
+    stage = 'carregando SLAM';
     await loadSlam(xr);
     if (signal.aborted) return;
 
     previousThree = window.THREE;
     window.THREE = THREE;
     installed = true;
+    stage = 'preparando pipeline';
     resize();
     xr.XrController.configure({ disableWorldTracking: false, enableWorldPoints: true, scale: 'absolute' });
     xr.addCameraPipelineModules([
@@ -275,19 +283,18 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
       {
         name: 'cardapio-android-ar',
         onCameraStatusChange: ({ status, stream: media, video }) => {
-          if (status === 'failed') reportError(CAMERA_ERROR);
+          if (status === 'failed') reportError(CAMERA_ERROR, 'Câmera recusada pelo motor');
+          else if (!signal.aborted) stage = `câmera ${status}`;
           if (status === 'hasVideo' && diagnostics && video) {
             diagnostics.resolution = `${video.videoWidth}×${video.videoHeight}`;
           }
-          if (status === 'hasStream') {
+          if (status === 'hasStream' && media) {
             if (signal.aborted) media.getTracks().forEach((track) => track.stop());
             else {
               stream = media;
               for (const track of stream.getVideoTracks()) {
-                track.addEventListener('ended', () => reportError(CAMERA_ERROR), { signal });
+                track.addEventListener('ended', () => reportError(CAMERA_ERROR, 'Captura encerrada pelo aparelho'), { signal });
               }
-              const [track] = stream.getVideoTracks();
-              if (track) void preferSharperCamera(track);
             }
           }
         },
@@ -302,6 +309,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
         },
         onStart: () => {
           if (signal.aborted) return;
+          stage = 'iniciando projeção';
           const view = xr.Threejs.xrScene();
           ({ renderer, camera } = view);
           // O XR8 requer uma origem inicial acima de zero. A pose em escala absoluta vem do SLAM.
@@ -311,8 +319,9 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
           const light = new THREE.DirectionalLight(0xfff4e6, 2.2);
           light.position.set(1, 3, 2);
           view.scene.add(anchor, new THREE.HemisphereLight(0xffffff, 0x8e7c6c, 1.5), light);
+          stage = 'rastreamento';
           update('loading');
-          loadModel().catch((error) => reportError(MODEL_ERROR, error));
+          loadModel().catch((error) => reportError(MODEL_ERROR, error, 'carregando GLB'));
         },
         onUpdate,
         onVideoSizeChange: ({ videoWidth, videoHeight }) => {
@@ -322,7 +331,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
         onDeviceOrientationChange: () => loseTracking(),
       },
     ]);
-    canvas.addEventListener('webglcontextlost', () => reportError(ENGINE_ERROR), { signal });
+    canvas.addEventListener('webglcontextlost', () => reportError(GRAPHICS_ERROR, 'Contexto WebGL perdido'), { signal });
     xr.run({ canvas, allowedDevices, cameraConfig: { direction: xr.XrConfig.camera().BACK } });
   }
 

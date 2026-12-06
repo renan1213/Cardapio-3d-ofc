@@ -36,6 +36,7 @@
 5. Teste uma parede e uma mesa lisa, escura ou de vidro. Quando faltarem pontos de apoio, confira o aviso e a ausência de posicionamento.
 6. Negue a permissão da câmera e verifique a mensagem. Depois de concedê-la, abra novamente. Toque em **Sair** e confira o retorno ao ponto do cardápio e o fim do indicador de uso da câmera.
 7. Repita no Android sem Google Play Services para RA. Registre modelo e navegador. Se o acesso ocorrer por Instagram ou WhatsApp, confira também o comportamento do navegador embutido.
+8. Em um Android compatível com Google Play Services para RA, aguarde a opção **Abrir RA nativa** na calibração. Toque nela, confirme que o X-Bacon abre no Scene Viewer e verifique o tamanho e o apoio na mesa. No aparelho sem esse serviço, confirme que o link retorna à ficha com o aviso de compatibilidade.
 
 ## Checklist — iPhone / iPad
 

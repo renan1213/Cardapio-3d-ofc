@@ -1,5 +1,5 @@
 /**
- * Testes unitários do módulo legado Google Scene Viewer e das garantias de integração.
+ * Testes unitários da reserva Google Scene Viewer e das garantias de integração.
  * NÃO substituem o teste em aparelho Android físico compatível com ARCore.
  */
 import fs from 'node:fs';
@@ -67,7 +67,7 @@ check('VLibras: script e app oficiais em vlibras.gov.br', VLIBRAS_SCRIPT_URL ===
 const sv = read('src/lib/android-scene-viewer.js');
 const mainJs = read('src/main.js');
 const imports = mainJs.match(/from '[^']+'/g).join(' ');
-check('main.js: integra o 8th Wall e mantém os módulos antigos fora do fluxo', imports.includes('android-8thwall.js') && !/android-(ar\.js|webxr|scene-viewer)/.test(imports));
+check('main.js: o botão principal do Android passa pelo módulo do 8th Wall', imports.includes('android-8thwall.js') && !/android-(ar\.js|webxr|scene-viewer)/.test(imports));
 for (const forbidden of ['getUserMedia', 'srcObject', 'WebGLRenderer', 'requestSession', "from 'three", 'data-arcam', 'DeviceOrientation']) {
   check(`fluxo Android sem "${forbidden}"`, !sv.includes(forbidden) && !mainJs.includes(forbidden));
 }

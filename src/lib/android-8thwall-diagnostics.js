@@ -2,7 +2,7 @@
 export function startTrackingDiagnostics(print, signal) {
   const stats = {
     state: 'aguardando', frames: 0, normal: 0, points: 0, motion: 0, orientation: 0,
-    resolution: 'aguardando', tap: 'aguardando',
+    resolution: 'aguardando', tap: 'aguardando', error: '',
   };
   window.addEventListener('devicemotion', (event) => {
     if (Number.isFinite(event.accelerationIncludingGravity?.x)) stats.motion++;
@@ -11,14 +11,20 @@ export function startTrackingDiagnostics(print, signal) {
     if (Number.isFinite(event.beta)) stats.orientation++;
   }, { signal });
 
-  const timer = setInterval(() => {
+  function publish() {
     print([
       `Estado ${stats.state}`,
       `Quadros ${stats.frames} · normais ${stats.normal} · pontos ${stats.points}`,
       `Sensores: movimento ${stats.motion} · orientação ${stats.orientation}`,
       `Câmera ${stats.resolution} · toque ${stats.tap}`,
-    ].join('\n'));
-  }, 500);
-  signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+      stats.error && `Falha: ${stats.error}`,
+    ].filter(Boolean).join('\n'));
+  }
+  publish();
+  const timer = setInterval(publish, 500);
+  signal.addEventListener('abort', () => {
+    clearInterval(timer);
+    publish();
+  }, { once: true });
   return stats;
 }

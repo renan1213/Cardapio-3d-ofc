@@ -388,7 +388,7 @@ ok(mainJs.includes("from './lib/ar-viewer.js'"), 'main.js: módulo de realidade 
 const androidArJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-8thwall-session.js'), 'utf8');
 ok(mainJs.includes('data-open-ar='), 'main.js: botão de realidade aumentada ausente');
 ok(!mainJs.includes('data-open-manual') && !mainJs.includes('initManualCamera'), 'main.js: modo manual não deve aparecer');
-ok(!/android-(ar\.js|webxr|scene-viewer)/.test(mainJs), 'main.js: somente o 8th Wall deve abrir a RA no Android');
+ok(!/android-(ar\.js|webxr|scene-viewer)/.test(mainJs), 'main.js: o botão Android deve abrir primeiro o 8th Wall');
 ok(androidArJs.includes("xr.loadChunk('slam')") && androidArJs.includes("scale: 'absolute'") &&
   androidArJs.includes('enableWorldPoints: true'), '8th Wall: SLAM com pontos em escala física ausente');
 ok(!/requestSession|navigator\.xr|com\.google\.ar\.core/.test(androidArJs), '8th Wall: o fluxo Android deve usar a câmera do XR Engine');
