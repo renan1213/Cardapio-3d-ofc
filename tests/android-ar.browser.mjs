@@ -73,6 +73,15 @@ async function state(page, value) {
 const exit = (page) => page.getByRole('button', { name: 'Sair', exact: true }).tap();
 const confirm = (page) => page.getByRole('button', { name: 'DEIXAR NA MESA', exact: true });
 
+async function guidanceAtTop(page) {
+  return page.evaluate(() => {
+    const hint = document.querySelector('.android-ar__status').getBoundingClientRect();
+    const exit = document.querySelector('.android-ar__exit').getBoundingClientRect();
+    return hint.height > 0 && hint.top >= 0 && hint.top < innerHeight * 0.12 &&
+      hint.right <= exit.left && exit.right <= innerWidth && hint.bottom < innerHeight / 2;
+  });
+}
+
 async function grabPoint(page) {
   return page.evaluate(() => {
     const { scene, camera } = window.XR8.Threejs.xrScene();
@@ -268,6 +277,12 @@ function renderingFixture() {
       const points = grid.flatMap((x, i) => grid.map((z, j) => ({ id: i * grid.length + j, position: { x, y: 0.78, z } })));
       session.onUpdate = (args) => {
         const sceneCamera = window.XR8.Threejs.xrScene().camera;
+        if (window.__orbitAngle != null) {
+          const angle = window.__orbitAngle * Math.PI / 180;
+          camera.position.set(Math.sin(angle) * 0.55, 1.2, Math.cos(angle) * 0.55);
+          camera.lookAt(0, 0.82, 0);
+          window.__renderAngle = window.__orbitAngle;
+        }
         sceneCamera.position.copy(camera.position);
         sceneCamera.quaternion.copy(camera.quaternion);
         sceneCamera.projectionMatrix.copy(camera.projectionMatrix);
@@ -343,12 +358,14 @@ try {
       check('O XR8 recebe uma origem inicial com altura positiva', await page.evaluate(() =>
         window.__cameraOrigins.length > 0 && window.__cameraOrigins.at(-1) > 0));
       check('A tela normal não exibe indicadores de diagnóstico', (await page.locator('.android-ar__diagnostics').count()) === 0);
+      check('Orientação no topo ao lado de Sair em retrato', await guidanceAtTop(page));
       const portrait = await cameraFrames(page);
       check('Câmera renderiza pixels e mantém o tamanho em uma tela Android DPR 3', portrait.ok, JSON.stringify(portrait));
       check('A sessão preserva a configuração original da câmera', await page.evaluate(() => window.__cameraReconfigurations === 0));
       if (selector === cardAr) {
         await page.setViewportSize({ width: 844, height: 390 });
         const landscape = await cameraFrames(page);
+        check('Orientação no topo ao lado de Sair em paisagem', await guidanceAtTop(page));
         check('Câmera continua visível após trocar o tamanho da tela', landscape.ok && landscape.viewport[0] > landscape.viewport[1], JSON.stringify(landscape));
         await page.setViewportSize({ width: 390, height: 844 });
       }
@@ -443,9 +460,23 @@ try {
         shadow: Boolean(shadow?.material.transparent),
       };
     });
-    check('O GLB opaco recebe sombra e mede 11,9 cm no ponto tocado', rendered.visible &&
-      rendered.x > 0.005 && Math.abs(rendered.y - 0.78) < 0.001 && Math.abs(rendered.width - 0.119) < 0.001 &&
+    check('O GLB opaco recebe sombra e mede 13 cm no ponto tocado', rendered.visible &&
+      rendered.x > 0.005 && Math.abs(rendered.y - 0.78) < 0.001 && Math.abs(rendered.width - 0.13) < 0.001 &&
       rendered.opacity === 1 && rendered.mapsReady && rendered.shadow, JSON.stringify(rendered));
+    const worldTransform = () => page.evaluate(() => {
+      const root = window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup);
+      root.updateWorldMatrix(true, false);
+      return root.matrixWorld.toArray();
+    });
+    const lockedTransform = JSON.stringify(await worldTransform());
+    let fixedAroundTable = true;
+    for (const degrees of [0, 90, 180, 270, 360]) {
+      await page.evaluate((angle) => { window.__orbitAngle = angle; }, degrees);
+      await page.waitForFunction((angle) => window.__renderAngle === angle, degrees);
+      const drawn = await burgerVisible(page, await grabPoint(page));
+      if (!drawn || JSON.stringify(await worldTransform()) !== lockedTransform) fixedAroundTable = false;
+    }
+    check('O GLB é desenhado numa volta de 360° com posição, escala e orientação fixas no mundo', fixedAroundTable);
     check('Ao fixar, só o botão Sair fica visível', (await page.locator('.android-ar button:visible').count()) === 1);
     await exit(page);
     check('Fluxo com GLB renderizado sem erros JavaScript', errors.length === 0, errors.join(' | '));
@@ -553,7 +584,7 @@ try {
             camera.updateMatrixWorld();
             const grid = [-0.11, -0.055, 0, 0.055, 0.11];
             const points = grid.flatMap((x, i) => grid.map((z, j) => ({
-              id: i * grid.length + j + (phase === 'new-map' ? 100 : 0), confidence: 1, position: { x, y: 0.78, z },
+              id: i * grid.length + j + (phase === 'new-map' ? 100 : 0), confidence: 1, position: { x: phase === 'shifted' ? x + 0.18 : x, y: 0.78, z },
             })));
             module.onUpdate({ frameStartResult: { cameraTexture: {}, textureWidth: 640, textureHeight: 480 }, processCpuResult: { reality: {
               position: camera.position,
@@ -603,6 +634,14 @@ try {
     await arCamera.tap({ position: { x: 130, y: 440 } });
     check('Movimento lateral causa paralaxe e outro toque preserva a âncora',
       Math.abs(after.x - before.x) > 0.1 && JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
+    await page.evaluate(() => { window.__fixture.phase = 'shifted'; });
+    await state(page, 'recovering');
+    check('Um deslocamento do mapa durante rastreamento normal oculta o produto',
+      await page.evaluate(() => !window.__fixture.inspect().visible));
+    await page.evaluate(() => { window.__fixture.phase = 'surface'; });
+    await state(page, 'placed');
+    check('O retorno dos marcos originais recupera a mesma transformação',
+      JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
     await page.evaluate(() => { window.__fixture.phase = 'lost'; });
     await state(page, 'recovering');
     await page.evaluate(() => { window.__fixture.phase = 'new-map'; });

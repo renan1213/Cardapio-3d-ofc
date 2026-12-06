@@ -151,7 +151,7 @@ export function intersectMeasuredRegion(region, point, camera, worldPoints) {
 }
 
 /** Após uma perda, só exibe a âncora se o mapa ainda concordar com as posições anteriores. */
-export function matchesPreviousMap(reference, points) {
+export function compareTrackedMap(reference, points) {
   let matching = 0;
   let moved = 0;
   const seen = new Set();
@@ -163,5 +163,7 @@ export function matchesPreviousMap(reference, points) {
     if (distanceSquared(previous, point.position) <= 0.045 ** 2) matching++;
     else moved++;
   }
-  return matching >= 3 && matching > moved;
+  if (matching >= 3 && matching > moved) return 'matching';
+  if (moved >= 3 && moved > matching) return 'shifted';
+  return 'unknown';
 }

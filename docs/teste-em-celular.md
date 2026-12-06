@@ -29,8 +29,8 @@
 1. Abra o cardápio em HTTPS no Chrome e toque em **Ver na minha mesa** no card do X-Bacon. Repita pela ficha.
    - Comece com a câmera voltada para a frente. Confira a orientação para apontar o smartphone para baixo e mover devagar. A câmera deve abrir enquanto o modelo se prepara.
    - Abaixe o celular sobre um espaço livre de uma mesa iluminada e mova-o lentamente para o lado. Quando a orientação pedir, toque em um ponto identificável do tampo.
-2. Confira se um único toque coloca o modelo texturizado sobre o ponto escolhido, com sombra na base. Compare a largura a uma referência de 11,9 cm colocada ao lado. Na abertura fria e na seguinte, meça separadamente o tempo para abrir a câmera, o tempo até a instrução de tocar e o tempo do toque até o primeiro quadro do hambúrguer. Repita em uma parte lisa do tampo com a borda no enquadramento.
-3. Mova o telefone para os lados, aproxime-se e ande em volta da mesa. Compare a posição do produto com a marca inicial.
+2. Confira se um único toque coloca o modelo texturizado sobre o ponto escolhido, com sombra na base. Compare a largura a uma referência de 13 cm colocada ao lado. Na abertura fria e na seguinte, meça separadamente o tempo para abrir a câmera, o tempo até a instrução de tocar e o tempo do toque até o primeiro quadro do hambúrguer. Repita em uma parte lisa do tampo com a borda no enquadramento.
+3. Mova o telefone para os lados, aproxime-se e ande em volta da mesa. Complete uma volta e compare a base com a mesma marca nos quatro lados. Confira se a orientação fica no topo e o botão Sair continua acessível em retrato e paisagem.
    - Registre deslocamento, tremor ou mudança de escala. Gire também o telefone para conferir o alinhamento com a imagem.
 4. Cubra a lente brevemente e volte à mesma área. Confira se o produto some durante a perda e reaparece no ponto anterior quando o mapa é recuperado.
 5. Teste uma parede e uma mesa lisa, escura ou de vidro. Quando faltarem pontos de apoio, confira o aviso e a ausência de posicionamento.

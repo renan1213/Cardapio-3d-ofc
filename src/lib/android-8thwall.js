@@ -53,9 +53,9 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   dialog.innerHTML = `
     <div class="android-ar__view">
       <canvas class="android-ar__camera" aria-label="Imagem da câmera"></canvas>
-      <button class="android-ar__exit" type="button" autofocus>${ICONS.close}<span>Sair</span></button>
       <div class="android-ar__guidance">
         <p class="android-ar__status" role="status" aria-live="polite"></p>
+        <button class="android-ar__exit" type="button" autofocus>${ICONS.close}<span>Sair</span></button>
       </div>
     </div>`;
   const view = dialog.firstElementChild;
@@ -154,7 +154,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     .then((runtime) => {
       if (runtime && !session.signal.aborted) {
         interaction = runtime.startAndroidAr({
-          canvas, glbUrl, widthCm: product.model3d?.realSizeCm?.width,
+          canvas, glbUrl, widthCm: product.model3d?.androidWidthCm ?? product.model3d?.realSizeCm?.width,
           signal: session.signal, update, fail,
           showCamera: () => { dialog.dataset.cameraReady = 'true'; },
         });

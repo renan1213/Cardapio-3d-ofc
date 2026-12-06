@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { findSurfaceAtTap, measureSurfaceRegion, intersectMeasuredRegion, horizontalHitPosition, matchesPreviousMap } from '../src/lib/android-8thwall-surface.js';
+import { findSurfaceAtTap, measureSurfaceRegion, intersectMeasuredRegion, horizontalHitPosition, compareTrackedMap } from '../src/lib/android-8thwall-surface.js';
 
 function cameraAt(x = 0, y = 1.35, z = 0.55) {
   const camera = new PerspectiveCamera(55, 0.55, 0.01, 15);
@@ -94,11 +94,11 @@ test('reconhece o mesmo mapa por IDs e coordenadas após uma perda', () => {
   const reference = new Map(cloud.map(({ id, position }) => [id, position]));
   const moved = cloud.map(({ id, position: p }) => point(id, p.x + 0.2, p.y, p.z));
   const changedIds = cloud.map((p) => ({ ...p, id: p.id + 100 }));
-  assert.equal(matchesPreviousMap(reference, cloud.slice(0, 3)), true);
-  assert.equal(matchesPreviousMap(reference, cloud.slice(0, 2)), false);
-  assert.equal(matchesPreviousMap(reference, changedIds), false);
-  assert.equal(matchesPreviousMap(reference, moved), false);
-  assert.equal(matchesPreviousMap(reference, [...cloud.slice(0, 3), ...moved.slice(3)]), false);
+  assert.equal(compareTrackedMap(reference, cloud.slice(0, 3)), 'matching');
+  assert.equal(compareTrackedMap(reference, cloud.slice(0, 2)), 'unknown');
+  assert.equal(compareTrackedMap(reference, changedIds), 'unknown');
+  assert.equal(compareTrackedMap(reference, moved), 'shifted');
+  assert.equal(compareTrackedMap(reference, [...cloud.slice(0, 3), ...moved.slice(3)]), 'shifted');
 });
 
 test('o hit test exige plano detectado horizontal, próximo e no raio do toque', () => {

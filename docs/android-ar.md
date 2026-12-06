@@ -1,6 +1,6 @@
 # Realidade aumentada no Android com 8th Wall
 
-**Ver na minha mesa**, no card ou na ficha do produto, abre a câmera traseira dentro do cardápio e usa o GLB versionado do item. O X-Bacon é o único item com modelo pronto. A largura vem de `model3d.realSizeCm.width` (11,9 cm para o X-Bacon), com escala uniforme. Sem largura cadastrada, o modelo usa suas dimensões em metros.
+**Ver na minha mesa**, no card ou na ficha do produto, abre a câmera traseira dentro do cardápio e usa o GLB versionado do item. O X-Bacon é o único item com modelo pronto. O X-Bacon usa largura de apresentação de 13 cm no Android, configurada em `model3d.androidWidthCm`, com escala uniforme. Os demais itens usam `model3d.realSizeCm.width` ou as dimensões do GLB em metros.
 
 ## Posicionamento e recuperação
 
@@ -8,7 +8,7 @@
 2. Ao tocar, o cliente vê “Aponte seu smartphone para baixo em um espaço vazio e mova-o lentamente pelo local.” A câmera aparece assim que o motor entrega o primeiro quadro. Enquanto a câmera está inclinada, o cardápio procura apoio ao redor do centro da imagem e guarda o contorno medido em coordenadas do ambiente. A orientação para tocar exige apoio e texturas prontas.
 3. Um toque dentro do contorno recente projeta o raio diretamente na superfície já medida. Fora dele, o cardápio consulta o hit test do XR8 para planos detectados horizontais. O caminho alternativo usa quatro pontos 3D recentes que cercam o raio tocado. Três pontos separados também bastam quando a altura medida coincide com um plano estimado pelo motor, com tolerância de 2,5 cm na posição. A pose e a projeção do toque ficam guardadas por até 2,3 segundos para aproveitar novas medições sem deslocar o ponto escolhido. Se faltar apoio, o cliente pode tentar novamente.
 4. O primeiro apoio válido fixa a transformação no mundo durante a sessão. O modelo aparece com as texturas prontas e a sombra na base. Para escolher outro lugar, saia e abra novamente.
-5. Com rastreamento limitado, o produto confirmado fica oculto. Ele reaparece na mesma transformação quando o motor volta ao rastreamento normal e pelo menos três pontos com os mesmos IDs mantêm coordenadas próximas no mapa. Quando isso demora, a orientação pede que o cliente aponte novamente para a região original. A ancoragem dura a sessão do navegador e fechar a experiência inicia um mapa novo.
+5. Durante a volta ao redor do prato, o app preserva os marcos já reconhecidos e acrescenta os observados de outros ângulos com sobreposição confirmada. Se esses marcos mudam de posição em conjunto ou o rastreamento fica limitado, o produto fica oculto. Ele reaparece na mesma transformação quando o motor volta ao rastreamento normal e pelo menos três pontos com os mesmos IDs mantêm coordenadas próximas no mapa por três quadros consecutivos. Quando isso demora, a orientação pede que o cliente aponte novamente para a região original. A ancoragem dura a sessão do navegador e fechar a experiência inicia um mapa novo.
 
 O aplicativo estima um apoio horizontal, sem classificação semântica de mesa. Vidro, superfícies lisas, pouca luz, reflexos, movimento rápido e regiões com apoios sobrepostos podem impedir o posicionamento. Deriva, precisão métrica e recuperação dependem do aparelho e das condições de rastreamento.
 

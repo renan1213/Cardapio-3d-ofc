@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
 import { addModelLighting, createContactShadow } from './android-8thwall-model.js';
-import { MIN_SURFACE_POINTS, measureSurfaceRegion, intersectMeasuredRegion, horizontalHitPosition, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
+import { MIN_SURFACE_POINTS, measureSurfaceRegion, intersectMeasuredRegion, horizontalHitPosition, isMapPoint, compareTrackedMap } from './android-8thwall-surface.js';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
 const MAX_FRAME_AGE_MS = 250;
-const NORMAL_FRAMES = 3;
+const RECOVERY_FRAMES = 3;
 const MIN_DOWNWARD_COMPONENT = Math.sin(20 * Math.PI / 180);
 const SCAN_HINT_DELAY_MS = 2800;
 const SCAN_INTERVAL_MS = 160;
@@ -97,7 +97,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   let installed = false;
   let previousThree;
   let latest;
-  let mapReference = new Map();
+  const mapReference = new Map();
   let lastMapTime = -Infinity;
   let lastSurfaceSample = -Infinity;
   let nextSurfaceSearch = 0;
@@ -105,7 +105,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   let measuredRegion;
   let centerSupported = false;
   let trackingReason;
-  let normalFrames = 0;
+  let recoveryFrames = 0;
   let placement = false;
   let pendingTap;
   let retry = false;
@@ -137,7 +137,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     centerSupported = false;
     measuredRegion = null;
     lastScan = -Infinity;
-    normalFrames = 0;
+    recoveryFrames = 0;
     if (pendingTap) retry = true;
     pendingTap = null;
     recovering = Boolean(placement);
@@ -253,7 +253,10 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     const reality = processCpuResult?.reality;
     const now = performance.now();
     updateLighting?.(reality?.lighting?.exposure);
-    if (!reality && latest && now - latest.time <= MAX_FRAME_AGE_MS) return;
+    if (!reality && latest && now - latest.time <= MAX_FRAME_AGE_MS) {
+      if (placement && !frameStartResult?.repeatFrame) anchor.visible = false;
+      return;
+    }
     trackingReason = reality?.trackingReason;
     if (document.hidden || reality?.trackingStatus !== 'NORMAL' ||
       trackingReason === 'INITIALIZING' || trackingReason === 'RELOCALIZING' ||
@@ -261,7 +264,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
       loseTracking(document.hidden || !reality || trackingReason === 'INITIALIZING' || trackingReason === 'RELOCALIZING');
       return;
     }
-    normalFrames = Math.min(NORMAL_FRAMES, normalFrames + 1);
     latest = { time: now, points: reality.worldPoints || [] };
     if (!placement) {
       collectSurfacePoints(latest.points, now);
@@ -281,22 +283,33 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
         }
       }
     }
-    if (recovering && normalFrames === NORMAL_FRAMES && matchesPreviousMap(mapReference, latest.points)) {
-      recovering = false;
-      anchor.visible = prepared;
+    if (placement) {
+      if (recovering || now - lastMapTime >= 200) {
+        const agreement = compareTrackedMap(mapReference, latest.points);
+        lastMapTime = now;
+        if (agreement === 'shifted') recovering = true;
+        if (recovering) {
+          recoveryFrames = agreement === 'matching' ? recoveryFrames + 1 : 0;
+          if (recoveryFrames >= RECOVERY_FRAMES) recovering = false;
+        }
+        if (!recovering && (agreement === 'matching' || mapReference.size < 3)) rememberMap(latest.points);
+      }
+      anchor.visible = prepared && !recovering;
     }
-    if (!recovering && placement && now - lastMapTime >= 200) rememberMap();
     if (pendingTap && now >= nextSurfaceSearch) resolveTap(now);
     reportState();
   }
 
-  function rememberMap(worldPoints = latest.points) {
-    const points = new Map();
+  function rememberMap(worldPoints) {
     for (const point of worldPoints) {
-      if (isMapPoint(point)) points.set(point.id, { ...point.position });
+      if (isMapPoint(point) && !mapReference.has(point.id)) mapReference.set(point.id, { ...point.position });
     }
-    if (points.size >= 3) mapReference = points;
-    lastMapTime = latest.time;
+    // Preserve as coordenadas originais dos marcos mais próximos da mesa ao mudar de ângulo.
+    if (mapReference.size > MAX_SURFACE_POINTS) {
+      const byDistance = [...mapReference].sort((a, b) =>
+        anchor.position.distanceToSquared(a[1]) - anchor.position.distanceToSquared(b[1]));
+      for (const [id] of byDistance.slice(MAX_SURFACE_POINTS)) mapReference.delete(id);
+    }
   }
 
   function recentPoints(now) {
@@ -360,6 +373,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     placement = true;
     pendingTap = null;
     rememberMap(points.values());
+    lastMapTime = now;
     anchor.visible = prepared;
   }
 
