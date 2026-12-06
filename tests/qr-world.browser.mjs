@@ -73,8 +73,10 @@ function qrCamera() {
   }, 30);
   const readPixels = CanvasRenderingContext2D.prototype.getImageData;
   window.__coveredReads = 0;
+  window.__qrReads = 0;
   CanvasRenderingContext2D.prototype.getImageData = function (...args) {
     const pixels = readPixels.apply(this, args);
+    if (pixels.width > 100 && pixels.height > 100) window.__qrReads++;
     if (window.__cover && pixels.width > 100 && pixels.height > 100) {
       // A região central com o QR contém módulos pretos. Depois de cobri-lo,
       // aguarde dois quadros de câmera realmente lidos já sem esses módulos.
@@ -207,6 +209,27 @@ try {
     check('GLB fornecido aparece com a malha e os mapas originais', first.visible && first.vertices === 741105 && first.map && first.roughnessMap);
     await page.evaluate(() => { window.__cover = true; });
     const locked = JSON.stringify(first.matrix);
+    // Compare the projection on screen as well as the fixed Three.js group.
+    await page.evaluate(() => { window.__cover = false; window.__qrShift = 0; });
+    const waitForReads = async () => {
+      const start = await page.evaluate(() => window.__qrReads);
+      await page.waitForFunction(n => window.__qrReads >= n + 3, start);
+    };
+    await waitForReads();
+    // The map changed origin while the QR was covered. Let the optical
+    // measurement converge at center before injecting subpixel-scale jitter.
+    await page.waitForFunction(() => {
+      const { scene, camera } = XR8.Threejs.xrScene();
+      return Math.abs(scene.children.find(c => c.isGroup).position.clone().project(camera).x) < 0.009;
+    });
+    const stationary = await snapshot();
+    for (const shift of [1, -1]) {
+      await page.evaluate(value => { window.__qrShift = value; }, shift);
+      await waitForReads();
+      const sample = await snapshot();
+      check('QR oscila ' + shift + ' px e o prato permanece no mesmo ponto da imagem',
+        sample.visible && Math.hypot(sample.ndc[0] - stationary.ndc[0], sample.ndc[1] - stationary.ndc[1]) < 0.009);
+    }
     // The XR camera incorrectly reports no translation, while the optical QR
     // traverses the viewport (a phone moving sideways over a stationary card).
     await page.evaluate(() => { window.__cover = false; window.__qrShift = 26; });

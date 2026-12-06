@@ -7,7 +7,7 @@
 2. Coloque-o plano, com boa iluminação, sem reflexos e sem cobrir a margem branca do QR.
 3. Escaneie o QR, abra a ficha do X-Bacon no Chrome e toque em **Ver na minha mesa**.
 4. Permita o acesso à câmera traseira.
-5. Enquadre o QR inteiro com o telefone inicialmente parado. Já na primeira leitura, o prato deve descer até a mesa e parar com o pão centralizado sobre o código. Erga o telefone alguns centímetros e confira se a base continua na altura da mesa.
+5. Enquadre o QR inteiro com o telefone inicialmente parado. Já na primeira leitura, o prato deve aparecer apoiado na mesa, com o pão centralizado sobre o código. Mantenha o telefone parado por dez segundos e observe a borda do prato em relação ao cartão. Erga o telefone alguns centímetros e confira se a base continua na altura da mesa.
 6. Com o cartão imóvel e visível, deslize o celular cerca de 15 cm para cada lado sem girá-lo. O prato deve sair do centro da tela e continuar sobre o mesmo ponto no cartão. Depois faça o movimento com o QR coberto e o restante da mesa visível.
 7. Cubra o QR e complete uma volta de 360°. Compare a posição da base com uma marca no tampo. Aponte para longe e de volta ao prato.
 8. Compare o prato com uma régua de 24 cm sobre a mesa e com o mesmo prato no iPhone e observe deriva, tremor e estabilidade.
