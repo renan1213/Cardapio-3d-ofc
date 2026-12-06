@@ -1,26 +1,17 @@
 import * as THREE from 'three';
 import { takeModel, disposeModel } from './model-assets.js';
 import { createContactShadow } from './model-lighting.js';
-import {
-  estimateMarkerPose, isMenuMarkerValue, burgerOffsetMeters,
-} from './qr-marker-pose.js';
+import { estimateMarkerPose, isMenuMarkerValue, burgerOffsetMeters } from './qr-marker-pose.js';
 
-const SCAN_MAX_WIDTH = 1280;
-const SCAN_INTERVAL_MS = 105;
-const LOST_GRACE_MS = 420;
+const SCAN_INTERVAL_MS = 120;
+const LOST_GRACE_MS = 450;
 const CAMERA_FOV_MIN = 18;
 const CAMERA_FOV_MAX = 110;
 
-function messageForCameraError(error) {
-  if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
-    return 'A câmera foi bloqueada. Permita o acesso à câmera nas configurações do Chrome e tente novamente.';
-  }
-  if (error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError') {
-    return 'Não foi encontrada uma câmera traseira compatível neste aparelho.';
-  }
-  if (error?.name === 'NotReadableError' || error?.name === 'AbortError') {
-    return 'A câmera está ocupada por outro aplicativo. Feche-o e tente novamente.';
-  }
+function cameraErrorMessage(error) {
+  if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return 'A câmera foi bloqueada. Permita o acesso à câmera nas configurações do Chrome e tente novamente.';
+  if (error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError') return 'Não foi encontrada uma câmera traseira compatível neste aparelho.';
+  if (error?.name === 'NotReadableError' || error?.name === 'AbortError') return 'A câmera está ocupada por outro aplicativo. Feche-o e tente novamente.';
   return 'Não foi possível abrir a câmera. Confira a permissão e tente novamente no Chrome.';
 }
 
@@ -33,14 +24,12 @@ function cameraFovForViewport(video, canvas, focalLengthPx) {
 }
 
 function markerTransform(pose, offsetMeters, targetPosition, targetQuaternion) {
-  // CV camera coordinates use +Y down/+Z forward. Three camera coordinates
-  // use +Y up/-Z forward. The marker axes are X right, Y toward card top, Z up.
+  // Convert CV camera coordinates (+X right, +Y down, +Z forward) to Three camera coordinates.
+  // Marker local X is QR right, local Z is the opposite of QR top, and local Y is the surface normal.
   const xAxis = new THREE.Vector3(pose.r1[0], -pose.r1[1], -pose.r1[2]).normalize();
   const yAxis = new THREE.Vector3(pose.r3[0], -pose.r3[1], -pose.r3[2]).normalize();
   const zAxis = new THREE.Vector3(-pose.r2[0], pose.r2[1], pose.r2[2]).normalize();
-  const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
-  targetQuaternion.setFromRotationMatrix(basis);
-
+  targetQuaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
   const x = pose.positionCv[0] + pose.r1[0] * offsetMeters;
   const y = pose.positionCv[1] + pose.r1[1] * offsetMeters;
   const z = pose.positionCv[2] + pose.r1[2] * offsetMeters;
@@ -55,34 +44,36 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
   let renderer;
   let scene;
   let camera;
+  let detector;
   let modelAsset;
+  let pendingAsset;
   let modelRoot;
   let shadow;
   let raf = 0;
   let resizeObserver;
-  let detector;
   let scanInFlight = false;
+  let cameraReady = false;
+  let markerVisible = false;
+  let firstPose = true;
+  let focalLengthSmoothed = 0;
   let lastScanAt = 0;
   let lastMarkerAt = 0;
-  let markerVisible = false;
-  let wrongQrAt = 0;
   let lastSearchMessageAt = 0;
-  let firstPose = true;
-  let cameraReady = false;
-  let focalLengthSmoothed = 0;
+  let wrongQrAt = 0;
   const targetPosition = new THREE.Vector3();
   const targetQuaternion = new THREE.Quaternion();
-  const offsetMeters = burgerOffsetMeters(burgerWidthCm);
-  const widthCm = Number.isFinite(burgerWidthCm) && burgerWidthCm >= 3 && burgerWidthCm <= 60
-    ? burgerWidthCm : 13;
+  const widthCm = Number.isFinite(burgerWidthCm) && burgerWidthCm >= 3 && burgerWidthCm <= 60 ? burgerWidthCm : 13;
+  const offsetMeters = burgerOffsetMeters(widthCm);
 
   function cleanup() {
     if (disposed) return;
     disposed = true;
     localController.abort();
+    signal?.removeEventListener?.('abort', cleanup);
     cancelAnimationFrame(raf);
     resizeObserver?.disconnect();
     stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
     video.pause();
     video.srcObject = null;
     modelRoot?.removeFromParent();
@@ -90,10 +81,19 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
       shadow.material.map?.dispose();
       shadow.material.dispose();
       shadow.geometry.dispose();
+      shadow = null;
     }
-    if (modelAsset) disposeModel(modelAsset);
+    if (modelAsset) {
+      disposeModel(modelAsset);
+      modelAsset = null;
+    }
+    if (pendingAsset) {
+      disposeModel(pendingAsset);
+      pendingAsset = null;
+    }
     renderer?.dispose();
     renderer?.forceContextLoss?.();
+    renderer = null;
   }
 
   function fail(message) {
@@ -102,42 +102,11 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
     cleanup();
   }
 
-  if (signal.aborted) cleanup();
-  else signal.addEventListener('abort', cleanup, { once: true });
-
-  function attachBurger(asset) {
-    if (disposed) {
-      disposeModel(asset);
-      return;
-    }
-    const bounds = new THREE.Box3().setFromObject(asset.scene);
-    if (bounds.isEmpty() || bounds.max.x <= bounds.min.x) {
-      disposeModel(asset);
-      throw new Error('O modelo 3D deste produto não possui uma geometria válida.');
-    }
-    const size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3());
-    asset.scene.position.set(-center.x, -bounds.min.y, -center.z);
-
-    modelRoot = new THREE.Group();
-    modelRoot.visible = false;
-    modelRoot.scale.setScalar((widthCm / 100) / size.x);
-    modelRoot.add(asset.scene);
-    shadow = createContactShadow(size);
-    if (shadow) modelRoot.add(shadow);
-    scene.add(modelRoot);
-    modelAsset = asset;
-  }
-
   function setupRenderer() {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) throw new Error('A área da câmera ainda não está pronta. Tente novamente.');
     renderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance',
-      premultipliedAlpha: false,
+      canvas, alpha: true, antialias: true, powerPreference: 'high-performance', premultipliedAlpha: false,
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(rect.width, rect.height, false);
@@ -155,23 +124,90 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
     key.position.set(-2, 4, 3);
     scene.add(key);
 
-    resizeObserver = new ResizeObserver(() => {
+    const resize = () => {
       if (disposed || !renderer) return;
       const next = canvas.getBoundingClientRect();
       if (!next.width || !next.height) return;
       renderer.setSize(next.width, next.height, false);
       camera.aspect = next.width / next.height;
       camera.updateProjectionMatrix();
-    });
-    resizeObserver.observe(canvas);
+    };
+    if ('ResizeObserver' in window) {
+      resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(canvas);
+    } else {
+      window.addEventListener('resize', resize, { signal: localSignal });
+    }
+    canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      if (!disposed) fail('A câmera gráfica foi interrompida. Feche a experiência e tente novamente.');
+    }, { once: true });
   }
 
-  function prepareScanCanvas() {
+  async function prepareQrDetector() {
     if (!('BarcodeDetector' in window)) {
       throw new Error('Este Chrome não oferece leitura de QR pela câmera. Atualize o Chrome e tente novamente.');
     }
+    const supported = await window.BarcodeDetector.getSupportedFormats?.();
+    if (Array.isArray(supported) && !supported.includes('qr_code')) {
+      throw new Error('Este navegador não oferece leitura de QR Code. Atualize o Chrome e tente novamente.');
+    }
     detector = new window.BarcodeDetector({ formats: ['qr_code'] });
   }
+
+  function attachBurger(asset) {
+    if (disposed) {
+      disposeModel(asset);
+      return;
+    }
+    const bounds = new THREE.Box3().setFromObject(asset.scene);
+    if (bounds.isEmpty() || bounds.max.x <= bounds.min.x) {
+      throw new Error('O modelo 3D deste produto não possui uma geometria válida.');
+    }
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    asset.scene.position.set(-center.x, -bounds.min.y, -center.z);
+    modelRoot = new THREE.Group();
+    modelRoot.visible = false;
+    modelRoot.scale.setScalar((widthCm / 100) / size.x);
+    modelRoot.add(asset.scene);
+    shadow = createContactShadow(size);
+    if (shadow) modelRoot.add(shadow);
+    scene.add(modelRoot);
+    modelAsset = asset;
+  }
+
+  function setCameraProjection(focalLengthPx) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const fov = cameraFovForViewport(video, canvas, focalLengthPx);
+    if (!fov || !Number.isFinite(fov)) return;
+    camera.aspect = rect.width / rect.height;
+    camera.fov = THREE.MathUtils.clamp(fov, CAMERA_FOV_MIN, CAMERA_FOV_MAX);
+    camera.updateProjectionMatrix();
+  }
+
+  function applyPose(pose, now) {
+    if (!modelRoot) return;
+    markerTransform(pose, offsetMeters, targetPosition, targetQuaternion);
+    if (!focalLengthSmoothed || firstPose) focalLengthSmoothed = pose.focalLengthPx;
+    else focalLengthSmoothed = THREE.MathUtils.lerp(focalLengthSmoothed, pose.focalLengthPx, 0.25);
+    setCameraProjection(focalLengthSmoothed);
+
+    if (firstPose || !markerVisible) {
+      modelRoot.position.copy(targetPosition);
+      modelRoot.quaternion.copy(targetQuaternion);
+      firstPose = false;
+    } else {
+      modelRoot.position.lerp(targetPosition, 0.62);
+      modelRoot.quaternion.slerp(targetQuaternion, 0.62);
+    }
+    modelRoot.visible = true;
+    markerVisible = true;
+    lastMarkerAt = now;
+    update('found', 'QR encontrado! O hambúrguer está ao lado do cartão. Mantenha o QR visível ao movimentar o celular.');
+  }
+
   async function handleScan(now) {
     if (!cameraReady || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || scanInFlight) return;
     if (now - lastScanAt < SCAN_INTERVAL_MS) return;
@@ -185,6 +221,7 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
         if (!isMenuMarkerValue(code.rawValue)) {
           if (modelRoot) modelRoot.visible = false;
           markerVisible = false;
+          firstPose = true;
           wrongQrAt = now;
           update('wrong', 'QR diferente detectado. Aponte para o QR Code deste cardápio.');
           return;
@@ -202,7 +239,7 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
     } finally {
       scanInFlight = false;
     }
-
+    if (disposed) return;
     if (markerVisible && now - lastMarkerAt > LOST_GRACE_MS) {
       markerVisible = false;
       firstPose = true;
@@ -214,3 +251,80 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
     }
   }
 
+  function renderFrame(now) {
+    if (disposed) return;
+    raf = requestAnimationFrame(renderFrame);
+    void handleScan(now);
+    if (renderer && scene && camera) renderer.render(scene, camera);
+  }
+
+  async function boot() {
+    if (disposed) return;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Este navegador não oferece acesso à câmera. Abra o cardápio no Chrome atualizado.');
+    }
+    update('searching', 'Preparando o leitor QR...');
+    await prepareQrDetector();
+    if (disposed) return;
+
+    update('searching', 'Solicitando acesso à câmera traseira...');
+    const cameraPromise = navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 30 },
+      },
+    }).then((cameraStream) => {
+      if (disposed) {
+        cameraStream.getTracks().forEach((track) => track.stop());
+        throw new DOMException('Sessão encerrada.', 'AbortError');
+      }
+      stream = cameraStream;
+      return cameraStream;
+    });
+    const modelPromise = takeModel(glbUrl, localSignal);
+    const [cameraStream, asset] = await Promise.all([cameraPromise, modelPromise]);
+    pendingAsset = asset;
+    if (disposed) {
+      cameraStream.getTracks().forEach((track) => track.stop());
+      disposeModel(asset);
+      pendingAsset = null;
+      return;
+    }
+
+    const track = cameraStream.getVideoTracks()[0];
+    const settings = track?.getSettings?.() || {};
+    if (settings.facingMode === 'user') {
+      throw new Error('Não foi possível selecionar a câmera traseira deste aparelho.');
+    }
+    track?.addEventListener('ended', () => {
+      if (!disposed) fail('A câmera foi encerrada pelo aparelho. Feche a experiência e tente novamente.');
+    }, { once: true });
+
+    video.srcObject = cameraStream;
+    video.muted = true;
+    video.playsInline = true;
+    await video.play();
+    if (disposed) return;
+    setupRenderer();
+    attachBurger(asset);
+    pendingAsset = null;
+    cameraReady = true;
+    update('searching', 'Aponte para o QR Code da mesa...');
+    raf = requestAnimationFrame(renderFrame);
+  }
+
+  if (signal?.aborted) {
+    cleanup();
+    return cleanup;
+  }
+  signal?.addEventListener?.('abort', cleanup, { once: true });
+  boot().catch((error) => {
+    if (disposed) return;
+    const cameraErrors = ['NotAllowedError', 'NotFoundError', 'NotReadableError', 'OverconstrainedError', 'SecurityError', 'AbortError'];
+    fail(cameraErrors.includes(error?.name) ? cameraErrorMessage(error) : (error?.message || 'Não foi possível iniciar a realidade aumentada.'));
+  });
+  return cleanup;
+}

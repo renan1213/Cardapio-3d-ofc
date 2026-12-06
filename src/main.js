@@ -265,7 +265,6 @@ function renderMenu() {
   }
 
   if (!list.length) {
-    if (android) preloadVisibleQrMarkerAr();
     menuBody.innerHTML = `
       <div class="empty">
         ${ICONS.search}

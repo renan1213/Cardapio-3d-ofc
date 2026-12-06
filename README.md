@@ -38,7 +38,7 @@ npm test           # validate + build + smoke test do pacote final
 - Render fotográfico: HDR de estúdio CC0, tone mapping PBR Neutral, sombra suave e
   enquadramento de produto (configurável em `model3d.viewer`).
 - RA no iPhone: **Quick Look** (Safari), com detecção automática de superfície.
-- RA no Android com **8th Wall** dentro do cardápio, usando câmera traseira e rastreamento espacial. Veja `docs/android-ar.md`.
+- RA no Android usando o próprio QR Code do cartão de mesa 10 × 10 cm como marcador. O hambúrguer aparece ao lado do cartão e acompanha o código enquanto ele permanece visível. Veja `docs/android-ar.md`.
 - **VLibras** oficial (tradução para Libras) em todas as páginas.
 - QR Code gerado em tempo de execução no visualizador (aponta para a raiz do site).
 
@@ -111,11 +111,11 @@ Depois: `npm run validate && npm run build`.
 
 ## QR Code das mesas
 
-O QR Code do visualizador é gerado no navegador e aponta para a raiz do site.
+O QR Code de produção é gerado no build e aponta para `https://cardapio-3d-sable.vercel.app/`. O cartão impresso mede 10 × 10 cm; a matriz QR ativa mede aproximadamente 5,82 cm.
 Para imprimir o QR das mesas, gere os arquivos com a URL final:
 
 ```bash
-npm run qr -- --base-url https://seu-dominio.vercel.app
+npm run qr
 ```
 
 Saída: `public/qr/qr-cardapio.svg` e `public/qr/qr-cardapio.png` (o SVG é vetorial,
@@ -126,19 +126,19 @@ para o cardápio pelo `vercel.json`.
 
 1. Suba o projeto (raiz = esta pasta).
 2. Framework: **Vite** · Build: `npm run build` · Output: `dist` (já configurado em `vercel.json`).
-3. A saída HTTPS da Vercel serve o motor do Android e os GLBs. Valide a câmera e a ancoragem em aparelhos físicos antes de publicar para clientes.
+3. A saída HTTPS da Vercel serve o cardápio e os GLBs. Valide a câmera e a ancoragem em aparelhos físicos antes de publicar para clientes.
 
 ## Realidade aumentada: como o hambúrguer para na mesa
 
 | Plataforma | O que abre | Como ancora |
 | --- | --- | --- |
-| Android com navegador e sensores compatíveis | 8th Wall no cardápio | arraste manual sobre a câmera, com posição fixa na cena quando o XR8 acompanha o movimento |
+| Android com Chrome compatível | câmera do cardápio + leitor QR | pose estimada pelos quatro cantos do QR do cartão 10 × 10 cm |
 | iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit, com detecção automática |
 | Desktop | 3D + QR Code | — |
 
 Detalhes e requisitos do fluxo Android: `docs/android-ar.md`.
 
-O GLB publicado usa metros e tem a base em Y = 0. O Android apresenta o X-Bacon com 13 cm de largura e preserva as proporções. A distância inicial é virtual e o cliente alinha a base com a mesa pelo enquadramento.
+O GLB publicado usa metros e tem a base em Y = 0. O Android apresenta o X-Bacon com 13 cm de largura. A pose é calculada pelo QR ativo de 5,82 cm no cartão 10 × 10 cm; se o código sair da câmera, o hambúrguer é ocultado até ser reencontrado.
 
 O teste em aparelhos físicos (Android e iPhone) **não foi executado nesta entrega** —
 só é possível validar em um celular real com câmera. Checklist em `docs/teste-em-celular.md`.

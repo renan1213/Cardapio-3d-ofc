@@ -21,8 +21,10 @@ const getArg = (key, fallback) => {
   return fallback;
 };
 
-const baseUrl = getArg('base-url', process.env.QR_BASE_URL || 'http://localhost:5173').replace(/\/+$/, '');
+const baseUrl = getArg('base-url', process.env.QR_BASE_URL || 'https://cardapio-3d-sable.vercel.app').replace(/\/+$/, '');
 const menuUrl = `${baseUrl}/`;
+const qrVersion = 3;
+const quietZoneModules = 4;
 const root = process.cwd();
 const outDir = path.join(root, 'public', 'qr');
 
@@ -34,16 +36,21 @@ const colors = { dark: '#0a0908', light: '#ffffff' };
 
 fs.writeFileSync(
   svgPath,
-  await QRCode.toString(menuUrl, { type: 'svg', margin: 1, width: 512, color: colors }),
+  await QRCode.toString(menuUrl, { type: 'svg', version: qrVersion, errorCorrectionLevel: 'M', margin: quietZoneModules, width: 700, color: colors }),
   'utf8'
 );
-await QRCode.toFile(pngPath, menuUrl, { margin: 1, width: 1024, color: colors });
+await QRCode.toFile(pngPath, menuUrl, { version: qrVersion, errorCorrectionLevel: 'M', margin: quietZoneModules, width: 1400, color: colors });
 
 fs.writeFileSync(
   path.join(outDir, 'qr-manifest.json'),
   JSON.stringify(
     {
-      note: 'O QR Code aponta diretamente para o cardápio da hamburgueria (raiz do site).',
+      note: 'Cartao Cardapio Online 10 x 10 cm; o QR ativo mede 5,82 cm e ancora a realidade aumentada Android.',
+      stickerSizeCm: 10,
+      qrTileSizeCm: 7.43,
+      markerCodeSizeCm: 7.43 * 29 / 37,
+      qrVersion,
+      quietZoneModules,
       url: menuUrl,
       baseUrl,
       generatedAt: new Date().toISOString(),
