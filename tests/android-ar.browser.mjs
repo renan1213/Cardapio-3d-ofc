@@ -44,7 +44,8 @@ const browser = await chromium.launch({
 
 async function newPage(userAgent, init) {
   const context = await browser.newContext({
-    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent, permissions: ['camera'],
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 3,
+    isMobile: true, hasTouch: true, userAgent, permissions: ['camera'],
   });
   await context.route((u) => !u.href.startsWith(base), (route) => route.abort());
   if (init) await context.addInitScript(init);
@@ -69,6 +70,47 @@ async function state(page, value) {
   });
 }
 const exit = (page) => page.getByRole('button', { name: 'Sair', exact: true }).tap();
+
+async function cameraFrames(page) {
+  return page.evaluate(async () => {
+    const name = 'test-camera-frames';
+    const canvas = document.querySelector('.android-ar__camera');
+    const viewport = canvas.parentElement;
+    const gl = window.XR8.Threejs.xrScene().renderer.getContext();
+    const pixel = new Uint8Array(4);
+    let sample;
+    let stableFrames = 0;
+    let timer;
+    try {
+      return await new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ ok: false, ...sample }), 8000);
+        window.XR8.addCameraPipelineModule({
+          name,
+          onRender() {
+            const { clientWidth, clientHeight } = viewport;
+            const ratio = Math.min(window.devicePixelRatio, 1.5);
+            const { drawingBufferWidth: w, drawingBufferHeight: h } = gl;
+            gl.readPixels(Math.floor(w / 2), Math.floor(h / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            sample = {
+              viewport: [clientWidth, clientHeight],
+              canvas: [canvas.clientWidth, canvas.clientHeight],
+              buffer: [w, h],
+              pixel: Array.from(pixel),
+            };
+            const correctSize = canvas.clientWidth === clientWidth && canvas.clientHeight === clientHeight &&
+              w === Math.round(clientWidth * ratio) && h === Math.round(clientHeight * ratio);
+            const visibleCamera = pixel[3] > 0 && Math.max(pixel[0], pixel[1], pixel[2]) > 15;
+            stableFrames = correctSize && visibleCamera ? stableFrames + 1 : 0;
+            if (stableFrames >= 5) resolve({ ok: true, ...sample });
+          },
+        });
+      });
+    } finally {
+      clearTimeout(timer);
+      window.XR8.removeCameraPipelineModule(name);
+    }
+  });
+}
 
 async function captureFixture(deny = false) {
   if (!window.DeviceOrientationEvent || !window.DeviceMotionEvent || !navigator.mediaDevices) return;
@@ -120,6 +162,14 @@ try {
         getComputedStyle(document.querySelector('[vw]')).visibility === 'hidden' &&
         document.querySelectorAll('.android-ar button').length === 1 &&
         !document.querySelector('.viewer.is-open')));
+      const portrait = await cameraFrames(page);
+      check('Câmera renderiza pixels e mantém o tamanho em uma tela Android DPR 3', portrait.ok, JSON.stringify(portrait));
+      if (selector === cardAr) {
+        await page.setViewportSize({ width: 844, height: 390 });
+        const landscape = await cameraFrames(page);
+        check('Câmera continua visível após trocar o tamanho da tela', landscape.ok && landscape.viewport[0] > landscape.viewport[1], JSON.stringify(landscape));
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
       await exit(page);
       await page.waitForFunction(() => !document.fullscreenElement);
       check('Sair libera a câmera, remove a sessão e restaura o foco', await page.evaluate((selector) =>

@@ -77,6 +77,7 @@ function disposeModel(scenes) {
 }
 
 export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
+  const viewport = canvas.parentElement;
   const anchor = new THREE.Group();
   anchor.visible = false;
   const centeredModel = new THREE.Group();
@@ -120,8 +121,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
 
   function resize() {
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-    const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
-    const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    const width = Math.max(1, Math.round(viewport.clientWidth * ratio));
+    const height = Math.max(1, Math.round(viewport.clientHeight * ratio));
     if (canvas.width === width && canvas.height === height) return;
     loseTracking();
     if (renderer) renderer.setSize(width, height, false);
@@ -132,7 +133,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   }
 
   const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
+  observer.observe(viewport);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) loseTracking();
   }, { signal });
