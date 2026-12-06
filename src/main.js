@@ -6,7 +6,7 @@ import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig } from './lib/ar-viewer.js';
-import { androidArButtonHtml, openAndroidAr, preloadAndroidAr, preloadVisibleAndroidAr } from './lib/android-8thwall.js';
+import { qrArButtonHtml, openQrMarkerAr, preloadQrMarkerModel, preloadVisibleQrMarkerAr } from './lib/qr-marker-ar.js';
 import { initVLibras } from './lib/vlibras.js';
 
 const android = isAndroid();
@@ -229,7 +229,7 @@ function cardHtml(item, index) {
           : ''}
         ${android && hasModel(item)
           ? `<div class="card__actions">
-              ${androidArButtonHtml(item)}
+              ${qrArButtonHtml(item)}
               <button class="btn btn--outline btn--block" type="button" data-details="${esc(item.id)}">
                 Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
               </button>
@@ -265,7 +265,7 @@ function renderMenu() {
   }
 
   if (!list.length) {
-    if (android) preloadVisibleAndroidAr();
+    if (android) preloadVisibleQrMarkerAr();
     menuBody.innerHTML = `
       <div class="empty">
         ${ICONS.search}
@@ -296,9 +296,9 @@ function renderMenu() {
 
   markLoadedImages(menuBody);
   if (android) {
-    const button = $('[data-android-ar]', menuBody);
+    const button = $('[data-qr-marker-ar]', menuBody);
     const product = list.find((item) => item.id === button?.dataset.androidAr);
-    preloadVisibleAndroidAr(button, product && modelConfig(product).glb);
+    preloadVisibleQrMarkerAr(button, product && modelConfig(product).glb);
   }
 }
 
@@ -338,10 +338,10 @@ function detailsHtml(item) {
       ${with3d
         ? `<div class="sheet__ar">
             ${android
-              ? `${androidArButtonHtml(item)}
-            <p class="sheet__ar-note">Abra a câmera e arraste o hambúrguer até o lugar desejado.</p>`
+              ? `${qrArButtonHtml(item)}
+            <p class="sheet__ar-note">Aponte para o QR Code do cartão de mesa de 10 × 10 cm. O hambúrguer aparece ao lado do cartão e acompanha o código enquanto ele estiver visível.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
-            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">No Android, abra no Chrome e aponte para o QR Code de 10 × 10 cm da mesa. No iPhone, abra no Safari para usar o Quick Look.</p>
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
@@ -362,7 +362,7 @@ function openDetails(id, trigger) {
   state.lastFocus = trigger || document.activeElement;
   modalContent.innerHTML = detailsHtml(item);
   state.detailsItem = item;
-  if (android && hasModel(item)) preloadAndroidAr(modelConfig(item).glb);
+  if (android && hasModel(item)) preloadQrMarkerModel(modelConfig(item).glb);
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   modal.removeAttribute('inert');
@@ -446,10 +446,10 @@ document.addEventListener('click', (event) => {
   const details = event.target.closest('[data-details]');
   if (details) return openDetails(details.dataset.details, details);
 
-  const androidButton = android ? event.target.closest('[data-android-ar]') : null;
+  const androidButton = android ? event.target.closest('[data-qr-marker-ar]') : null;
   if (androidButton) {
     const product = items.find((entry) => entry.id === androidButton.dataset.androidAr);
-    if (hasModel(product)) openAndroidAr({ product, glbUrl: modelConfig(product).glb, trigger: androidButton, onUnavailable: toast });
+    if (hasModel(product)) openQrMarkerAr({ product, glbUrl: modelConfig(product).glb, trigger: androidButton, onUnavailable: toast });
     return;
   }
 
@@ -504,8 +504,6 @@ initA11y();
 initVLibras();
 initCarousel($('#favoritesMount'), featured.items);
 renderMenu();
-
-if (android && location.hash.startsWith('#ar-camera=')) history.replaceState(null, '', location.pathname + location.search);
 
 // Link direto para a ficha: #produto=x-bacon
 let deepLink = null;
