@@ -8,6 +8,8 @@ const TABLE_DROP = 0.45;
 const FIRST_DISTANCE = 0.5;
 const MAX_REACH = 3;
 const MIN_DOWNWARD = 0.1;
+// Aumento sobre a largura configurada no cardápio (1 = tamanho configurado).
+const SIZE_BOOST = 1.25;
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
@@ -76,6 +78,8 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   const tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let gesture;
   let placed = false;
+  let userPlaced = false;
+  let tracking = false;
   let xr;
   let renderer;
   let camera;
@@ -152,7 +156,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     centeredModel.add(asset.scene);
     const modelSize = bounds.getSize(new THREE.Vector3());
     const baseScale = Number.isFinite(widthCm) && widthCm > 0 ? widthCm / (100 * modelSize.x) : 1;
-    anchor.scale.setScalar(baseScale);
+    anchor.scale.setScalar(baseScale * SIZE_BOOST);
     anchor.add(centeredModel);
     shadow = createContactShadow(modelSize);
     if (shadow) anchor.add(shadow);
@@ -201,8 +205,10 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     if (frameStartResult?.cameraTexture && frameStartResult.textureWidth > 1 && frameStartResult.textureHeight > 1) {
       hasCameraFrame = true;
     }
-    const exposure = processCpuResult?.reality?.lighting?.exposure;
-    if (exposure) updateLighting?.(exposure);
+    const reality = processCpuResult?.reality;
+    // Só orienta a pessoa. Não esconde nem move o hambúrguer.
+    if (reality) tracking = reality.trackingStatus === 'NORMAL';
+    if (reality?.lighting?.exposure) updateLighting?.(reality.lighting.exposure);
     if (!prepared || !camera) return;
     if (!placed) placeFirst();
     // Depois de colocado, a posição e a rotação nunca mais são recalculadas pela câmera.
@@ -212,7 +218,11 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   function move(touch) {
     if (!gesture) return;
     const point = surfacePoint(touch);
-    if (point) anchor.position.set(point.x + gesture.offset.x, anchor.position.y, point.z + gesture.offset.z);
+    if (!point) return;
+    const x = point.x + gesture.offset.x;
+    const z = point.z + gesture.offset.y;
+    // Nunca aceita posição inválida: o hambúrguer fica onde estava.
+    if (Number.isFinite(x) && Number.isFinite(z)) anchor.position.set(x, anchor.position.y, z);
   }
 
   async function boot() {
@@ -279,9 +289,9 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
         onRender: () => {
           if (hasCameraFrame && anchor.visible && !cameraShown) {
             cameraShown = true;
-            update('manual');
             showCamera();
           }
+          if (cameraShown && !gesture) update(tracking ? (userPlaced ? 'placed' : 'manual') : 'mapping');
         },
       },
     ]);
@@ -312,7 +322,8 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
       if (!gesture) return;
       move(touch);
       gesture = null;
-      update('placed');
+      userPlaced = true;
+      update(tracking ? 'placed' : 'mapping');
     },
     cancel() {
       if (!gesture) return;

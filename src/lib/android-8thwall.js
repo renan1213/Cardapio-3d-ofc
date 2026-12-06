@@ -5,7 +5,8 @@ import './android-8thwall.css';
 const STATUS = {
   loading: 'Abrindo a câmera e preparando o hambúrguer…',
   manual: 'Arraste o hambúrguer até o lugar desejado.',
-  placed: 'Arraste novamente para ajustar.',
+  placed: 'Arraste novamente para ajustar. Ande ao redor para ver de todos os lados.',
+  mapping: 'Mova o celular devagar para os lados para fixar o hambúrguer na mesa.',
 };
 
 let active = false;
