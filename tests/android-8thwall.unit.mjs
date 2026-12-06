@@ -39,8 +39,12 @@ test('recusa nuvem vazia, esparsa, duplicada ou toque fora do apoio', () => {
   const expected = new Vector3(0, 0.78, 0);
   const cloud = tabletop(expected.x, expected.y, expected.z);
   assert.equal(tap(camera, [], expected), null);
-  assert.equal(tap(camera, cloud.slice(0, 5), expected), null);
+  assert.equal(tap(camera, cloud.slice(0, 3), expected), null);
   assert.equal(tap(camera, cloud.map((p) => ({ ...p, id: 1 })), expected), null);
+  const corners = [cloud[0], cloud[2], cloud[6], cloud[8]];
+  assert.ok(tap(camera, corners, expected)?.distanceTo(expected) < 0.003);
+  assert.equal(tap(camera, [...corners.slice(0, 3), { ...corners[0], id: 20 }], expected), null);
+  assert.equal(tap(camera, cloud.slice(0, 6), expected), null);
   assert.equal(tap(camera, cloud, new Vector3(0.08, 0.78, 0)), null);
 });
 

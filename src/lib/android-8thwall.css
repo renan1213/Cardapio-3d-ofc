@@ -44,7 +44,7 @@
 }
 
 .android-ar__exit,
-.android-ar__guidance {
+.android-ar__status {
   position: absolute;
   background: rgb(0 0 0 / 82%);
   color: #fff;
@@ -68,7 +68,7 @@
   height: 1.125rem;
 }
 
-.android-ar__guidance {
+.android-ar__status {
   inset: auto 0 max(1.25rem, env(safe-area-inset-bottom));
   width: fit-content;
   max-width: min(calc(100% - 2rem), 28rem);
@@ -80,38 +80,11 @@
   pointer-events: none;
 }
 
-.android-ar[data-ar-state="placed"] .android-ar__guidance {
-  display: none;
-}
-
-.android-ar__status,
-.android-ar__native p {
-  margin: 0;
-}
-
-.android-ar__native p {
-  margin-top: 0.375rem;
-  font-size: 0.75rem;
-}
-
-.android-ar__native-link:not([hidden]) {
-  display: inline-grid;
-  align-items: center;
-  min-height: 44px;
-  margin-top: 0.625rem;
-  padding: 0 1rem;
-  border-radius: 0.625rem;
-  background: #fff;
-  color: #161616;
-  font-weight: 700;
-  pointer-events: auto;
-}
-
 .android-ar[data-ar-state="error"] .android-ar__view {
   background: #221d1a;
 }
 
-.android-ar[data-ar-state="error"] .android-ar__guidance {
+.android-ar[data-ar-state="error"] .android-ar__status {
   top: 50%;
   bottom: auto;
   transform: translateY(-50%);
@@ -119,19 +92,4 @@
 
 .android-ar[data-ar-state="error"] .android-ar__camera {
   visibility: hidden;
-}
-
-.android-ar__diagnostics {
-  position: absolute;
-  top: calc(env(safe-area-inset-top) + 4rem);
-  left: max(0.5rem, env(safe-area-inset-left));
-  max-width: calc(100% - 1rem);
-  margin: 0;
-  padding: 0.5rem;
-  border-radius: 0.5rem;
-  background: rgb(0 0 0 / 82%);
-  color: #fff;
-  font: 0.75rem/1.4 monospace;
-  white-space: pre-wrap;
-  pointer-events: none;
 }

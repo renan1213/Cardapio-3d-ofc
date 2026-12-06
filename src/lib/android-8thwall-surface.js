@@ -1,12 +1,13 @@
 import { Raycaster, Vector3 } from 'three';
 
 const HEIGHT_TOLERANCE = 0.018;
-export const MIN_SURFACE_POINTS = 6;
+export const MIN_SURFACE_POINTS = 4;
 const MAX_RANGE = 2.5;
 const MAX_POINTS_PER_TAP = 96;
 const LOCAL_RADIUS = 0.35;
 const MIN_AREA = 0.005;
 const EDGE_MARGIN = 0.008;
+const MIN_POINT_SPACING = 0.008;
 
 const cross = (a, b, c) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
 const distanceSquared = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
@@ -69,8 +70,12 @@ export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints }) {
     if (screenDistance <= 0.22) nearby.push({ p, screenDistance });
   }
 
-  const sample = nearby.sort((a, b) => a.screenDistance - b.screenDistance)
-    .slice(0, MAX_POINTS_PER_TAP).map(({ p }) => p).sort((a, b) => a.y - b.y);
+  const sample = [];
+  for (const { p } of nearby.sort((a, b) => a.screenDistance - b.screenDistance)) {
+    if (sample.length >= MAX_POINTS_PER_TAP) break;
+    if (sample.every((other) => distanceSquared(p, other) >= MIN_POINT_SPACING ** 2)) sample.push(p);
+  }
+  sample.sort((a, b) => a.y - b.y);
   let best = null;
   const candidateHeights = [];
   const offset = new Vector3();

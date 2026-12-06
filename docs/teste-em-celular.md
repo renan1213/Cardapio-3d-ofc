@@ -27,16 +27,15 @@
 ## Checklist — Android
 
 1. Abra o cardápio em HTTPS no Chrome e toque em **Ver na minha mesa** no card do X-Bacon. Repita pela ficha.
-   - A câmera traseira deve ocupar a tela. A orientação discreta e o botão **Sair** são os únicos elementos visíveis sobre ela.
+   - A câmera traseira deve ocupar a tela. A prévia 3D aparece enquanto o 8th Wall calibra. A orientação e o botão **Sair** acompanham a câmera.
 2. Aponte para uma mesa iluminada e com textura. Mova o aparelho devagar e toque num ponto reconhecível fora do centro da tela.
-   - Compare o ponto escolhido com o apoio do GLB. Confira a base e o tamanho aproximado de 12 cm de largura por 9 cm de altura.
+   - Compare o ponto escolhido com o apoio do GLB. Confira que a prévia desaparece e que o produto tem uma sombra de contato e o tamanho aproximado de 12 cm de largura por 9 cm de altura.
 3. Mova o telefone para os lados, aproxime-se e ande em volta da mesa. Compare a posição do produto com a marca inicial.
    - Registre deslocamento, tremor ou mudança de escala. Gire também o telefone para conferir o alinhamento com a imagem.
 4. Cubra a lente brevemente e volte à mesma área. Confira se o produto some durante a perda e reaparece no ponto anterior quando o mapa é recuperado.
 5. Teste uma parede e uma mesa lisa, escura ou de vidro. Quando faltarem pontos de apoio, confira o aviso e a ausência de posicionamento.
 6. Negue a permissão da câmera e verifique a mensagem. Depois de concedê-la, abra novamente. Toque em **Sair** e confira o retorno ao ponto do cardápio e o fim do indicador de uso da câmera.
 7. Repita no Android sem Google Play Services para RA. Registre modelo e navegador. Se o acesso ocorrer por Instagram ou WhatsApp, confira também o comportamento do navegador embutido.
-8. Em um Android compatível com Google Play Services para RA, aguarde a opção **Abrir RA nativa** na calibração. Toque nela, confirme que o X-Bacon abre no Scene Viewer e verifique o tamanho e o apoio na mesa. No aparelho sem esse serviço, confirme que o link retorna à ficha com o aviso de compatibilidade.
 
 ## Checklist — iPhone / iPad
 

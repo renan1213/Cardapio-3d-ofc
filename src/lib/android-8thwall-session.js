@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { startTrackingDiagnostics } from './android-8thwall-diagnostics.js';
+import { addModelLighting, createContactShadow, createModelPreview } from './android-8thwall-model.js';
 import { MIN_SURFACE_POINTS, findSurfaceAtTap, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
 const MAX_FRAME_AGE_MS = 250;
 const NORMAL_FRAMES = 3;
-const SURFACE_SAMPLE_INTERVAL_MS = 100;
-const SURFACE_POINT_MAX_AGE_MS = 1500;
+const SURFACE_SAMPLE_INTERVAL_MS = 60;
+const SURFACE_POINT_MAX_AGE_MS = 2300;
 const MAX_SURFACE_POINTS = 512;
 const TRACKING_HINTS = {
-  TOO_MUCH_MOTION: 'Mantenha a câmera apontada para a mesa e mova o celular mais devagar.',
-  NOT_ENOUGH_TEXTURE: 'Aponte a câmera para uma parte iluminada da mesa com textura, como a área perto de um guardanapo.',
-  RELOCALIZING: 'Aponte novamente para a parte da mesa que você estava olhando.',
+  TOO_MUCH_MOTION: 'Mova o celular mais devagar, apontando para a mesa.',
+  NOT_ENOUGH_TEXTURE: 'Aponte para uma área com textura, perto de um guardanapo, por exemplo.',
+  RELOCALIZING: 'Aponte de novo para a mesma parte da mesa.',
 };
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
@@ -86,19 +86,20 @@ function disposeModel(scenes) {
   for (const image of images) image.close();
 }
 
-export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiagnostics }) {
+export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   const viewport = canvas.parentElement;
-  const diagnostics = printDiagnostics && startTrackingDiagnostics(printDiagnostics, signal);
   const anchor = new THREE.Group();
   anchor.visible = false;
   const centeredModel = new THREE.Group();
-  anchor.add(centeredModel);
   const surfacePoints = new Map();
   let xr;
   let renderer;
   let camera;
   let stream;
   let gltf;
+  let modelSize;
+  let preview;
+  let shadow;
   let installed = false;
   let previousThree;
   let latest;
@@ -115,17 +116,13 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
   function reportError(message, error, failedStage = stage) {
     queueMicrotask(() => {
       if (signal.aborted) return;
-      if (error) console.warn('[8th Wall]', error);
-      if (diagnostics) {
-        const details = [error?.permission, error?.name, error?.message || (typeof error === 'string' && error)]
-          .filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 180);
-        diagnostics.error = [failedStage, details || message].join(' · ');
-      }
+      console.warn(`[8th Wall] ${failedStage}`, error ?? message);
       fail(message);
     });
   }
 
   function reportState() {
+    if (!renderer) return;
     if (!gltf) update('loading');
     else if (placed) update(recovering ? 'recovering' : 'placed');
     else if (!latest) update('scanning', TRACKING_HINTS[trackingReason]);
@@ -163,6 +160,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     const width = Math.max(1, Math.round(viewport.clientWidth * ratio));
     const height = Math.max(1, Math.round(viewport.clientHeight * ratio));
+    preview?.resize(width, height);
     if (canvas.width === width && canvas.height === height) return;
     loseTracking();
     if (renderer) renderer.setSize(width, height, false);
@@ -190,6 +188,12 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
     }
     stream?.getTracks().forEach((track) => track.stop());
     if (gltf) disposeModel(gltf.scenes);
+    if (shadow) {
+      shadow.material.map.dispose();
+      shadow.material.dispose();
+      shadow.geometry.dispose();
+    }
+    centeredModel.removeFromParent();
     anchor.removeFromParent();
     renderer?.dispose();
     latest = null;
@@ -215,6 +219,9 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
     const center = bounds.getCenter(new THREE.Vector3());
     centeredModel.position.set(-center.x, -bounds.min.y, -center.z);
     centeredModel.add(asset.scene);
+    modelSize = bounds.getSize(new THREE.Vector3());
+    preview = createModelPreview(centeredModel, modelSize);
+    preview.resize(viewport.clientWidth, viewport.clientHeight);
     gltf = asset;
     reportState();
   }
@@ -222,12 +229,6 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
   function onUpdate({ processCpuResult }) {
     const reality = processCpuResult?.reality;
     const now = performance.now();
-    if (diagnostics && reality) {
-      diagnostics.state = `${reality.trackingStatus} / ${reality.trackingReason}`;
-      diagnostics.frames++;
-      diagnostics.points = reality.worldPoints?.length || 0;
-      if (reality.trackingStatus === 'NORMAL') diagnostics.normal++;
-    }
     if (!reality && latest && now - latest.time <= MAX_FRAME_AGE_MS) return;
     trackingReason = reality?.trackingReason;
     if (document.hidden || reality?.trackingStatus !== 'NORMAL' ||
@@ -282,12 +283,9 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
       xr.XrController.pipelineModule(),
       {
         name: 'cardapio-android-ar',
-        onCameraStatusChange: ({ status, stream: media, video }) => {
+        onCameraStatusChange: ({ status, stream: media }) => {
           if (status === 'failed') reportError(CAMERA_ERROR, 'Câmera recusada pelo motor');
           else if (!signal.aborted) stage = `câmera ${status}`;
-          if (status === 'hasVideo' && diagnostics && video) {
-            diagnostics.resolution = `${video.videoWidth}×${video.videoHeight}`;
-          }
           if (status === 'hasStream' && media) {
             if (signal.aborted) media.getTracks().forEach((track) => track.stop());
             else {
@@ -316,16 +314,14 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
           camera.position.set(0, 2, 0);
           xr.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
           renderer.toneMapping = THREE.NeutralToneMapping;
-          const light = new THREE.DirectionalLight(0xfff4e6, 2.2);
-          light.position.set(1, 3, 2);
-          view.scene.add(anchor, new THREE.HemisphereLight(0xffffff, 0x8e7c6c, 1.5), light);
+          view.scene.add(anchor);
+          addModelLighting(view.scene);
           stage = 'rastreamento';
-          update('loading');
-          loadModel().catch((error) => reportError(MODEL_ERROR, error, 'carregando GLB'));
+          reportState();
         },
         onUpdate,
-        onVideoSizeChange: ({ videoWidth, videoHeight }) => {
-          if (diagnostics) diagnostics.resolution = `${videoWidth}×${videoHeight}`;
+        onRender: () => {
+          if (renderer) preview?.render(renderer);
         },
         onPaused: () => loseTracking(),
         onDeviceOrientationChange: () => loseTracking(),
@@ -336,13 +332,11 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
   }
 
   boot().catch((error) => reportError(ENGINE_ERROR, error));
+  loadModel().catch((error) => reportError(MODEL_ERROR, error, 'carregando GLB'));
 
   return function placeAt(x, y) {
     if (signal.aborted || placed) return;
-    if (!gltf || !latest) {
-      if (diagnostics) diagnostics.tap = gltf ? 'sem pose' : 'GLB carregando';
-      return;
-    }
+    if (!gltf || !latest) return;
     const now = performance.now();
     if (now - latest.time > MAX_FRAME_AGE_MS) {
       loseTracking();
@@ -362,15 +356,17 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiag
     });
     if (!position) {
       surfaceRejected = points.size >= MIN_SURFACE_POINTS;
-      if (diagnostics) diagnostics.tap = `sem apoio (${points.size} pontos)`;
       reportState();
       return;
     }
+    preview = null;
+    anchor.add(centeredModel);
+    shadow = createContactShadow(modelSize);
+    if (shadow) anchor.add(shadow);
     anchor.position.copy(position);
     anchor.rotation.y = Math.atan2(camera.position.x - position.x, camera.position.z - position.z);
     anchor.visible = true;
     placed = true;
-    if (diagnostics) diagnostics.tap = 'posicionado';
     rememberMap(points.values());
     surfacePoints.clear();
     reportState();

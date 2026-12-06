@@ -4,9 +4,9 @@
 
 ## Posicionamento e recuperação
 
-1. O XR Engine inicia o SLAM em escala absoluta, em metros. Para calibrar, a orientação pede que o cliente aproxime e afaste o celular devagar, com a câmera voltada para a mesa. A pose e a matriz de projeção do motor alinham a cena Three.js à imagem da câmera.
-2. Com rastreamento normal, o toque define um raio a partir da projeção da câmera. O cardápio estima a altura de uma região horizontal com pontos 3D próximos ao toque, reunidos a partir de quadros recentes do SLAM. A interseção precisa ficar dentro de uma área sustentada por ao menos seis pontos, sem indícios concorrentes de apoio ou de um ponto à frente.
-3. O produto conserva sua escala e a transformação no mapa local da sessão. A orientação inicial fica voltada para o cliente. Depois do primeiro posicionamento, novos toques não movem o produto.
+1. O cardápio carrega o GLB em paralelo ao motor. Assim que a câmera e o modelo estiverem prontos, o produto aparece como prévia 3D na parte superior da imagem. O XR Engine calibra o SLAM em escala absoluta enquanto o cliente aponta para a mesa e move o celular devagar.
+2. Com rastreamento normal, o toque define um raio a partir da projeção da câmera. O cardápio estima a altura de uma região horizontal com pontos 3D próximos ao toque, reunidos a partir de quadros recentes do SLAM. A interseção precisa ficar no interior de uma área sustentada por pelo menos quatro pontos separados, sem indícios concorrentes de apoio ou de um ponto à frente.
+3. No primeiro toque com apoio válido, o modelo passa da prévia para o ponto escolhido, com escala física e uma sombra suave de contato. A orientação inicial fica voltada para o cliente. Depois do posicionamento, novos toques não movem o produto.
 4. Com rastreamento limitado, o produto fica oculto. Ele reaparece na mesma transformação quando o motor volta ao rastreamento normal e pelo menos três pontos com os mesmos IDs mantêm coordenadas próximas no mapa. Quando isso não acontece, o aviso orienta a apontar novamente para a região original. Sair e abrir de novo inicia um mapa novo.
 
 O aplicativo estima um apoio horizontal, sem classificação semântica de mesa. Vidro, superfícies lisas, pouca luz, reflexos, movimento rápido e regiões com apoios sobrepostos podem impedir o posicionamento. Deriva, precisão métrica e recuperação dependem do aparelho e das condições de rastreamento.
@@ -19,9 +19,8 @@ O aplicativo estima um apoio horizontal, sem classificação semântica de mesa.
 - A Vercel serve `dist` como saída estática. O domínio precisa oferecer HTTPS e permitir acesso à câmera e aos sensores. A experiência usa `getUserMedia` pelo XR Engine e o SLAM do próprio motor, sem depender do Google Play Services para RA.
 - O navegador precisa oferecer câmera traseira, sensores de movimento, WebGL e WebAssembly SIMD. A documentação lista Chrome, Firefox, Samsung Internet e Edge no Android. WebViews dependem das permissões e APIs disponíveis no aplicativo hospedeiro. O diálogo ocupa toda a área visível quando o navegador não permite ocultar sua barra por meio da API de tela cheia.
 - O XR Engine negocia a resolução da câmera com o navegador ao abrir a captura. O cardápio conserva essa configuração durante a sessão.
-- Se o 8th Wall falhar ou levar mais de 15 segundos para preparar o posicionamento, o Android oferece **Abrir RA nativa**. Esse link abre o Google Scene Viewer em modo AR-only com o mesmo GLB versionado e a escala fixa. O Scene Viewer detecta superfícies e orienta o posicionamento. Essa opção exige um aparelho compatível com Google Play Services para RA e um navegador que aceite intents, como o Chrome.
 
-[Instalação e distribuição do motor](https://8thwall.org/docs/engine/overview) · [Requisitos do navegador](https://8thwall.org/docs/troubleshooting/browser-requirements) · [Google Scene Viewer](https://developers.google.com/ar/develop/scene-viewer?hl=pt-br) · [Saída estática na Vercel](https://vercel.com/docs/builds/configure-a-build)
+[Instalação e distribuição do motor](https://8thwall.org/docs/engine/overview) · [Requisitos do navegador](https://8thwall.org/docs/troubleshooting/browser-requirements) · [Saída estática na Vercel](https://vercel.com/docs/builds/configure-a-build)
 
 ## Licença e custos
 
@@ -36,4 +35,4 @@ A distribuição mantém o aviso de autoria, o copyright e a licença originais 
 - `npm test` valida a integração, a geometria do posicionamento, os arquivos oficiais servidos e os hashes do fluxo Quick Look.
 - `npm run build && npm run test:android:browser` cobre a experiência no Chromium com câmera virtual de teste, o carregamento e o desenho do GLB real, o encerramento da câmera e a configuração do Quick Look. Os testes de posicionamento e recuperação usam poses e pontos de teste. O script usa Playwright quando disponível.
 - O [roteiro de teste em celular](teste-em-celular.md) cobre a câmera física, o SLAM e o Quick Look nativo.
-- No Android, `?ar-diagnostico=1` exibe localmente os contadores de sensores e rastreamento, a resolução da câmera, o resultado do toque e a etapa em que ocorreu uma falha. O diagnóstico da falha permanece visível até sair da experiência. Os indicadores ficam na tela do aparelho, sem envio de dados.
+- No Android, a tela mostra somente a orientação atual e a opção de sair. Detalhes técnicos de falhas ficam no console do navegador.

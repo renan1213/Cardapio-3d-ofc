@@ -112,6 +112,38 @@ async function cameraFrames(page) {
   });
 }
 
+async function burgerVisibleAt(page, heightFraction) {
+  return page.evaluate(async (heightFraction) => {
+    const name = 'test-burger-render';
+    const gl = window.XR8.Threejs.xrScene().renderer.getContext();
+    const width = 60;
+    const height = 100;
+    const pixels = new Uint8Array(width * height * 4);
+    let timer;
+    try {
+      return await new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), 8000);
+        window.XR8.addCameraPipelineModule({
+          name,
+          onRender() {
+            gl.readPixels(Math.floor(gl.drawingBufferWidth / 2) - width / 2,
+              Math.floor(gl.drawingBufferHeight * heightFraction) - height / 2,
+              width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            let burgerPixels = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (pixels[i + 3] > 0 && pixels[i] > pixels[i + 1] + 20) burgerPixels++;
+            }
+            if (burgerPixels > 100) resolve(true);
+          },
+        });
+      });
+    } finally {
+      clearTimeout(timer);
+      window.XR8.removeCameraPipelineModule(name);
+    }
+  }, heightFraction);
+}
+
 async function captureFixture(deny = false) {
   if (!window.DeviceOrientationEvent || !window.DeviceMotionEvent || !navigator.mediaDevices) return;
   Object.defineProperty(navigator, 'xr', { configurable: true, value: undefined });
@@ -225,6 +257,11 @@ try {
     const requests = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));
     check('Android não pede câmera nem carrega o motor antes do toque', await page.evaluate(() => !window.XR8 && window.__cameraRequests.length === 0));
+    const modelRequest = page.waitForRequest((r) => new URL(r.url()).pathname === '/models/x-bacon/model.glb');
+    await page.route('**/external/8thwall/1.0.0/xr-slam.js', async (route) => {
+      await modelRequest;
+      await route.continue();
+    }, { times: 1 });
     for (const selector of [cardAr, sheetAr]) {
       if (selector === sheetAr) await page.locator('.card [data-details="x-bacon"]').tap();
       const glb = page.waitForResponse((r) => new URL(r.url()).pathname === '/models/x-bacon/model.glb');
@@ -243,8 +280,6 @@ try {
       check('O XR8 recebe uma origem inicial com altura positiva', await page.evaluate(() =>
         window.__cameraOrigins.length > 0 && window.__cameraOrigins.at(-1) > 0));
       check('A tela normal não exibe indicadores de diagnóstico', (await page.locator('.android-ar__diagnostics').count()) === 0);
-      check('A alternativa nativa não aparece enquanto a câmera inicia normalmente',
-        !(await page.getByRole('link', { name: 'Abrir RA nativa' }).isVisible()));
       const portrait = await cameraFrames(page);
       check('Câmera renderiza pixels e mantém o tamanho em uma tela Android DPR 3', portrait.ok, JSON.stringify(portrait));
       check('A sessão preserva a configuração original da câmera', await page.evaluate(() => window.__cameraReconfigurations === 0));
@@ -263,6 +298,7 @@ try {
     }
     check('Motor e módulo SLAM vieram da origem do cardápio', ['xr.js', 'xr-slam.js'].every((file) =>
       requests.includes('/external/8thwall/1.0.0/' + file)));
+    check('O GLB começa a carregar antes de o SLAM terminar de baixar', Boolean(await modelRequest));
     check('Android com o binário oficial sem erros JavaScript', errors.length === 0, errors.join(' | '));
     await context.close();
   }
@@ -270,40 +306,16 @@ try {
   {
     const { page, context } = await newPage(ANDROID_UA, captureFixture, '/?ar-diagnostico=1');
     await page.locator(cardAr).tap();
-    const stats = page.locator('.android-ar__diagnostics');
-    await page.waitForFunction(() => /Câmera \d+×\d+/.test(document.querySelector('.android-ar__diagnostics')?.textContent));
-    check('Diagnóstico opcional mostra sensores, rastreamento e resolução', /Sensores: movimento [1-9]\d*/.test(await stats.textContent()));
-    await exit(page);
-    await context.close();
-  }
-
-  {
-    const { page, context } = await newPage(ANDROID_UA, captureFixture, '/?ar-diagnostico=1');
-    await page.locator(cardAr).tap();
     await state(page, 'scanning');
-    const native = page.getByRole('link', { name: 'Abrir RA nativa' });
-    await native.waitFor({ timeout: 20000 });
-    check('A calibração prolongada oferece RA nativa com a câmera web ainda ativa',
-      await page.evaluate(() => window.__stream.getVideoTracks()[0].readyState === 'live'));
+    check('O link antigo de diagnóstico também abre sem estatísticas', (await page.locator('.android-ar pre').count()) === 0);
 
     await page.evaluate(() => window.__simulateEngineError(new Error('Falha de inicialização controlada')));
     await state(page, 'error');
-    check('Um erro do motor encerra a captura e conserva o diagnóstico', await page.evaluate(() =>
+    check('Um erro do motor encerra a captura e mostra apenas o aviso de falha', await page.evaluate(() =>
       window.__stream.getTracks().every((track) => track.readyState === 'ended') &&
-      /Falha: .*Falha de inicialização controlada/.test(document.querySelector('.android-ar__diagnostics').textContent)));
-    const intent = await native.getAttribute('href');
-    const glb = new URL(new URL(intent).searchParams.get('file'));
-    check('A reserva usa o GLB público selecionado, em modo AR, com escala fixa',
-      glb.protocol === 'https:' && glb.pathname === '/models/x-bacon/model.glb' && glb.search === '?v=2' &&
-      intent.includes('mode=ar_only') && intent.includes('resizable=false') && intent.includes('package=com.google.ar.core'));
-
-    // O Chromium de teste não tem Activity Android. Conferimos o toque e o retorno HTTP do intent.
-    await native.tap();
-    await page.locator('.android-ar').waitFor({ state: 'detached' });
-    const returnUrl = decodeURIComponent(intent.match(/;S\.browser_fallback_url=([^;]+);/)[1]);
-    await page.goto(returnUrl);
-    await page.locator('#modalContent').getByText('A RA nativa não abriu.', { exact: false }).waitFor();
-    check('Retorno da RA nativa reabre a ficha do mesmo produto', await page.locator(sheetAr).isVisible());
+      !document.querySelector('.android-ar a, .android-ar pre') &&
+      document.querySelector('.android-ar__status').textContent.includes('Não foi possível iniciar')));
+    await exit(page);
     await context.close();
   }
 
@@ -316,9 +328,10 @@ try {
     const hint = page.locator('.android-ar__status');
     await page.locator(cardAr).tap();
     await state(page, 'scanning');
+    check('O GLB aparece na prévia 3D antes de o SLAM calibrar', await burgerVisibleAt(page, 0.66));
     await camera.tap();
-    check('Em calibração, o app orienta o movimento em vez de posicionar sem rastreamento',
-      /Aproxime e afaste/.test(await hint.textContent()));
+    await state(page, 'scanning');
+    check('Em calibração, o app identifica a prévia e orienta o movimento', /Prévia 3D.*Aproxime e afaste/.test(await hint.textContent()));
     await page.evaluate(() => { window.__tracking = 'NOT_ENOUGH_TEXTURE'; });
     await page.waitForFunction(() => document.querySelector('.android-ar__status').textContent.includes('guardanapo'));
     check('O motivo do rastreamento limitado atualiza a orientação', /com textura/.test(await hint.textContent()));
@@ -327,35 +340,13 @@ try {
     await state(page, 'ready');
     await camera.tap();
     await state(page, 'placed');
-    const burgerRendered = await page.evaluate(async () => {
-      const name = 'test-burger-render';
-      const gl = window.XR8.Threejs.xrScene().renderer.getContext();
-      const width = 60;
-      const height = 100;
-      const pixels = new Uint8Array(width * height * 4);
-      let timer;
-      try {
-        return await new Promise((resolve) => {
-          timer = setTimeout(() => resolve(false), 8000);
-          window.XR8.addCameraPipelineModule({
-            name,
-            onRender() {
-              gl.readPixels(Math.floor(gl.drawingBufferWidth / 2) - 30,
-                Math.floor(gl.drawingBufferHeight / 2), width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-              let burgerPixels = 0;
-              for (let i = 0; i < pixels.length; i += 4) {
-                if (pixels[i + 3] > 0 && pixels[i] > pixels[i + 1] + 20) burgerPixels++;
-              }
-              if (burgerPixels > 100) resolve(true);
-            },
-          });
-        });
-      } finally {
-        clearTimeout(timer);
-        window.XR8.removeCameraPipelineModule(name);
-      }
-    });
-    check('Pontos de quadros diferentes sustentam o toque e o GLB aparece no WebGL', burgerRendered);
+    check('Pontos de quadros diferentes sustentam o toque e o GLB aparece no WebGL', await burgerVisibleAt(page, 0.54));
+    check('GLB sai da prévia e recebe sombra no ponto de apoio', await page.evaluate(() => {
+      const anchor = window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup);
+      const model = anchor.children.find((child) => child.isGroup);
+      const shadow = anchor.children.find((child) => child.geometry?.type === 'PlaneGeometry');
+      return anchor.visible && model?.children.length === 1 && shadow?.material.transparent;
+    }));
     await exit(page);
     check('Fluxo com GLB renderizado sem erros JavaScript', errors.length === 0, errors.join(' | '));
     await context.close();
@@ -379,7 +370,7 @@ try {
     await state(page, 'error');
     check('GLB indisponível informa erro e libera a câmera', await page.evaluate(() =>
       document.querySelector('.android-ar__status').textContent.includes('modelo 3D') &&
-      window.__stream.getTracks().every((track) => track.readyState === 'ended')));
+      (!window.__stream || window.__stream.getTracks().every((track) => track.readyState === 'ended'))));
     await exit(page);
     await context.close();
   }
@@ -444,7 +435,7 @@ try {
     await state(page, 'mapping');
     await arCamera.tap();
     await state(page, 'mapping');
-    check('Toque sem pontos de apoio mantém modelo invisível', await page.evaluate(() => !window.__fixture.inspect().visible));
+    check('Toque sem pontos de apoio mantém a âncora oculta', await page.evaluate(() => !window.__fixture.inspect().visible));
 
     await page.evaluate(() => { window.__fixture.phase = 'surface'; });
     await state(page, 'ready');
@@ -486,7 +477,6 @@ try {
       ['ar-modes', 'ar-scale', 'ar-placement', 'src'].map((attr) => model.getAttribute(attr)));
     check('iPhone mantém Quick Look e o GLB anterior', JSON.stringify(attrs) === JSON.stringify(['quick-look', 'fixed', 'floor', '/models/x-bacon/model.glb?v=2']));
     check('iPhone não carrega 8th Wall nem tem erros JavaScript', xrRequests.length === 0 && errors.length === 0);
-    check('iPhone não oferece a reserva nativa do Android', (await page.locator('a[href^="intent://"]').count()) === 0);
     await context.close();
   }
 
