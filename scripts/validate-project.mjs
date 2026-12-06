@@ -319,7 +319,7 @@ ok(mainJs.includes('openQrMarkerAr') && mainJs.includes('dataset.qrMarkerAr'), '
 ok(!mainJs.includes('android-8thwall') && !mainJs.includes('openAndroidAr'), 'main.js: fluxo antigo do Android ainda está ativo');
 ok(qrJs.includes('startQrMarkerAr') && qrJs.includes('Aponte para o QR Code'), 'QR AR: interface e sessão não integradas');
 ok(qrSession.includes('BarcodeDetector') && qrSession.includes("import('jsqr')"), 'Leitura QR local ausente');
-ok(qrSession.includes('xr.XrConfig.camera().BACK') && qrSession.includes('estimateMarkerPose'), 'Câmera traseira ou pose do QR ausente');
+ok(qrSession.includes('xr.XrConfig.camera().BACK') && qrSession.includes('measureQrTable'), 'Câmera traseira ou pose do QR ausente');
 ok(qrSession.includes('disableWorldTracking: false') && !/navigator\.xr|requestSession|com\.google\.ar\.core/.test(qrSession), 'Android: usar SLAM sem ARCore');
 ok(poseJs.includes('cardapio-3d-sable.vercel.app') && poseJs.includes('QR_TILE_SIZE_CM = 7.43'), 'QR AR: URL ou medida física do cartão incorreta');
 ok(arJs.includes("import('@google/model-viewer')") && /ar-modes',\s*'quick-look'/.test(arJs), 'iPhone: Quick Look não configurado');

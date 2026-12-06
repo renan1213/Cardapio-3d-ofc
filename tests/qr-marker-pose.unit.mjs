@@ -90,3 +90,34 @@ test('centro do QR deslocado com intrínsecos reais mantém a profundidade métr
     intrinsics: { fx: 800, fy: 720, cx: CENTER_X + 24, cy: CENTER_Y - 13 } });
   assert.ok(pose.positionCv.every((v, i) => Math.abs(v - [0.052, -0.023, 0.43][i]) < 0.0001));
 });
+
+test('mesa métrica mantém altura e posição ao variar distância, inclinação e rotação do telefone', async () => {
+  const { PerspectiveCamera, Vector3, Euler } = await import('three');
+  const { measureQrTable } = await import('../src/lib/qr-table-placement.js');
+  const center = new Vector3(0.12, 0.72, -0.18);
+  const half = QR_MARKER_SIZE_M / 2;
+  const heading = 0.47;
+  const axes = new Euler(0, heading, 0);
+  const square = [[-1,-1], [1,-1], [1,1], [-1,1]]
+    .map(([x,z]) => new Vector3(x * half, 0, z * half).applyEuler(axes).add(center));
+  for (const [w, h, dx, dy, dz, roll] of [
+    [390,844,0.05,0.28,0.16,0.15], [844,390,-0.18,0.35,-0.32,0.5],
+    [390,844,0,0.5,0.001,0.72], [844,390,-0.2,0.18,0.3,-0.2],
+  ]) {
+    const camera = new PerspectiveCamera(55, w / h, 0.01, 15);
+    camera.position.copy(center).add(new Vector3(dx, dy, dz));
+    camera.lookAt(center);
+    camera.rotateZ(roll);
+    camera.updateMatrixWorld();
+    const corners = square.map(world => {
+      const p = world.clone().project(camera);
+      return { x: (1 + p.x) * w / 2, y: (1 - p.y) * h / 2 };
+    });
+    const measure = () => measureQrTable({ corners, width: w, height: h }, camera.matrixWorld, camera.projectionMatrix);
+    const result = measure();
+    assert.ok(result && result.position.distanceTo(center) < 0.00001);
+    assert.ok(Math.abs(result.heading - heading) < 0.00001);
+    corners[0].y += 24;
+    assert.equal(measure(), null);
+  }
+});

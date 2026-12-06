@@ -106,12 +106,21 @@ function qrCamera() {
           const phi = window.__angle * Math.PI / 180;
           camera.position.copy(anchor.position);
           camera.position.x += 0.42 * Math.sin(phi);
-          camera.position.y += 0.25;
+          camera.position.y += window.__height ?? 0.25;
           camera.position.z += 0.42 * Math.cos(phi);
           camera.lookAt(anchor.position);
           window.__appliedAngle = window.__angle;
+          window.__appliedHeight = window.__height;
           update({ ...frame, processCpuResult: { reality: { intrinsics: camera.projectionMatrix.elements,
             position: camera.position, trackingStatus: 'NORMAL' } } });
+        } else if (frame.processCpuResult?.reality?.intrinsics) {
+          // O vídeo QR sintético é frontal. A câmera olha para baixo sobre o tampo de teste.
+          camera.position.set(0, window.__mapped ? 1 : 0.45, 0);
+          camera.rotation.set(-Math.PI / 2, 0, 0);
+          update({ ...frame, processCpuResult: { reality: {
+            intrinsics: camera.projectionMatrix.elements, position: camera.position,
+            trackingStatus: window.__mapped ? 'NORMAL' : 'LIMITED',
+          } } });
         } else update(frame);
       };
       register(modules);
@@ -123,18 +132,29 @@ try {
   {
     const { page, context, errors } = await newPage(ANDROID_UA, qrCamera);
     await page.locator('.card [data-qr-marker-ar="x-bacon"]').tap();
+    await page.waitForSelector('.qr-ar[data-ar-state="measuring"]', { timeout: 90000 });
+    check('A origem provisória do SLAM não é usada para fixar o prato', await page.evaluate(() =>
+      !XR8.Threejs.xrScene().scene.children.find(c => c.isGroup).visible));
+    await page.evaluate(() => { window.__mapped = true; });
     await page.waitForSelector('.qr-ar[data-ar-state="found"]', { timeout: 90000 });
+    await page.waitForFunction(() => XR8.Threejs.xrScene().scene.children.find(c => c.isGroup).children[0].position.y === 0);
     const snapshot = () => page.evaluate(() => {
       const { scene, camera } = XR8.Threejs.xrScene();
       const root = scene.children.find(c => c.isGroup);
       root.updateWorldMatrix(true, true);
       const base = root.position.clone().project(camera);
       const mesh = root.getObjectByProperty('isMesh', true);
-      return { visible: root.visible, matrix: root.matrixWorld.toArray(), ndc: base.toArray(),
+      const bounds = new window.THREE.Box3().setFromObject(root.children[0]);
+      const localBounds = new window.THREE.Box3().setFromObject(root.children[0].clone());
+      return { visible: root.visible, bottom: bounds.min.y, table: root.position.y,
+        plateWidth: localBounds.max.x - localBounds.min.x, scale: root.scale.toArray(), matrix: root.matrixWorld.toArray(), ndc: base.toArray(),
         vertices: mesh.geometry.attributes.position.count, map: !!mesh.material.map?.image,
         roughnessMap: !!mesh.material.roughnessMap?.image };
     });
     const first = await snapshot();
+    check('Base do prato repousa na altura do tampo', Math.abs(first.bottom - first.table) < 0.0001);
+    check('Prato conserva os 23,98 cm do GLB do iPhone e escala 1:1', Math.abs(first.plateWidth - 0.2398) < 0.0005 &&
+      first.scale.every(s => s === 1));
     check('QR centraliza a origem do prato na imagem', Math.hypot(...first.ndc.slice(0, 2)) < 0.12, JSON.stringify(first.ndc));
     check('GLB fornecido aparece com a malha e os mapas originais', first.visible && first.vertices === 741105 && first.map && first.roughnessMap);
     await page.evaluate(() => { window.__cover = true; });
@@ -146,6 +166,11 @@ try {
       check('QR coberto, transformação fixa a ' + angle + ' graus', view.visible && JSON.stringify(view.matrix) === locked &&
         view.ndc.every(n => Math.abs(n) <= 1.001));
     }
+    await page.evaluate(() => { window.__height = 0.45; });
+    await page.waitForFunction(() => window.__appliedHeight === 0.45);
+    const lifted = await snapshot();
+    check('Erguer o celular 20 cm mantém o fundo do prato na mesma altura', lifted.visible &&
+      Math.abs(lifted.bottom - first.bottom) < 0.0001 && JSON.stringify(lifted.matrix) === locked);
     check('Android usa a câmera traseira', await page.evaluate(() => window.__direction === 'environment'));
     await page.getByRole('button', { name: 'Sair', exact: true }).tap();
     check('Sair encerra a câmera', await page.evaluate(() => !window.__feed.active));

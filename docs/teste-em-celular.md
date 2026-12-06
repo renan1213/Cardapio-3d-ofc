@@ -7,10 +7,10 @@
 2. Coloque-o plano, com boa iluminação, sem reflexos e sem cobrir a margem branca do QR.
 3. Escaneie o QR, abra a ficha do X-Bacon no Chrome e toque em **Ver na minha mesa**.
 4. Permita o acesso à câmera traseira.
-5. Enquadre o QR inteiro. A tela deve mostrar **QR encontrado** e posicionar o hambúrguer com o pão centralizado sobre o QR.
+5. Enquadre o QR inteiro. Ao reconhecer o QR, o prato deve descer até a mesa e parar com o pão centralizado sobre o código. Erga o telefone alguns centímetros e confira se a base continua na altura da mesa.
 6. Movimente e incline o celular ao redor da mesa, primeiro com o QR visível e depois coberto. O modelo deve acompanhar a perspectiva.
 7. Cubra o QR e complete uma volta de 360°. Compare a posição da base com uma marca no tampo. Aponte para longe e de volta ao prato.
-8. Compare o pão com uma régua (cerca de 11 cm) e o prato (cerca de 24 cm) e observe deriva, tremor e estabilidade.
+8. Compare o prato com uma régua de 24 cm sobre a mesa e com o mesmo prato no iPhone e observe deriva, tremor e estabilidade.
 9. Teste QR diferente, pouca luz, permissão negada, câmera ocupada, rotação retrato/paisagem e botão **Sair**.
 10. Repita em pelo menos dois Androids e anote modelo do aparelho e versão do Chrome.
 

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { takeModel, disposeModel } from './model-assets.js';
-import { addModelLighting } from './model-lighting.js';
-import { estimateMarkerPose, isMenuMarkerValue } from './qr-marker-pose.js';
+import { addModelLighting, createContactShadow } from './model-lighting.js';
+import { isMenuMarkerValue } from './qr-marker-pose.js';
+import { measureQrTable } from './qr-table-placement.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
 
 async function createReader() {
@@ -42,9 +43,12 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   const lifetime = new AbortController();
   const anchor = new THREE.Group();
   anchor.visible = false;
+  const serving = new THREE.Group();
+  anchor.add(serving);
+  let shadow, candidate, settleStart;
   const previousCamera = new THREE.Matrix4();
   let xr, camera, renderer, stream, asset, read, lighting, previousThree;
-  let installed = false, anchored = false, mapped = false, hasPose = false;
+  let installed = false, anchored = false, tracking = false, hasPose = false;
   let scanning = false, nextScan = 0, originEpoch = 0;
   let cameraFrame = false, validPose = false;
   let observer;
@@ -64,6 +68,11 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
     }
     stream?.getTracks().forEach(track => track.stop());
     anchor.removeFromParent();
+    if (shadow) {
+      shadow.material.map.dispose();
+      shadow.material.dispose();
+      shadow.geometry.dispose();
+    }
     if (asset) disposeModel(asset);
     renderer?.dispose();
   }
@@ -76,7 +85,10 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   }
 
   function report() {
+    if (anchor.visible) return;
     if (anchored && asset) {
+      settleStart = performance.now();
+      serving.position.y = 0.012;
       anchor.visible = true;
       update('found', 'Posicionado. Mova o celular para ver de outros ângulos.');
     } else if (anchored) update('loading', 'QR reconhecido. Carregando o hambúrguer…');
@@ -85,26 +97,36 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   async function scan() {
     // As imagens e a pose pertencem ao mesmo quadro, inclusive com um leitor assíncrono.
     const view = camera.matrixWorld.clone();
-    const projection = camera.projectionMatrix.elements.slice();
+    const projection = camera.projectionMatrix.clone();
+    const reliableAtCapture = tracking;
     const epoch = originEpoch;
     scanning = true;
     try {
       const code = await read(canvas);
-      if (!code || lifetime.signal.aborted || epoch !== originEpoch) return;
+      if (lifetime.signal.aborted || epoch !== originEpoch) return;
+      if (!code) { candidate = null; return; }
       if (!isMenuMarkerValue(code.value)) {
+        candidate = null;
         update('wrong', 'Aponte para o QR deste cardápio.');
         return;
       }
-      const { width, height, corners } = code;
-      const pose = estimateMarkerPose({ corners, width, height, intrinsics: {
-        fx: projection[0] * width / 2, fy: projection[5] * height / 2,
-        cx: (1 - projection[8]) * width / 2, cy: (1 + projection[9]) * height / 2,
-      } });
-      if (!pose) return;
-      const cv = ([x, y, z]) => new THREE.Vector3(x, -y, -z);
-      const local = new THREE.Matrix4().makeBasis(cv(pose.r1), cv(pose.r3), cv(pose.r2).negate());
-      local.setPosition(cv(pose.positionCv));
-      local.premultiply(view).decompose(anchor.position, anchor.quaternion, anchor.scale);
+      if (!reliableAtCapture || !tracking) {
+        update('measuring', 'QR reconhecido. Mova o celular um pouco para o lado mantendo o cartão na imagem.');
+        return;
+      }
+      const measurement = measureQrTable(code, view, projection);
+      if (!measurement) {
+        candidate = null;
+        update('measuring', 'Deixe o cartão deitado na mesa e enquadre os quatro cantos.');
+        return;
+      }
+      const previous = candidate;
+      candidate = measurement;
+      if (!previous || previous.position.distanceTo(measurement.position) > 0.012 ||
+        Math.cos(previous.heading - measurement.heading) < 0.98) return;
+      anchor.position.copy(previous.position).lerp(measurement.position, 0.5);
+      anchor.rotation.y = previous.heading + 0.5 * Math.atan2(
+        Math.sin(measurement.heading - previous.heading), Math.cos(measurement.heading - previous.heading));
       anchored = true;
       report();
     } finally { scanning = false; }
@@ -162,33 +184,33 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
           cameraFrame = Boolean(frameStartResult?.cameraTexture && frameStartResult.textureWidth > 1);
           const reality = processCpuResult?.reality;
           const position = reality?.position;
-          validPose = Boolean(reality?.intrinsics && position && Number.isFinite(position.x + position.y + position.z) &&
+          const relocating = anchored && ['INITIALIZING', 'RELOCALIZING'].includes(reality?.trackingReason);
+          validPose = Boolean(!relocating && reality?.intrinsics && position && Number.isFinite(position.x + position.y + position.z) &&
             reality.trackingStatus !== 'NOT_AVAILABLE');
+          const reliable = validPose && reality.trackingStatus === 'NORMAL';
+          if (tracking !== reliable) {
+            tracking = reliable;
+            originEpoch++;
+            candidate = null;
+          }
           if (!validPose) {
             if (hasPose) previousCamera.decompose(camera.position, camera.quaternion, camera.scale);
             camera.updateMatrixWorld();
             return;
           }
           camera.updateMatrixWorld();
-          if (!mapped && reality.trackingStatus === 'NORMAL') {
-            mapped = true;
-            if (hasPose && camera.position.distanceTo(new THREE.Vector3().setFromMatrixPosition(previousCamera)) > 0.25) {
-              // A inicialização métrica pode redefinir a origem da cena.
-              originEpoch++;
-              if (anchored) {
-                anchor.updateMatrix();
-                const adjusted = camera.matrixWorld.clone().multiply(previousCamera.clone().invert()).multiply(anchor.matrix);
-                adjusted.decompose(anchor.position, anchor.quaternion, anchor.scale);
-              }
-            }
-          }
           hasPose = true;
           previousCamera.copy(camera.matrixWorld);
           lighting?.(reality.lighting?.exposure);
         },
         onRender: () => {
+          if (settleStart !== undefined) {
+            const remaining = Math.max(0, 1 - (performance.now() - settleStart) / 200);
+            serving.position.y = 0.012 * remaining * remaining;
+            if (remaining === 0) settleStart = undefined;
+          }
           if (!cameraFrame || !validPose || anchored || scanning || performance.now() < nextScan) return;
-          nextScan = performance.now() + 150;
+          nextScan = performance.now() + (candidate ? 60 : 120);
           void scan().catch(fail);
         },
       },
@@ -202,7 +224,14 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   void takeModel(glbUrl, lifetime.signal).then(model => {
     if (lifetime.signal.aborted) return disposeModel(model);
     asset = model;
-    anchor.add(model.scene);
+    const bounds = new THREE.Box3().setFromObject(model.scene);
+    serving.add(model.scene);
+    shadow = createContactShadow(bounds.getSize(new THREE.Vector3()));
+    if (shadow) {
+      const center = bounds.getCenter(new THREE.Vector3());
+      shadow.position.set(center.x, 0.0002, center.z);
+      anchor.add(shadow);
+    }
     report();
   }).catch(() => fail(new Error('Não foi possível carregar o modelo 3D. Confira a conexão e tente novamente.')));
   void boot().catch(fail);
