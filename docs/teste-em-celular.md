@@ -27,9 +27,9 @@
 ## Checklist — Android
 
 1. Abra o cardápio em HTTPS no Chrome e toque em **Ver na minha mesa** no card do X-Bacon. Repita pela ficha.
-   - A câmera traseira deve ocupar a tela e ficar visível por trás da prévia translúcida no centro. O botão **Colocar na mesa** fica indisponível enquanto o 8th Wall calibra.
-2. Aponte o centro da câmera para um ponto reconhecível de uma mesa iluminada e com textura. Mova o aparelho devagar até o botão **Colocar na mesa** ficar disponível e toque nele.
-   - Compare o ponto escolhido com o apoio do GLB. Confira que a prévia desaparece e que o produto tem uma sombra de contato e o tamanho aproximado de 12 cm de largura por 9 cm de altura.
+   - A câmera traseira deve ocupar a tela e ficar visível por trás da prévia translúcida. Ao pegar a prévia, o modelo deve acompanhar o dedo.
+2. Aponte para uma mesa iluminada e com textura e arraste o produto até um ponto reconhecível. Solte quando o produto aparecer apoiado sobre a mesa.
+   - Compare o ponto escolhido com a base do GLB. Confira a sombra de contato e o tamanho aproximado de 12 cm de largura por 9 cm de altura. Arraste novamente para confirmar que ele pode ser reposicionado e confira que soltar fora de um apoio preserva o último ponto válido.
 3. Mova o telefone para os lados, aproxime-se e ande em volta da mesa. Compare a posição do produto com a marca inicial.
    - Registre deslocamento, tremor ou mudança de escala. Gire também o telefone para conferir o alinhamento com a imagem.
 4. Cubra a lente brevemente e volte à mesma área. Confira se o produto some durante a perda e reaparece no ponto anterior quando o mapa é recuperado.

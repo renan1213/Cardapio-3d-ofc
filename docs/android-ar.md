@@ -4,9 +4,9 @@
 
 ## Posicionamento e recuperação
 
-1. O cardápio carrega o GLB em paralelo ao motor. Assim que a câmera e o modelo estiverem prontos, o produto aparece como uma prévia 3D clara e translúcida no centro da imagem. O XR Engine calibra o SLAM em escala absoluta enquanto o cliente aponta para a mesa e move o celular devagar.
-2. Com rastreamento normal, o cardápio projeta um raio a partir do centro da câmera e estima a altura de uma região horizontal com pontos 3D reunidos a partir de quadros recentes do SLAM. A interseção precisa ficar no interior de uma área sustentada por pelo menos quatro pontos separados, sem indícios concorrentes de apoio ou de um ponto à frente. O botão **Colocar na mesa** fica disponível quando a mira encontra esse apoio.
-3. O botão confirma o ponto pela pose mais recente. O modelo passa da prévia para o apoio, com os materiais originais, escala física e uma sombra suave de contato. A orientação inicial fica voltada para o cliente. Depois do posicionamento, mover a câmera preserva a âncora.
+1. O cardápio carrega o GLB em paralelo ao motor. Assim que a câmera e o modelo estiverem prontos, o produto aparece como uma prévia 3D translúcida. O cliente pega o produto com o dedo e arrasta. A prévia acompanha o gesto enquanto o XR Engine calibra ou quando ainda falta apoio.
+2. Com rastreamento normal, o cardápio projeta um raio pela posição da base arrastada, preservando a distância entre o dedo e a base. A altura vem dos pontos 3D reunidos em quadros recentes do SLAM. São necessários pelo menos quatro pontos separados em volta da posição, sem indícios concorrentes de apoio ou de um ponto à frente.
+3. Ao encontrar apoio durante o arraste, o produto aparece em escala física, com os materiais originais e uma sombra de contato. Soltar o dedo confirma a posição pela pose mais recente. O cliente pode pegar de novo e arrastar para outro ponto. Se o gesto for interrompido ou o produto for solto fora de um apoio, a posição anterior é preservada quando já havia uma âncora.
 4. Com rastreamento limitado, o produto fica oculto. Ele reaparece na mesma transformação quando o motor volta ao rastreamento normal e pelo menos três pontos com os mesmos IDs mantêm coordenadas próximas no mapa. Quando isso não acontece, o aviso orienta a apontar novamente para a região original. Sair e abrir de novo inicia um mapa novo.
 
 O aplicativo estima um apoio horizontal, sem classificação semântica de mesa. Vidro, superfícies lisas, pouca luz, reflexos, movimento rápido e regiões com apoios sobrepostos podem impedir o posicionamento. Deriva, precisão métrica e recuperação dependem do aparelho e das condições de rastreamento.
@@ -35,4 +35,4 @@ A distribuição mantém o aviso de autoria, o copyright e a licença originais 
 - `npm test` valida a integração, a geometria do posicionamento, os arquivos oficiais servidos e os hashes do fluxo Quick Look.
 - `npm run build && npm run test:android:browser` cobre a experiência no Chromium com câmera virtual de teste, o carregamento e o desenho do GLB real, o encerramento da câmera e a configuração do Quick Look. Os testes de posicionamento e recuperação usam poses e pontos de teste. O script usa Playwright quando disponível.
 - O [roteiro de teste em celular](teste-em-celular.md) cobre a câmera física, o SLAM e o Quick Look nativo.
-- No Android, a tela mostra a orientação, **Colocar na mesa** enquanto há prévia e a opção de sair. Detalhes técnicos de falhas ficam no console do navegador.
+- No Android, a tela mostra a orientação do gesto e a opção de sair. Detalhes técnicos de falhas ficam no console do navegador.
