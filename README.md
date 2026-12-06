@@ -170,4 +170,4 @@ docs/
 - `docs/3d-production-workflow.md` — pipeline de produção dos modelos.
 - `docs/image-licenses.md` — licenças das fotografias demonstrativas.
 - `docs/model-licenses.md` — licença do modelo 3D piloto.
-- `docs/teste-em-celular.md` — checklist de teste de AR e vídeo em aparelho real.
+- `docs/teste-em-celular.md` — checklist de teste de AR em aparelho real.
