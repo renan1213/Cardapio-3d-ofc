@@ -69,6 +69,7 @@
   inset: auto 0 max(1.25rem, env(safe-area-inset-bottom));
   display: grid;
   justify-items: center;
+  gap: 0.625rem;
   margin-inline: auto;
   width: min(calc(100% - 2rem), 22rem);
   pointer-events: none;
@@ -84,6 +85,84 @@
   font-size: 0.875rem;
   line-height: 1.4;
   text-align: center;
+}
+
+.android-ar__confirm-row,
+.android-ar__tools {
+  display: flex;
+  align-items: stretch;
+  gap: 0.375rem;
+  pointer-events: auto;
+}
+
+.android-ar__confirm,
+.android-ar__cancel,
+.android-ar__tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.android-ar__confirm {
+  min-height: 48px;
+  padding-inline: 1rem;
+  background: var(--orange-2);
+  color: var(--on-orange);
+  letter-spacing: 0.025em;
+}
+
+.android-ar__confirm:disabled,
+.android-ar__cancel {
+  border-color: rgb(255 255 255 / 40%);
+  background: rgb(22 15 10 / 88%);
+  color: #fff5ea;
+}
+
+.android-ar__confirm:disabled {
+  cursor: default;
+}
+
+.android-ar__confirm .icon,
+.android-ar__tools .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+
+.android-ar__tools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  padding: 0.25rem;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 0.875rem;
+  background: rgb(22 15 10 / 90%);
+}
+
+.android-ar__tools button {
+  padding-inline: 0.25rem;
+  background: transparent;
+  color: #fff5ea;
+  font-size: 0.75rem;
+}
+
+.android-ar__tools button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.android-ar[data-ar-state="placed"] .android-ar__status {
+  color: #ffbb83;
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.035em;
 }
 
 .android-ar[data-ar-state="error"] .android-ar__view {

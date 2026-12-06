@@ -70,6 +70,18 @@ async function state(page, value) {
   });
 }
 const exit = (page) => page.getByRole('button', { name: 'Sair', exact: true }).tap();
+const confirm = (page) => page.getByRole('button', { name: 'DEIXAR NA MESA', exact: true });
+
+async function grabPoint(page) {
+  return page.evaluate(() => {
+    const { scene, camera } = window.XR8.Threejs.xrScene();
+    const model = scene.children.find((child) => child.isGroup).children.find((child) => child.isGroup);
+    const t = window.THREE;
+    model.updateWorldMatrix(true, true);
+    const point = new t.Box3().setFromObject(model).getCenter(new t.Vector3()).project(camera);
+    return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
+  });
+}
 
 async function touchDrag(page, from, to, whileHeld, release = 'touchEnd') {
   const canvas = await page.locator('.android-ar__camera').boundingBox();
@@ -133,14 +145,14 @@ async function cameraFrames(page) {
   });
 }
 
-async function burgerVisibleAt(page, heightFraction, translucent = false) {
-  return page.evaluate(async ({ heightFraction, translucent }) => {
+async function burgerVisible(page, point, startTracking = false) {
+  return page.evaluate(async ({ point, startTracking }) => {
     const name = 'test-burger-render';
     const gl = window.XR8.Threejs.xrScene().renderer.getContext();
-    const width = 60;
-    const height = 100;
+    const width = 150;
+    const height = 210;
     const pixels = new Uint8Array(width * height * 4);
-    const background = new Uint8Array(4);
+    const anchor = window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup);
     let timer;
     try {
       return await new Promise((resolve) => {
@@ -148,27 +160,24 @@ async function burgerVisibleAt(page, heightFraction, translucent = false) {
         window.XR8.addCameraPipelineModule({
           name,
           onRender() {
-            gl.readPixels(Math.floor(gl.drawingBufferWidth * 0.2), Math.floor(gl.drawingBufferHeight * heightFraction),
-              1, 1, gl.RGBA, gl.UNSIGNED_BYTE, background);
-            gl.readPixels(Math.floor(gl.drawingBufferWidth / 2) - width / 2,
-              Math.floor(gl.drawingBufferHeight * heightFraction) - height / 2,
+            if (!anchor.visible) return;
+            gl.readPixels(Math.floor(gl.drawingBufferWidth * point.x) - width / 2,
+              Math.floor(gl.drawingBufferHeight * (1 - point.y)) - height / 2,
               width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
             let burgerPixels = 0;
             for (let i = 0; i < pixels.length; i += 4) {
-              const matches = translucent
-                ? pixels[i] > background[0] + 12 && pixels[i + 1] > background[1] * 0.65
-                : pixels[i] > pixels[i + 1] + 20;
-              if (pixels[i + 3] > 0 && matches) burgerPixels++;
+              if (pixels[i + 3] > 0 && pixels[i] > pixels[i + 1] + 20) burgerPixels++;
             }
-            if (burgerPixels > 100) resolve(true);
+            resolve(burgerPixels > 100);
           },
         });
+        if (startTracking) window.__tracking = 'NORMAL';
       });
     } finally {
       clearTimeout(timer);
       window.XR8.removeCameraPipelineModule(name);
     }
-  }, { heightFraction, translucent });
+  }, { point, startTracking });
 }
 
 async function captureFixture(deny = false) {
@@ -254,8 +263,8 @@ function renderingFixture() {
       const camera = new t.PerspectiveCamera(55, 390 / 844, 0.01, 15);
       camera.position.set(0, 1.35, 0.55);
       camera.lookAt(0, 0.78, 0);
-      const points = [-0.055, 0, 0.055].flatMap((x, i) =>
-        [-0.055, 0, 0.055].map((z, j) => ({ id: i * 3 + j, position: { x, y: 0.78, z } })));
+      const grid = [-0.11, -0.055, 0, 0.055, 0.11];
+      const points = grid.flatMap((x, i) => grid.map((z, j) => ({ id: i * grid.length + j, position: { x, y: 0.78, z } })));
       session.onUpdate = (args) => {
         const sceneCamera = window.XR8.Threejs.xrScene().camera;
         sceneCamera.position.copy(camera.position);
@@ -263,13 +272,13 @@ function renderingFixture() {
         sceneCamera.projectionMatrix.copy(camera.projectionMatrix);
         sceneCamera.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
         const normal = window.__tracking === 'NORMAL';
-        const batch = Math.floor(performance.now() / 220) % 3;
+        const batch = Math.floor(performance.now() / 160) % grid.length;
         onUpdate({ ...args, processCpuResult: { reality: {
           position: camera.position,
           intrinsics: camera.projectionMatrix.elements,
           trackingStatus: normal ? 'NORMAL' : 'LIMITED',
           trackingReason: normal ? 'UNSPECIFIED' : window.__tracking,
-          worldPoints: normal ? points.slice(batch * 3, batch * 3 + 3) : [],
+          worldPoints: normal ? points.slice(batch * grid.length, (batch + 1) * grid.length) : [],
         } } });
       };
       addModules(modules);
@@ -290,8 +299,13 @@ try {
       await route.continue();
     }, { times: 1 });
     for (const selector of [cardAr, sheetAr]) {
-      if (selector === sheetAr) await page.locator('.card [data-details="x-bacon"]').tap();
       const glb = page.waitForResponse((r) => new URL(r.url()).pathname === '/models/x-bacon/model.glb');
+      if (selector === sheetAr) {
+        await page.locator('.card [data-details="x-bacon"]').tap();
+        await glb;
+        check('A ficha prepara o GLB antes de abrir a câmera', await page.evaluate(() =>
+          window.__stream?.getTracks().every((track) => track.readyState === 'ended')));
+      }
       await page.locator(selector).tap();
       const modelResponse = await glb;
       check('Android recebe o GLB versionado do X-Bacon', modelResponse.ok() && modelResponse.url().endsWith('/model.glb?v=2'));
@@ -302,7 +316,6 @@ try {
         document.fullscreenElement?.matches('.android-ar__view') &&
         getComputedStyle(document.querySelector('#app')).visibility === 'hidden' &&
         getComputedStyle(document.querySelector('[vw]')).visibility === 'hidden' &&
-        document.querySelectorAll('.android-ar button').length === 1 &&
         !document.querySelector('.viewer.is-open')));
       check('O XR8 recebe uma origem inicial com altura positiva', await page.evaluate(() =>
         window.__cameraOrigins.length > 0 && window.__cameraOrigins.at(-1) > 0));
@@ -326,6 +339,8 @@ try {
     check('Motor e módulo SLAM vieram da origem do cardápio', ['xr.js', 'xr-slam.js'].every((file) =>
       requests.includes('/external/8thwall/1.0.0/' + file)));
     check('O GLB começa a carregar antes de o SLAM terminar de baixar', Boolean(await modelRequest));
+    check('As duas sessões reutilizam o respectivo GLB preparado sem duplicar pedidos',
+      requests.filter((url) => url === '/models/x-bacon/model.glb').length === 2);
     check('Android com o binário oficial sem erros JavaScript', errors.length === 0, errors.join(' | '));
     await context.close();
   }
@@ -351,34 +366,41 @@ try {
     const { page, context, errors } = await newPage(ANDROID_UA, {
       content: `(${captureFixture})(); (${renderingFixture})();`,
     });
-    const camera = page.locator('.android-ar__camera');
     const hint = page.locator('.android-ar__status');
     await page.locator(cardAr).tap();
     await state(page, 'scanning');
-    check('O GLB claro aparece no centro com a câmera visível através dele', await burgerVisibleAt(page, 0.5, true));
-    check('A tela de RA tem só o botão de sair e nenhuma mira', await page.evaluate(() =>
-      !document.querySelector('.android-ar__aim, .android-ar__place') && document.querySelectorAll('.android-ar button').length === 1));
-    await camera.tap();
-    await state(page, 'scanning');
-    check('Em calibração, o app orienta o gesto e o movimento', /Arraste.*devagar/.test(await hint.textContent()));
+    check('Em calibração, o modelo aguarda apoio e a confirmação fica desativada', (await confirm(page).isDisabled()) &&
+      await page.evaluate(() => !window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup).visible));
+    check('Em calibração, o app dá uma orientação curta', /mesa.*devagar/.test(await hint.textContent()));
     await page.evaluate(() => { window.__tracking = 'NOT_ENOUGH_TEXTURE'; });
     await page.waitForFunction(() => document.querySelector('.android-ar__status').textContent.includes('guardanapo'));
     check('O motivo do rastreamento limitado atualiza a orientação', /com textura/.test(await hint.textContent()));
 
-    await page.evaluate(() => { window.__tracking = 'NORMAL'; });
+    check('O primeiro quadro com apoio já renderiza as cores do GLB original',
+      await burgerVisible(page, { x: 0.5, y: 0.46 }, true));
     await state(page, 'preview');
-    await camera.tap();
+    const from = await grabPoint(page);
+    await touchDrag(page, from, { x: from.x + 0.10, y: from.y }, () => state(page, 'dragging'));
     await state(page, 'preview');
-    await touchDrag(page, { x: 0.5, y: 0.5 }, { x: 0.54, y: 0.445 }, () => state(page, 'dragging'));
+    check('Soltar escolhe o ponto, sem confirmar o hambúrguer', await confirm(page).isEnabled());
+    await confirm(page).tap();
     await state(page, 'placed');
-    check('Pontos de quadros diferentes sustentam a posição e o GLB aparece no WebGL', await burgerVisibleAt(page, 0.54));
-    check('O GLB opaco recebe sombra no ponto arrastado fora do centro', await page.evaluate(() => {
+    const rendered = await page.evaluate(() => {
       const anchor = window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup);
       const model = anchor.children.find((child) => child.isGroup);
       const shadow = anchor.children.find((child) => child.geometry?.type === 'PlaneGeometry');
-      return anchor.visible && anchor.position.x > 0.005 && Math.abs(anchor.position.y - 0.78) < 0.001 &&
-        model?.getObjectByProperty('isMesh', true)?.material.opacity === 1 && shadow?.material.transparent;
-    }));
+      const mesh = model?.getObjectByProperty('isMesh', true);
+      const t = window.THREE;
+      const localWidth = new t.Box3().setFromObject(model.clone()).getSize(new t.Vector3()).x;
+      return {
+        visible: anchor.visible, x: anchor.position.x, y: anchor.position.y,
+        width: localWidth * anchor.scale.x, opacity: mesh.material.opacity,
+        hasTexture: Boolean(mesh.material.map?.image), shadow: Boolean(shadow?.material.transparent),
+      };
+    });
+    check('O GLB opaco recebe sombra e mede 11,9 cm no ponto arrastado', rendered.visible &&
+      rendered.x > 0.005 && Math.abs(rendered.y - 0.78) < 0.001 && Math.abs(rendered.width - 0.119) < 0.001 &&
+      rendered.opacity === 1 && rendered.hasTexture && rendered.shadow, JSON.stringify(rendered));
     await exit(page);
     check('Fluxo com GLB renderizado sem erros JavaScript', errors.length === 0, errors.join(' | '));
     await context.close();
@@ -407,6 +429,27 @@ try {
     await context.close();
   }
 
+  {
+    const { page, context } = await newPage(ANDROID_UA, captureFixture);
+    const glb = fs.readFileSync(path.join(dist, 'models/x-bacon/model.glb'));
+    const jsonLength = glb.readUInt32LE(12);
+    const json = JSON.parse(glb.subarray(20, 20 + jsonLength).toString());
+    const material = json.materials.find((item) => item.pbrMetallicRoughness?.baseColorTexture);
+    const colorTexture = json.textures[material.pbrMetallicRoughness.baseColorTexture.index];
+    const image = json.bufferViews[json.images[colorTexture.source].bufferView];
+    const start = 28 + jsonLength + (image.byteOffset || 0);
+    glb.fill(0, start, start + image.byteLength);
+    await page.route((u) => u.pathname === '/models/x-bacon/model.glb', (route) =>
+      route.fulfill({ body: glb, contentType: 'model/gltf-binary' }));
+    await page.locator(cardAr).tap();
+    await state(page, 'error');
+    check('Textura original corrompida encerra a sessão antes de exibir o GLB', await page.evaluate(() =>
+      document.querySelector('.android-ar__status').textContent.includes('modelo 3D') &&
+      (!window.__stream || window.__stream.getTracks().every((track) => track.readyState === 'ended'))));
+    await exit(page);
+    await context.close();
+  }
+
   // Pontos e poses controlados para verificar a lógica do app em dist/.
   {
     const { page, context } = await newPage(ANDROID_UA, () => {
@@ -420,15 +463,7 @@ try {
         phase: 'no-points',
         inspect: () => {
           const anchor = fixture.view.scene.children.find((child) => child.isGroup);
-          return { visible: anchor?.visible, pos: anchor?.position.toArray(), yaw: anchor?.rotation.y };
-        },
-        grabPoint: () => {
-          const { camera, scene } = fixture.view;
-          const model = scene.children.find((child) => child.isGroup).children.find((child) => child.isGroup);
-          const t = window.THREE;
-          model.updateWorldMatrix(true, true);
-          const point = new t.Box3().setFromObject(model).getCenter(new t.Vector3()).project(camera);
-          return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
+          return { visible: anchor?.visible, pos: anchor?.position.toArray(), yaw: anchor?.rotation.y, scale: anchor?.scale.toArray() };
         },
         cleaned: () => rendererDisposed && !module && !window.THREE,
       };
@@ -447,7 +482,10 @@ try {
           const camera = new t.PerspectiveCamera(55, canvas.clientWidth / canvas.clientHeight, 0.01, 15);
           fixture.view = {
             camera, scene: new t.Scene(),
-            renderer: { dispose() { rendererDisposed = true; }, setSize() {} },
+            renderer: {
+              capabilities: { getMaxAnisotropy: () => 4 },
+              dispose() { rendererDisposed = true; }, setSize() {}, compile() {}, initTexture() {},
+            },
           };
           module.onStart();
           function tick() {
@@ -473,30 +511,52 @@ try {
     });
     const arCamera = page.locator('.android-ar__camera');
     await page.locator(cardAr).tap();
-    await state(page, 'preview');
+    await state(page, 'seeking');
     await touchDrag(page, { x: 0.08, y: 0.25 }, { x: 0.6, y: 0.55 });
-    await state(page, 'preview');
-    await touchDrag(page, { x: 0.5, y: 0.5 }, { x: 0.65, y: 0.62 }, () => state(page, 'seeking'));
-    check('Arrastar sem apoio move a prévia sem criar uma âncora', await page.evaluate(() => !window.__fixture.inspect().visible));
+    check('Sem apoio, o modelo fica oculto e o botão fica desativado', await confirm(page).isDisabled() &&
+      await page.evaluate(() => !window.__fixture.inspect().visible));
 
     await page.evaluate(() => { window.__fixture.phase = 'surface'; });
-    await touchDrag(page, { x: 0.65, y: 0.62 }, { x: 0.51, y: 0.445 }, () => state(page, 'dragging'));
+    await state(page, 'preview');
+    await confirm(page).click();
     await state(page, 'placed');
-    const firstAnchor = await page.evaluate(() => window.__fixture.inspect());
-    check('Soltar confirma a altura medida da mesa', firstAnchor.visible && Math.abs(firstAnchor.pos[1] - 0.78) < 0.001);
+    const initial = await page.evaluate(() => window.__fixture.inspect());
+    check('Confirmar fixa a altura medida da mesa', initial.visible && Math.abs(initial.pos[1] - 0.78) < 0.001);
+    check('Confirmação mostra o status e os controles', await page.getByText('HAMBÚRGUER POSICIONADO!', { exact: true }).isVisible());
+    await page.getByRole('button', { name: 'Girar', exact: true }).click();
+    await page.getByRole('button', { name: 'Maior', exact: true }).click();
+    await page.getByRole('button', { name: 'Maior', exact: true }).click();
+    const adjusted = await page.evaluate(() => window.__fixture.inspect());
+    check('Girar e redimensionar preservam o ponto de apoio e a escala é uniforme',
+      JSON.stringify(adjusted.pos) === JSON.stringify(initial.pos) && Math.abs(adjusted.yaw - initial.yaw - Math.PI / 6) < 0.001 &&
+      adjusted.scale.every((scale) => Math.abs(scale / initial.scale[0] - 1.2) < 0.001) &&
+      await page.getByRole('button', { name: 'Maior', exact: true }).isDisabled());
+    await page.getByRole('button', { name: 'Menor', exact: true }).click();
+    check('Menor reduz em dez por cento do tamanho natural', await page.evaluate((initialScale) =>
+      Math.abs(window.__fixture.inspect().scale[0] / initialScale - 1.1) < 0.001, initial.scale[0]));
 
-    let from = await page.evaluate(() => window.__fixture.grabPoint());
+    await page.getByRole('button', { name: 'Mover', exact: true }).click();
+    await state(page, 'preview');
+    let from = await grabPoint(page);
     await touchDrag(page, from, { x: from.x + 0.12, y: from.y }, () => state(page, 'dragging'));
+    await state(page, 'preview');
+    await confirm(page).click();
     await state(page, 'placed');
     const anchor = await page.evaluate(() => window.__fixture.inspect());
-    check('É possível pegar e arrastar novamente para outro ponto medido', anchor.pos[0] > firstAnchor.pos[0] + 0.02);
-    from = await page.evaluate(() => window.__fixture.grabPoint());
+    check('Mover reposiciona sem alterar a rotação escolhida', anchor.pos[0] > initial.pos[0] + 0.02 && anchor.yaw === adjusted.yaw);
+    await page.getByRole('button', { name: 'Mover', exact: true }).click();
+    await state(page, 'preview');
+    from = await grabPoint(page);
     await touchDrag(page, from, { x: 0.94, y: 0.8 }, () => state(page, 'seeking'));
-    await state(page, 'placed');
+    await state(page, 'preview');
     check('Soltar fora do apoio restaura a posição anterior', JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
     await touchDrag(page, from, { x: from.x - 0.1, y: from.y }, () => state(page, 'dragging'), 'touchCancel');
+    await state(page, 'preview');
+    await touchDrag(page, from, { x: from.x - 0.1, y: from.y }, () => state(page, 'dragging'));
+    await state(page, 'preview');
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await state(page, 'placed');
-    check('O cancelamento do toque preserva a posição anterior', JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
+    check('Cancelar o reposicionamento restaura a âncora confirmada', JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
 
     await page.evaluate(() => { window.__fixture.phase = 'moving'; });
     await arCamera.tap({ position: { x: 130, y: 440 } });

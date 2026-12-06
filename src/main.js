@@ -6,7 +6,7 @@ import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig } from './lib/ar-viewer.js';
-import { androidArButtonHtml, openAndroidAr } from './lib/android-8thwall.js';
+import { androidArButtonHtml, openAndroidAr, preloadAndroidAr, preloadVisibleAndroidAr } from './lib/android-8thwall.js';
 import { initVLibras } from './lib/vlibras.js';
 
 const android = isAndroid();
@@ -265,6 +265,7 @@ function renderMenu() {
   }
 
   if (!list.length) {
+    if (android) preloadVisibleAndroidAr();
     menuBody.innerHTML = `
       <div class="empty">
         ${ICONS.search}
@@ -294,6 +295,11 @@ function renderMenu() {
     .join('');
 
   markLoadedImages(menuBody);
+  if (android) {
+    const button = $('[data-android-ar]', menuBody);
+    const product = list.find((item) => item.id === button?.dataset.androidAr);
+    preloadVisibleAndroidAr(button, product && modelConfig(product).glb);
+  }
 }
 
 function markLoadedImages(scope) {
@@ -333,7 +339,7 @@ function detailsHtml(item) {
         ? `<div class="sheet__ar">
             ${android
               ? `${androidArButtonHtml(item)}
-            <p class="sheet__ar-note">Arraste o hambúrguer e solte onde quer colocá-lo na mesa.</p>`
+            <p class="sheet__ar-note">Escolha o ponto e confirme em Deixar na mesa.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
             <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
@@ -356,6 +362,7 @@ function openDetails(id, trigger) {
   state.lastFocus = trigger || document.activeElement;
   modalContent.innerHTML = detailsHtml(item);
   state.detailsItem = item;
+  if (android && hasModel(item)) preloadAndroidAr(modelConfig(item).glb, true);
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   modal.removeAttribute('inert');
