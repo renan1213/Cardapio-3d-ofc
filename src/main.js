@@ -5,8 +5,7 @@ import { ICONS } from './lib/icons.js';
 import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
-import { initArViewer, hasModel, modelConfig } from './lib/ar-viewer.js';
-import { qrArButtonHtml, openQrMarkerAr, preloadQrMarkerModel, preloadVisibleQrMarkerAr } from './lib/qr-marker-ar.js';
+import { initArViewer, hasModel, modelConfig, sceneViewerIntent, sceneViewerButtonHtml } from './lib/ar-viewer.js';
 import { initVLibras } from './lib/vlibras.js';
 
 const android = isAndroid();
@@ -229,7 +228,7 @@ function cardHtml(item, index) {
           : ''}
         ${android && hasModel(item)
           ? `<div class="card__actions">
-              ${qrArButtonHtml(item)}
+              ${sceneViewerButtonHtml(item)}
               <button class="btn btn--outline btn--block" type="button" data-details="${esc(item.id)}">
                 Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
               </button>
@@ -294,11 +293,6 @@ function renderMenu() {
     .join('');
 
   markLoadedImages(menuBody);
-  if (android) {
-    const button = $('[data-qr-marker-ar]', menuBody);
-    const product = list.find((item) => item.id === button?.dataset.qrMarkerAr);
-    preloadVisibleQrMarkerAr(button, product && modelConfig(product).glb);
-  }
 }
 
 function markLoadedImages(scope) {
@@ -337,11 +331,11 @@ function detailsHtml(item) {
       ${with3d
         ? `<div class="sheet__ar">
             ${android
-              ? `${qrArButtonHtml(item)}
-            <p class="sheet__ar-note">Aponte para o QR Code do cartão de mesa de 10 × 10 cm. O hambúrguer aparece ao lado do cartão e acompanha o código enquanto ele estiver visível.</p>`
+              ? `${sceneViewerButtonHtml(item)}
+            <p class="sheet__ar-note">Depois de tocar, mova o celular devagar até o Scene Viewer reconhecer a mesa. Toque uma vez na superfície para colocar o hambúrguer. Depois, caminhe ao redor: não precisa manter o QR na câmera.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
-            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">No Android, abra no Chrome e aponte para o QR Code de 10 × 10 cm da mesa. No iPhone, abra no Safari para usar o Quick Look.</p>
-            ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">No iPhone, abra no Safari para usar o Quick Look e posicionar o produto na mesa.</p>`}
+            ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Este aparelho não conseguiu iniciar a RA nativa. Verifique se ele é compatível com ARCore e se o Google Play Services para RA está instalado e atualizado. Você não precisa de uma conta Vercel para usar o cardápio.</p>` : ''}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
         : ''}
@@ -361,7 +355,6 @@ function openDetails(id, trigger) {
   state.lastFocus = trigger || document.activeElement;
   modalContent.innerHTML = detailsHtml(item);
   state.detailsItem = item;
-  if (android && hasModel(item)) preloadQrMarkerModel(modelConfig(item).glb);
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   modal.removeAttribute('inert');
@@ -445,10 +438,10 @@ document.addEventListener('click', (event) => {
   const details = event.target.closest('[data-details]');
   if (details) return openDetails(details.dataset.details, details);
 
-  const androidButton = android ? event.target.closest('[data-qr-marker-ar]') : null;
-  if (androidButton) {
-    const product = items.find((entry) => entry.id === androidButton.dataset.qrMarkerAr);
-    if (hasModel(product)) openQrMarkerAr({ product, glbUrl: modelConfig(product).glb, trigger: androidButton, onUnavailable: toast });
+  const sceneViewerButton = android ? event.target.closest('[data-scene-viewer]') : null;
+  if (sceneViewerButton) {
+    const product = items.find((entry) => entry.id === sceneViewerButton.dataset.sceneViewer);
+    if (hasModel(product)) window.location.href = sceneViewerIntent(product);
     return;
   }
 

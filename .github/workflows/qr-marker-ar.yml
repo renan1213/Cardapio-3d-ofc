@@ -1,9 +1,9 @@
-name: Android QR AR validation
+name: Android ARCore Scene Viewer validation
 
 on:
   push:
     branches:
-      - chatgpt/analise-e-modificacoes
+      - chatgpt/arcore-mesa-fixo
   pull_request:
     branches:
       - main

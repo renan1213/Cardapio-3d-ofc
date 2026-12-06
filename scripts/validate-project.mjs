@@ -323,24 +323,23 @@ for (const term of ['bellagio', 'nonna', 'restaurants']) {
 
 const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
 const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf8');
-const qrJs = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-ar.js'), 'utf8');
-const qrSession = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-ar-session.js'), 'utf8');
-const poseJs = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-pose.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
-ok(mainJs.includes("from './lib/qr-marker-ar.js'") && mainJs.includes('data-qr-marker-ar'), 'main.js: botão Android com QR ausente');
-ok(mainJs.includes('openQrMarkerAr') && mainJs.includes('dataset.qrMarkerAr'), 'main.js: evento do botão QR não conectado');
-ok(!mainJs.includes('android-8thwall') && !mainJs.includes('openAndroidAr'), 'main.js: fluxo antigo do Android ainda está ativo');
-ok(qrJs.includes('startQrMarkerAr') && qrJs.includes('Aponte para o QR Code'), 'QR AR: interface e sessão não integradas');
-ok(qrSession.includes('BarcodeDetector') && qrSession.includes('detector.detect(video)'), 'QR AR: leitor nativo de QR ausente');
-ok(qrSession.includes("facingMode: { ideal: 'environment' }"), 'QR AR: câmera traseira não configurada');
-ok(qrSession.includes('estimateMarkerPose') && qrSession.includes('modelRoot.visible = false'), 'QR AR: pose ou ocultação ao perder marcador ausente');
-ok(qrSession.includes('function renderFrame') && qrSession.includes('function boot'), 'QR AR: loop de câmera ou inicialização incompletos');
-ok(poseJs.includes('cardapio-3d-sable.vercel.app') && poseJs.includes('QR_TILE_SIZE_CM = 7.43'), 'QR AR: URL ou medida física do cartão incorreta');
-ok(arJs.includes("import('@google/model-viewer')") && /ar-modes',\s*'quick-look'/.test(arJs), 'iPhone: Quick Look não configurado');
+ok(mainJs.includes("sceneViewerButtonHtml") && mainJs.includes("sceneViewerIntent"), 'main.js: Scene Viewer nao conectado');
+ok(mainJs.includes('data-scene-viewer') && mainJs.includes('dataset.sceneViewer'), 'main.js: botao Android Scene Viewer ausente');
+ok(mainJs.includes('window.location.href = sceneViewerIntent(product)'), 'main.js: intent Android nao acionado');
+ok(!mainJs.includes('qr-marker-ar') && !mainJs.includes('openQrMarkerAr'), 'main.js: rastreador QR antigo ainda ativo');
+ok(arJs.includes('package=com.google.ar.core') && arJs.includes("mode: 'ar_only'") && arJs.includes("resizable: 'false'"), 'Android: intent ARCore ou escala fixa incorreta');
+ok(arJs.includes('S.browser_fallback_url=') && arJs.includes('ar-indisponivel'), 'Android: fallback sem ARCore ausente');
+ok(arJs.includes("import('@google/model-viewer')") && arJs.includes("mv.setAttribute('ar-modes', 'quick-look')"), 'iPhone: Quick Look nao configurado');
 ok(css.includes('prefers-reduced-motion'), 'style.css: prefers-reduced-motion ausente');
 const qrManifest = readJson(path.join(pub, 'qr', 'qr-manifest.json'));
-ok(qrManifest?.url === 'https://cardapio-3d-sable.vercel.app/', 'QR: manifesto precisa apontar para o cardápio publicado');
-ok(qrManifest?.stickerSizeCm === 10 && Math.abs(qrManifest?.markerCodeSizeCm - 5.82) < 0.02, 'QR: dimensões do cartão de mesa incorretas');
+ok(qrManifest?.url === 'https://cardapio-3d-sable.vercel.app/', 'QR: URL de producao incorreta');
+ok(qrManifest?.stickerSizeCm === 10 && Math.abs(qrManifest?.qrActiveSizeCm - 5.82) < 0.02, 'QR: dimensoes do cartao incorretas');
+const menuData = readJson(path.join(root, 'src', 'data', 'menu.json'));
+const xBacon = menuData?.items?.find((item) => item.id === 'x-bacon');
+ok(xBacon?.model3d?.realSizeCm?.width === 11.9 && xBacon?.model3d?.realSizeCm?.height === 9.4 && xBacon?.model3d?.realSizeCm?.depth === 11.7, 'X-Bacon: dimensoes fisicas cadastradas incorretas');
+ok(xBacon?.model3d && !Object.hasOwn(xBacon.model3d, 'androidWidthCm'), 'X-Bacon: override antigo de 13 cm ainda presente');
+ok(!fs.existsSync(path.join(root, 'src', 'lib', 'qr-marker-ar.js')) && !fs.existsSync(path.join(root, 'src', 'lib', 'qr-marker-ar-session.js')), 'rastreador QR antigo ainda esta no projeto');
 
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 ok(indexHtml.includes('BRASA'), 'index.html: título/identidade da hamburgueria ausente');
@@ -366,6 +365,7 @@ const pkg = readJson(path.join(root, 'package.json'));
 if (pkg) {
   ok(pkg.scripts?.validate === 'node scripts/validate-project.mjs', 'package.json: script validate incorreto');
   ok(!!pkg.dependencies?.['@google/model-viewer'], 'package.json: @google/model-viewer deve ser dependência');
+  ok(!pkg.dependencies?.jsqr, 'package.json: leitor QR antigo deve ser removido');
   ok(!pkg.dependencies?.['@8thwall/engine-binary'], 'package.json: motor 8th Wall antigo deve ser removido');
   ok(pkg.scripts?.build === 'npm run qr && vite build', 'package.json: build deve gerar o QR de produção antes do Vite');
   ok(!!pkg.dependencies?.qrcode, 'package.json: qrcode deve ser dependência (QR em tempo de execução)');

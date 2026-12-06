@@ -1,14 +1,14 @@
 {
-  "note": "Cartao Cardapio Online 10 x 10 cm. O QR ativo mede 5,82 cm e ancora a realidade aumentada Android.",
+  "note": "Cartao Cardapio Online 10 x 10 cm. O QR abre o cardapio; o Android usa Scene Viewer/ARCore para colocar e manter o produto ancorado na mesa.",
   "url": "https://cardapio-3d-sable.vercel.app/",
   "baseUrl": "https://cardapio-3d-sable.vercel.app",
   "stickerSizeCm": 10,
   "qrTileSizeCm": 7.43,
-  "markerCodeSizeCm": 5.823513513513514,
   "qrVersion": 3,
   "quietZoneModules": 4,
   "files": [
     "public/qr/qr-cardapio.svg",
     "public/qr/qr-cardapio.png"
-  ]
+  ],
+  "qrActiveSizeCm": 5.823513513513514
 }

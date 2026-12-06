@@ -18,6 +18,10 @@ export function hasModel(product) {
   return Boolean(model && model.glb && (model.status === undefined || model.status === 'ready'));
 }
 
+export function sceneViewerButtonHtml(product) {
+  return `<button class="btn btn--primary btn--block ar-link" type="button" data-scene-viewer="${esc(product.id)}">${ICONS.ar}<span>Ver na minha mesa</span><span class="sr-only">: ${esc(product.name)} em tamanho real no seu espaço</span></button>`;
+}
+
 function shareUrl(product) {
   const url = new URL(location.href);
   url.searchParams.delete('ar-indisponivel');
