@@ -550,7 +550,18 @@ try {
         XrDevice: { isDeviceBrowserCompatible: () => true },
         XrController: {
           configure() {}, pipelineModule: () => ({}), updateCameraProjectionMatrix() {},
-          hitTest() {
+          hitTest(x, y, types) {
+            if (fixture.hitType === 'FEATURE_POINT') {
+              if (!types.includes('FEATURE_POINT') || fixture.phase === 'lost') return [];
+              const t = window.THREE;
+              const landmarks = [[-0.067, -0.055], [0.067, -0.055], [0, 0.082]];
+              const hits = landmarks.map(([px, pz]) => {
+                const position = new t.Vector3(px, 0.78, pz);
+                const ndc = position.clone().project(fixture.view.camera);
+                return { type: 'FEATURE_POINT', position, delta: Math.hypot((ndc.x + 1) / 2 - x, (1 - ndc.y) / 2 - y) };
+              }).sort((a, b) => a.delta - b.delta);
+              return hits[0].delta < 0.055 ? [hits[0]] : [];
+            }
             return [{ type: fixture.hitType ?? 'ESTIMATED_SURFACE', position: { x: 0, y: 0.78, z: 0 },
               rotation: { x: 0, y: 0, z: 0, w: 1 } }];
           },
@@ -575,7 +586,7 @@ try {
           function tick() {
             const phase = fixture.phase;
             camera.position.set(phase === 'moving' ? 0.2 : 0, 1.35, 0.55);
-            if (phase === 'grazing') {
+            if (phase === 'grazing' || phase === 'lower-table') {
               camera.position.set(0, 0.78 + 0.8 * Math.tan(Math.PI / 15), 0.8);
               fixture.grazingStart ??= performance.now();
               fixture.grazingDuration = performance.now() - fixture.grazingStart;
@@ -584,7 +595,7 @@ try {
             camera.updateMatrixWorld();
             const grid = [-0.11, -0.055, 0, 0.055, 0.11];
             const points = grid.flatMap((x, i) => grid.map((z, j) => ({
-              id: i * grid.length + j + (phase === 'new-map' ? 100 : 0), confidence: 1, position: { x: phase === 'shifted' ? x + 0.18 : x, y: 0.78, z },
+              id: i * grid.length + j + (phase === 'new-map' ? 100 : 0), confidence: 1, position: { x: phase === 'shifted' ? x + 0.18 : x, y: 0.78, z: phase === 'lower-table' ? z + 0.43 : z },
             })));
             module.onUpdate({ frameStartResult: { cameraTexture: {}, textureWidth: 640, textureHeight: 480 }, processCpuResult: { reality: {
               position: camera.position,
@@ -610,11 +621,28 @@ try {
     await arCamera.tap();
     await state(page, 'seeking');
     await state(page, 'retry');
+    check('O aviso de apoio fica no topo imediatamente à esquerda de Sair', await guidanceAtTop(page) &&
+      await page.evaluate(() => {
+        const hint = document.querySelector('.android-ar__status').getBoundingClientRect();
+        const exit = document.querySelector('.android-ar__exit').getBoundingClientRect();
+        return exit.left - hint.right <= 12 && Math.abs(exit.top - hint.top) <= 1;
+      }));
     check('Sem apoio o pedido expira e orienta a tocar novamente', await page.evaluate(() => !window.__fixture.inspect().visible));
     await page.evaluate(() => { window.__fixture.phase = 'grazing'; });
     await page.waitForFunction(() => window.__fixture.grazingDuration >= 200);
     await arCamera.tap();
     check('O toque quase na horizontal não fixa um produto', await page.evaluate(() => !window.__fixture.inspect().visible));
+    await page.evaluate(() => { window.__fixture.phase = 'lower-table'; });
+    await state(page, 'ready');
+    const lowerTap = await page.evaluate(() => {
+      const ndc = new window.THREE.Vector3(0, 0.78, 0.43).project(window.__fixture.view.camera);
+      const canvas = document.querySelector('.android-ar__camera');
+      return { x: canvas.clientWidth * (ndc.x + 1) / 2, y: canvas.clientHeight * (1 - ndc.y) / 2 };
+    });
+    await arCamera.tap({ position: lowerTap });
+    await state(page, 'placed');
+    check('Toque na parte inferior alcança o tampo mesmo com o centro quase horizontal',
+      await page.evaluate(() => Math.abs(window.__fixture.inspect().pos[2] - 0.43) < 0.01));
     await exit(page);
     await page.evaluate(() => { window.__fixture.phase = 'no-points'; });
     await page.locator(cardAr).tap();
@@ -665,6 +693,24 @@ try {
     await arCamera.tap();
     await state(page, 'placed');
     check('Um plano horizontal detectado dispensa a espera por pontos adicionais', await page.evaluate(() => window.__fixture.inspect().visible));
+    await exit(page);
+    await page.evaluate(() => { window.__fixture.hitType = 'FEATURE_POINT'; });
+    await page.locator(cardAr).tap();
+    await state(page, 'ready');
+    await page.evaluate(() => {
+      const canvas = document.querySelector('.android-ar__camera');
+      canvas.addEventListener('pointerup', () => {
+        window.__sameEvent = document.querySelector('.android-ar').dataset.arState;
+      }, { once: true });
+    });
+    await arCamera.tap();
+    check('Só com pontos nativos, sem plano e sem nuvem por quadro, o toque fixa no mesmo evento',
+      await page.evaluate(() => window.__sameEvent === 'placed' && Math.abs(window.__fixture.inspect().pos[1] - 0.78) < 0.001));
+    await page.evaluate(() => { window.__fixture.phase = 'lost'; });
+    await state(page, 'recovering');
+    await page.evaluate(() => { window.__fixture.phase = 'no-points'; });
+    await state(page, 'placed');
+    check('Referências nativas recuperam a posição após interrupção', await page.evaluate(() => window.__fixture.inspect().visible));
     await exit(page);
     await context.close();
   }

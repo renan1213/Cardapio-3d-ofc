@@ -73,14 +73,19 @@ test('encontra o tampo visto de cima a 45 cm em uma tela de retrato', () => {
   assert.equal(tap(camera, corners.slice(1), expected), null);
 });
 
-test('evita posicionar muito perto da câmera', () => {
+test('permite tocar a curta distância e recusa apoio quase encostado na câmera', () => {
   const expected = new Vector3(0, 0.78, 0);
   const cloud = tabletop(expected.x, expected.y, expected.z);
   const closeCamera = cameraAt(0, 0.99, 0.10);
   closeCamera.fov = 90;
   closeCamera.aspect = 1;
   closeCamera.updateProjectionMatrix();
-  assert.equal(tap(closeCamera, cloud, expected), null);
+  assert.ok(tap(closeCamera, cloud, expected)?.distanceTo(expected) < 0.003);
+  const tooClose = cameraAt(0, 0.89, 0.06);
+  tooClose.fov = 90;
+  tooClose.aspect = 1;
+  tooClose.updateProjectionMatrix();
+  assert.equal(tap(tooClose, cloud, expected), null);
 
   const normalCamera = cameraAt(0, 1.13, 0.16);
   normalCamera.fov = 90;

@@ -2,7 +2,7 @@ import { Quaternion, Raycaster, Vector3 } from 'three';
 
 const HEIGHT_TOLERANCE = 0.018;
 export const MIN_SURFACE_POINTS = 4;
-const MIN_RANGE = 0.3;
+const MIN_RANGE = 0.18;
 const MAX_RANGE = 2.5;
 const MAX_POINTS_PER_TAP = 96;
 const LOCAL_RADIUS = 0.35;
@@ -113,6 +113,12 @@ export function measureSurfaceRegion({ x, y, aspect, camera, worldPoints, minPoi
     const support = band.filter((p) =>
       Math.abs(p.y - height) <= HEIGHT_TOLERANCE && distanceSquared(p, position) <= LOCAL_RADIUS ** 2);
     if (support.length < minPoints) continue;
+    if (support.length === 3) {
+      // Três pontos bastam quando a normal do triângulo confirma um tampo quase nivelado.
+      const ab = new Vector3().subVectors(support[1], support[0]);
+      const ac = new Vector3().subVectors(support[2], support[0]);
+      if (Math.abs(ab.cross(ac).normalize().y) < 0.985) continue;
+    }
     const hull = hullOf(support);
     if (!coversPosition(hull, position)) continue;
     candidateHeights.push(height);

@@ -79,7 +79,7 @@
 .android-ar__status {
   grid-column: 1;
   grid-row: 1;
-  justify-self: center;
+  justify-self: end;
   max-width: 24rem;
   text-wrap: pretty;
   margin: 0;
@@ -89,7 +89,7 @@
   color: #fff;
   font-size: 0.875rem;
   line-height: 1.4;
-  text-align: center;
+  text-align: start;
 }
 
 .android-ar[data-ar-state="placed"] .android-ar__status {
