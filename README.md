@@ -181,13 +181,13 @@ para o cardápio pelo `vercel.json`.
 
 | Plataforma | O que abre | Como ancora |
 | --- | --- | --- |
-| Android com navegador e sensores compatíveis | 8th Wall no cardápio | apoio horizontal estimado a partir dos pontos do SLAM, com posicionamento por toque |
+| Android com navegador e sensores compatíveis | 8th Wall no cardápio | arraste manual sobre a câmera, com posição fixa na cena quando o XR8 acompanha o movimento |
 | iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit, com detecção automática |
 | Desktop | 3D + QR Code | — |
 
 Detalhes e requisitos do fluxo Android: `docs/android-ar.md`.
 
-O GLB publicado usa metros e tem a base em Y = 0. O posicionamento no Android mantém a escala e apoia a base do modelo na altura estimada.
+O GLB publicado usa metros e tem a base em Y = 0. O Android apresenta o X-Bacon com 13 cm de largura e preserva as proporções. A distância inicial é virtual e o cliente alinha a base com a mesa pelo enquadramento.
 
 O teste em aparelhos físicos (Android e iPhone) **não foi executado nesta entrega** —
 só é possível validar em um celular real com câmera. Checklist em `docs/teste-em-celular.md`.

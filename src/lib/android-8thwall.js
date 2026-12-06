@@ -3,13 +3,9 @@ import { ICONS } from './icons.js';
 import './android-8thwall.css';
 
 const STATUS = {
-  scanning: 'Aponte seu smartphone para baixo em um espaço vazio e mova-o lentamente pelo local.',
-  ready: 'Toque na área da mesa à sua frente para colocar o hambúrguer.',
-  seeking: 'Mova o smartphone devagar para reconhecer o ponto tocado.',
-  retry: 'Ainda não há apoio nesse ponto. Mova o smartphone para o lado e toque novamente.',
-  loading: 'Preparando o hambúrguer no ponto escolhido…',
-  placed: 'HAMBÚRGUER POSICIONADO!',
-  recovering: 'Rastreamento interrompido. Aponte novamente para o mesmo local.',
+  loading: 'Abrindo a câmera e preparando o hambúrguer…',
+  manual: 'Arraste o hambúrguer até o lugar desejado.',
+  placed: 'Arraste novamente para ajustar.',
 };
 
 let active = false;
@@ -106,20 +102,29 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
 
   canvas.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0) return;
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    canvas.setPointerCapture(event.pointerId);
+    const point = cameraPoint(event);
+    if (!point || !interaction?.begin(point)) return;
+    pointer = event.pointerId;
+    canvas.setPointerCapture(pointer);
   }, { signal: session.signal });
   canvas.addEventListener('pointermove', (event) => {
-    if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 10) pointer = null;
+    if (pointer !== event.pointerId) return;
+    const point = cameraPoint(event);
+    if (point) interaction.move(point);
   }, { signal: session.signal });
   canvas.addEventListener('pointerup', (event) => {
-    if (pointer?.id !== event.pointerId) return;
+    if (pointer !== event.pointerId) return;
     pointer = null;
     const point = cameraPoint(event);
-    if (point) interaction?.place(point);
+    if (point) interaction.end(point);
+    else interaction.cancel();
   }, { signal: session.signal });
   for (const type of ['pointercancel', 'lostpointercapture']) {
-    canvas.addEventListener(type, () => { pointer = null; }, { signal: session.signal });
+    canvas.addEventListener(type, (event) => {
+      if (pointer !== event.pointerId) return;
+      pointer = null;
+      interaction.cancel();
+    }, { signal: session.signal });
   }
   exitButton.addEventListener('click', close);
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
@@ -130,7 +135,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   document.body.append(dialog);
   dialog.showModal();
   document.body.classList.add('android-ar-open');
-  update('scanning');
+  update('loading');
 
   if (!window.isSecureContext) return fail('Abra o cardápio por HTTPS para permitir o acesso à câmera.');
   if (!navigator.mediaDevices?.getUserMedia || !window.DeviceOrientationEvent || !window.WebAssembly) {

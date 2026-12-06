@@ -89,8 +89,8 @@ Depois de gerar: `npm run validate && npm run build`.
 ## 5. Como a aplicação usa o modelo
 
 No Android, **Ver na minha mesa** abre o 8th Wall dentro do cardápio. A sessão
-usa o GLB versionado do produto em escala métrica. O toque posiciona a base
-sobre o apoio horizontal estimado com os pontos 3D do SLAM.
+usa o GLB versionado do produto em escala métrica. O cliente posiciona a base por toque ou arraste
+sobre a imagem da câmera. O rastreamento da pose funciona em segundo plano.
 
 No iPhone, `src/lib/ar-viewer.js` prepara o `model-viewer` com
 `ar-modes="quick-look"`, `ar-placement="floor"` e `ar-scale="fixed"`.

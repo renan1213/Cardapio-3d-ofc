@@ -1,27 +1,9 @@
 import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
 import { addModelLighting, createContactShadow } from './android-8thwall-model.js';
-import { MIN_SURFACE_POINTS, measureSurfaceRegion, intersectMeasuredRegion, horizontalHitPosition, isMapPoint, compareTrackedMap } from './android-8thwall-surface.js';
-
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
-const MAX_FRAME_AGE_MS = 250;
-const RECOVERY_FRAMES = 3;
-const MIN_DOWNWARD_COMPONENT = Math.sin(20 * Math.PI / 180);
-const SCAN_HINT_DELAY_MS = 2800;
-const SCAN_INTERVAL_MS = 160;
-const FEATURE_RING = [[-1, -0.65], [1, -0.65], [0, 1]];
-const CENTER = { x: 0.5, y: 0.5 };
-const LOWER_VIEW = { x: 0.5, y: 0.72 };
-const SURFACE_SAMPLE_INTERVAL_MS = 60;
-const TAP_LIFETIME_MS = 2300;
-const SURFACE_SEARCH_INTERVAL_MS = 100;
-const SURFACE_POINT_MAX_AGE_MS = 2300;
-const MAX_SURFACE_POINTS = 512;
-const TRACKING_HINTS = {
-  TOO_MUCH_MOTION: 'Mova o smartphone mais devagar sobre a mesa.',
-  NOT_ENOUGH_TEXTURE: 'Aponte para uma área iluminada com textura, como perto de um guardanapo.',
-  RELOCALIZING: 'Aponte de novo para a mesma parte da mesa.',
-};
+// Distância de composição manual, em metros. O toque não mede o tampo.
+const MANUAL_DEPTH = 0.55;
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
@@ -83,8 +65,17 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   const anchor = new THREE.Group();
   anchor.visible = false;
   const centeredModel = new THREE.Group();
-  const surfacePoints = new Map();
-  const tapRay = new THREE.Raycaster();
+  const point = new THREE.Vector2(0.5, 0.56);
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const projected = new THREE.Vector3();
+  const grabBounds = new THREE.Box3();
+  const previewTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.34);
+  let depth = MANUAL_DEPTH;
+  let gesture;
+  let placed = false;
+  let fixed = false;
+  let tracking = false;
   let xr;
   let renderer;
   let camera;
@@ -94,27 +85,10 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   let gltf;
   let prepared = false;
   let hasCameraFrame = false;
-  let cameraShownAt;
+  let cameraShown = false;
   let shadow;
   let installed = false;
   let previousThree;
-  let latest;
-  const mapReference = new Map();
-  let lastMapTime = -Infinity;
-  let lastSurfaceSample = -Infinity;
-  let nextSurfaceSearch = 0;
-  let lastScan = -Infinity;
-  let measuredRegion;
-  let scanPoint = CENTER;
-  let centerSupported = false;
-  let placementLandmarks = [];
-  let nextLandmarkCheck = 0;
-  let trackingReason;
-  let recoveryFrames = 0;
-  let placement = false;
-  let pendingTap;
-  let retry = false;
-  let recovering = false;
   let stage = 'carregando motor';
 
   function reportError(message, error, failedStage = stage) {
@@ -125,62 +99,11 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     });
   }
 
-  function pointsDown(point) {
-    camera.updateMatrixWorld();
-    tapRay.setFromCamera({ x: 2 * point.x - 1, y: 1 - 2 * point.y }, camera);
-    return tapRay.ray.direction.y <= -MIN_DOWNWARD_COMPONENT;
-  }
-
-  function reportState() {
-    if (!renderer) return;
-    let state;
-    if (recovering) state = 'recovering';
-    else if (placement) state = prepared ? 'placed' : 'loading';
-    else if (pendingTap) state = 'seeking';
-    else if (prepared && centerSupported && latest && pointsDown(scanPoint)) state = 'ready';
-    else state = retry ? 'retry' : 'scanning';
-    const showHint = state === 'scanning' && cameraShownAt != null && performance.now() - cameraShownAt >= SCAN_HINT_DELAY_MS;
-    update(state, showHint ? TRACKING_HINTS[trackingReason] ?? 'Inclua a borda da mesa na imagem e mova o smartphone para o lado.' : undefined);
-  }
-
-  function loseTracking(discardSurface = true) {
-    latest = null;
-    centerSupported = false;
-    measuredRegion = null;
-    lastScan = -Infinity;
-    recoveryFrames = 0;
-    if (pendingTap) retry = true;
-    pendingTap = null;
-    recovering = Boolean(placement);
-    anchor.visible = false;
-    if (discardSurface) {
-      surfacePoints.clear();
-      lastSurfaceSample = -Infinity;
-    }
-    reportState();
-  }
-
-  function collectSurfacePoints(points, now) {
-    if (now - lastSurfaceSample < SURFACE_SAMPLE_INTERVAL_MS) return;
-    lastSurfaceSample = now;
-    for (const point of points) {
-      if (!isMapPoint(point)) continue;
-      surfacePoints.delete(point.id);
-      surfacePoints.set(point.id, { id: point.id, position: { ...point.position }, seenAt: now });
-    }
-    // O mapa mantém apenas pontos recentes; o mais antigo vem primeiro.
-    for (const [id, point] of surfacePoints) {
-      if (now - point.seenAt <= SURFACE_POINT_MAX_AGE_MS && surfacePoints.size <= MAX_SURFACE_POINTS) break;
-      surfacePoints.delete(id);
-    }
-  }
-
   function resize() {
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     const width = Math.max(1, Math.round(viewport.clientWidth * ratio));
     const height = Math.max(1, Math.round(viewport.clientHeight * ratio));
     if (canvas.width === width && canvas.height === height) return;
-    loseTracking();
     if (renderer) renderer.setSize(width, height, false);
     else {
       canvas.width = width;
@@ -190,10 +113,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
 
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) loseTracking();
-  }, { signal });
-
   signal.addEventListener('abort', () => {
     observer.disconnect();
     if (installed) {
@@ -214,9 +133,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     centeredModel.removeFromParent();
     anchor.removeFromParent();
     renderer?.dispose();
-    latest = null;
-    surfacePoints.clear();
-    mapReference.clear();
+    gesture = null;
   }, { once: true });
 
   async function loadModel() {
@@ -241,7 +158,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     if (shadow) anchor.add(shadow);
     gltf = asset;
     prepareModel();
-    reportState();
   }
 
   function prepareModel() {
@@ -254,182 +170,49 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     if (shadow) renderer.initTexture(shadow.material.map);
     renderer.compile(anchor, camera, scene);
     prepared = true;
-    anchor.visible = Boolean(placement && latest && !recovering);
+  }
+
+  function positionFromScreen() {
+    camera.updateMatrixWorld();
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    projected.set(2 * point.x - 1, 1 - 2 * point.y, 0)
+      .applyMatrix4(camera.projectionMatrixInverse);
+    projected.multiplyScalar(-depth / projected.z);
+    anchor.position.copy(camera.localToWorld(projected));
+    if (gesture?.fixed) {
+      anchor.quaternion.copy(gesture.orientation);
+    } else if (tracking) {
+      const right = projected.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      anchor.rotation.set(0, Math.atan2(-right.z, right.x), 0);
+    } else {
+      anchor.quaternion.copy(camera.quaternion).multiply(previewTilt);
+    }
   }
 
   function onUpdate({ frameStartResult, processCpuResult }) {
-    if (!hasCameraFrame && frameStartResult?.cameraTexture && frameStartResult.textureWidth > 1 && frameStartResult.textureHeight > 1) {
+    if (frameStartResult?.cameraTexture && frameStartResult.textureWidth > 1 && frameStartResult.textureHeight > 1) {
       hasCameraFrame = true;
     }
     const reality = processCpuResult?.reality;
-    const now = performance.now();
-    updateLighting?.(reality?.lighting?.exposure);
-    if (!reality && latest && now - latest.time <= MAX_FRAME_AGE_MS) {
-      if (placement && !frameStartResult?.repeatFrame) anchor.visible = false;
-      return;
+    if (reality) {
+      tracking = reality.trackingStatus === 'NORMAL' && Boolean(reality.position && reality.intrinsics);
+      updateLighting?.(reality.lighting?.exposure);
     }
-    trackingReason = reality?.trackingReason;
-    if (document.hidden || reality?.trackingStatus !== 'NORMAL' ||
-      trackingReason === 'INITIALIZING' || trackingReason === 'RELOCALIZING' ||
-      !reality.intrinsics || !reality.position) {
-      loseTracking(document.hidden || !reality || trackingReason === 'INITIALIZING' || trackingReason === 'RELOCALIZING');
-      return;
+    if (!prepared || !camera) return;
+    if (!fixed) {
+      positionFromScreen();
+      fixed = placed && tracking && !gesture;
     }
-    latest = { time: now, points: reality.worldPoints || [] };
-    if (!placement) {
-      collectSurfacePoints(latest.points, now);
-      if (!pendingTap && now - lastScan >= SCAN_INTERVAL_MS) {
-        lastScan = now;
-        measuredRegion = null;
-        centerSupported = false;
-        scanPoint = pointsDown(CENTER) ? CENTER : LOWER_VIEW;
-        if (pointsDown(scanPoint)) {
-          const support = probeSupport(scanPoint, camera, recentPoints(now), scanPoint);
-          measuredRegion = support.region;
-          centerSupported = Boolean(measuredRegion || support.detected);
-        }
-      }
-    }
-    if (placement) {
-      if (recovering || now - lastMapTime >= 200) {
-        let agreement = compareTrackedMap(mapReference, latest.points);
-        if (recovering && mapReference.size < 3 && agreement === 'unknown' && placementLandmarks.length >= 3) {
-          if (now < nextLandmarkCheck) return;
-          nextLandmarkCheck = now + SCAN_INTERVAL_MS;
-          if (landmarksStillVisible()) agreement = 'matching';
-        }
-        lastMapTime = now;
-        if (agreement === 'shifted') recovering = true;
-        if (recovering) {
-          recoveryFrames = agreement === 'matching' ? recoveryFrames + 1 : 0;
-          if (recoveryFrames >= RECOVERY_FRAMES) recovering = false;
-        }
-        if (!recovering && (agreement === 'matching' || mapReference.size < 3)) rememberMap(latest.points);
-      }
-      anchor.visible = prepared && !recovering;
-    }
-    if (pendingTap && now >= nextSurfaceSearch) resolveTap(now);
-    reportState();
+    anchor.visible = true;
   }
 
-  function rememberMap(worldPoints) {
-    for (const point of worldPoints) {
-      if (isMapPoint(point) && !mapReference.has(point.id)) mapReference.set(point.id, { ...point.position });
-    }
-    // Preserve as coordenadas originais dos marcos mais próximos da mesa ao mudar de ângulo.
-    if (mapReference.size > MAX_SURFACE_POINTS) {
-      const byDistance = [...mapReference].sort((a, b) =>
-        anchor.position.distanceToSquared(a[1]) - anchor.position.distanceToSquared(b[1]));
-      for (const [id] of byDistance.slice(MAX_SURFACE_POINTS)) mapReference.delete(id);
-    }
-  }
-
-  function landmarksStillVisible() {
-    camera.updateMatrixWorld();
-    const used = [];
-    for (const landmark of placementLandmarks) {
-      const ndc = new THREE.Vector3().copy(landmark).project(camera);
-      if (ndc.z < -1 || ndc.z > 1 || Math.abs(ndc.x) >= 1 || Math.abs(ndc.y) >= 1) continue;
-      try {
-        const hits = xr.XrController.hitTest?.((ndc.x + 1) / 2, (1 - ndc.y) / 2, ['FEATURE_POINT']) ?? [];
-        const match = hits.find(hit => hit.type === 'FEATURE_POINT' && hit.position &&
-          new THREE.Vector3().copy(hit.position).distanceTo(landmark) <= 0.025 &&
-          used.every(p => p.distanceTo(hit.position) >= 0.025));
-        if (match) {
-          used.push(new THREE.Vector3().copy(match.position));
-          if (used.length >= 3) return true;
-        }
-      } catch {
-        return false;
-      }
-    }
-    return false;
-  }
-
-  function recentPoints(now) {
-    const points = new Map();
-    for (const point of surfacePoints.values()) {
-      if (now - point.seenAt <= SURFACE_POINT_MAX_AGE_MS) points.set(point.id, point);
-    }
-    for (const point of latest.points) {
-      if (isMapPoint(point)) points.set(point.id, point);
-    }
-    return points;
-  }
-
-  function probeSupport(point, view, mapPoints, screenPoint) {
-    const aspect = viewport.clientWidth / viewport.clientHeight;
-    const points = [...mapPoints.values()];
-    const query = { ...point, aspect, camera: view, worldPoints: points };
-    let region = points.length >= MIN_SURFACE_POINTS && measureSurfaceRegion(query);
-    if (region) return { region };
-
-    // Os pontos retornados por hitTest não têm IDs persistentes. Use-os só nesta medição.
-    let detected;
-    let estimated;
-    let featureCount = 0;
-    const sample = (x, y, types) => {
-      if (x < 0 || x > 1 || y < 0 || y > 1) return;
-      for (const hit of xr.XrController.hitTest?.(x, y, types) ?? []) {
-        if (hit.type === 'FEATURE_POINT') {
-          const samplePoint = { id: `hit-${featureCount}`, position: hit.position };
-          if (isMapPoint(samplePoint)) {
-            points.push(samplePoint);
-            featureCount++;
-          }
-        } else if (types.length > 1 && screenPoint === point) {
-          if (hit.type === 'DETECTED_SURFACE') detected ??= horizontalHitPosition(hit, view, point);
-          if (hit.type === 'ESTIMATED_SURFACE') estimated ??= horizontalHitPosition(hit, view, point, hit.type);
-        }
-      }
-    };
-    try {
-      sample(screenPoint.x, screenPoint.y, ['FEATURE_POINT', 'DETECTED_SURFACE', 'ESTIMATED_SURFACE']);
-      if (detected) return { detected };
-      for (const [dx, dy] of FEATURE_RING) {
-        sample(screenPoint.x + 0.18 * dx / Math.max(1, aspect),
-          screenPoint.y + 0.18 * dy * Math.min(1, aspect), ['FEATURE_POINT']);
-      }
-    } catch {
-      // A nuvem do último quadro continua disponível quando a consulta nativa falha.
-    }
-    if (points.length >= 3) {
-      region = measureSurfaceRegion({ ...query, minPoints: 3 });
-      if (region && estimated && region.position.distanceTo(estimated) > 0.055) region = null;
-    }
-    return { region };
-  }
-
-  function resolveTap(now, atTouch = false) {
-    if (now - pendingTap.time > TAP_LIFETIME_MS) {
-      pendingTap = null;
-      retry = true;
-      return;
-    }
-    nextSurfaceSearch = now + SURFACE_SEARCH_INTERVAL_MS;
-    const points = recentPoints(now);
-    const { point, view } = pendingTap;
-    let region = measuredRegion;
-    let position;
-    if (measuredRegion && now - lastScan <= MAX_FRAME_AGE_MS) {
-      position = intersectMeasuredRegion(measuredRegion, point, view, points.values());
-    }
-    if (!position) {
-      // Em tentativas posteriores, apenas a coleta usa a câmera atual. O raio de
-      // posicionamento continua sendo o da imagem tocada.
-      const support = probeSupport(point, view, points, atTouch ? point : CENTER);
-      region = support.region;
-      position = support.detected ?? region?.position;
-    }
-    if (!position) return;
-    anchor.position.copy(position);
-    anchor.rotation.y = Math.atan2(view.position.x - position.x, view.position.z - position.z);
-    placementLandmarks = (region?.hull ?? []).filter((_, i, hull) => i % Math.ceil(hull.length / 8) === 0);
-    placement = true;
-    pendingTap = null;
-    rememberMap(points.values());
-    lastMapTime = now;
-    anchor.visible = prepared;
+  function move(touch) {
+    if (!gesture) return;
+    point.set(
+      THREE.MathUtils.clamp(touch.x + gesture.offset.x, 0, 1),
+      THREE.MathUtils.clamp(touch.y + gesture.offset.y, 0, 1),
+    );
+    positionFromScreen();
   }
 
   async function boot() {
@@ -450,7 +233,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     installed = true;
     stage = 'preparando pipeline';
     resize();
-    xr.XrController.configure({ disableWorldTracking: false, enableWorldPoints: true, enableLighting: true, scale: 'absolute' });
+    xr.XrController.configure({ disableWorldTracking: false, enableWorldPoints: false, enableLighting: true, scale: 'absolute' });
     xr.addCameraPipelineModules([
       xr.GlTextureRenderer.pipelineModule(),
       xr.Threejs.pipelineModule(),
@@ -491,17 +274,16 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
           updateLighting = addModelLighting(scene);
           stage = 'rastreamento';
           prepareModel();
-          reportState();
         },
         onUpdate,
         onRender: () => {
-          if (hasCameraFrame && cameraShownAt == null) {
-            cameraShownAt = performance.now();
+          if (hasCameraFrame && anchor.visible && !cameraShown) {
+            cameraShown = true;
+            update('manual');
             showCamera();
           }
         },
-        onPaused: () => loseTracking(),
-        onDeviceOrientationChange: () => loseTracking(),
+        onPaused: () => { tracking = false; },
       },
     ]);
     canvas.addEventListener('webglcontextlost', () => reportError(GRAPHICS_ERROR, 'Contexto WebGL perdido'), { signal });
@@ -512,20 +294,44 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   loadModel().catch((error) => reportError(MODEL_ERROR, error, 'carregando GLB'));
 
   return {
-    place(point) {
-      if (signal.aborted || placement || document.hidden || cameraShownAt == null) return;
-      const now = performance.now();
-      if (!latest || now - latest.time > MAX_FRAME_AGE_MS || !pointsDown(point)) {
-        retry = true;
-        pendingTap = null;
-        reportState();
-        return;
+    begin(touch) {
+      if (signal.aborted || !cameraShown || gesture) return false;
+      camera.updateMatrixWorld();
+      anchor.updateWorldMatrix(true, true);
+      ray.setFromCamera(ndc.set(2 * touch.x - 1, 1 - 2 * touch.y), camera);
+      const grabbed = ray.ray.intersectsBox(grabBounds.setFromObject(centeredModel));
+      const offset = new THREE.Vector2();
+      gesture = { offset, depth, point: point.clone(), fixed, placed,
+        position: anchor.position.clone(), orientation: anchor.quaternion.clone() };
+      if (grabbed) {
+        projected.copy(anchor.position).project(camera);
+        offset.set((1 + projected.x) / 2 - touch.x, (1 - projected.y) / 2 - touch.y);
+        depth = Math.max(camera.near * 2, -camera.worldToLocal(projected.copy(anchor.position)).z);
+      } else {
+        depth = MANUAL_DEPTH;
       }
-      // Conserve a pose do toque mesmo se novos pontos chegarem depois que o cliente se mover.
-      pendingTap = { point, view: camera.clone(), time: now };
-      retry = false;
-      resolveTap(now, true);
-      reportState();
+      fixed = false;
+      move(touch);
+      return true;
+    },
+    move,
+    end(touch) {
+      if (!gesture) return;
+      move(touch);
+      gesture = null;
+      placed = true;
+      fixed = tracking;
+      update('placed');
+    },
+    cancel() {
+      if (!gesture) return;
+      depth = gesture.depth;
+      point.copy(gesture.point);
+      fixed = gesture.fixed;
+      placed = gesture.placed;
+      anchor.position.copy(gesture.position);
+      anchor.quaternion.copy(gesture.orientation);
+      gesture = null;
     },
   };
 }

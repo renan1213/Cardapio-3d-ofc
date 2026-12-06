@@ -27,13 +27,10 @@
 ## Checklist — Android
 
 1. Abra o cardápio em HTTPS no Chrome e toque em **Ver na minha mesa** no card do X-Bacon. Repita pela ficha.
-   - Comece com a câmera voltada para a frente. Confira a orientação para apontar o smartphone para baixo e mover devagar. A câmera deve abrir enquanto o modelo se prepara.
-   - Abaixe o celular sobre um espaço livre de uma mesa iluminada e mova-o lentamente para o lado. Quando a orientação pedir, toque em um ponto identificável do tampo.
-2. Confira se um único toque coloca o modelo texturizado sobre o ponto escolhido, com sombra na base. Compare a largura a uma referência de 13 cm colocada ao lado. Na abertura fria e na seguinte, meça separadamente o tempo para abrir a câmera, o tempo até a instrução de tocar e o tempo do toque até o primeiro quadro do hambúrguer. Repita em uma parte lisa do tampo com a borda no enquadramento.
-3. Mova o telefone para os lados, aproxime-se e ande em volta da mesa. Complete uma volta e compare a base com a mesma marca nos quatro lados. Confira se a orientação fica no topo e o botão Sair continua acessível em retrato e paisagem.
-   - Registre deslocamento, tremor ou mudança de escala. Gire também o telefone para conferir o alinhamento com a imagem.
-4. Cubra a lente brevemente e volte à mesma área. Confira se o produto some durante a perda e reaparece no ponto anterior quando o mapa é recuperado.
-5. Teste uma parede e uma mesa lisa, escura ou de vidro. Quando faltarem pontos de apoio, confira o aviso e a ausência de posicionamento.
+2. Meça o tempo entre o toque e a primeira imagem da câmera, com e sem cache. Confira se o X-Bacon já aparece em cores, com texturas e sombra, tanto numa mesa lisa quanto numa mesa estampada.
+3. Arraste o produto até uma marca no tampo e solte. Toque em outro ponto livre e volte a arrastar. Confira a resposta contínua do modelo, a orientação no topo e o botão **Sair** em retrato e paisagem.
+4. Com o telefone a cerca de 55 cm do produto, compare a largura aparente com uma referência de 13 cm. Essa distância de composição é aproximada. Observe como a impressão de contato muda quando a mesa está mais perto ou mais longe.
+5. Em uma área bem iluminada, mova o telefone para os lados e ao redor do produto após soltar. Registre deriva, tremor ou mudanças de escala. Cubra a lente brevemente, retorne ao ponto inicial e confira se consegue ajustar o produto com outro gesto.
 6. Negue a permissão da câmera e verifique a mensagem. Depois de concedê-la, abra novamente. Toque em **Sair** e confira o retorno ao ponto do cardápio e o fim do indicador de uso da câmera.
 7. Repita no Android sem Google Play Services para RA. Registre modelo e navegador. Se o acesso ocorrer por Instagram ou WhatsApp, confira também o comportamento do navegador embutido.
 
