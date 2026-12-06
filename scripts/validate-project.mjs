@@ -55,6 +55,8 @@ if (menu) {
     catIds.add(cat.id);
   }
 
+  ok(!(menu.items || []).some((item) => item.video), 'menu.json: item ainda contém configuração de vídeo');
+
   const ids = new Set();
   let ready = 0;
   let pending = 0;
@@ -288,83 +290,20 @@ function checkGlb(file, label, model3d = {}) {
   }
 }
 
-/* -------------------------------------------------------------------- vídeo */
-
-const videoItem = (menu?.items || []).find((item) => item.video);
-if (videoItem) {
-  const v = videoItem.video;
-
-  const mp4 = publicPath(v.mp4);
-  if (fs.existsSync(mp4)) {
-    const head = fs.readFileSync(mp4).subarray(0, 12);
-    ok(head.toString('ascii', 4, 8) === 'ftyp', 'vídeo 720p não é MP4 válido (caixa ftyp ausente)');
-    const mb = fs.statSync(mp4).size / 1048576;
-    ok(mb > 0.15 && mb < 4, `vídeo 720p com tamanho inesperado (${mb.toFixed(2)} MB)`);
-    console.log(`Vídeo do prato: 720p ${mb.toFixed(2)} MB`);
-  }
-
-  const hd = publicPath(v.mp4Hd);
-  if (fs.existsSync(hd)) {
-    const mb = fs.statSync(hd).size / 1048576;
-    ok(mb > 0.15 && mb < 8, `vídeo 1080p com tamanho inesperado (${mb.toFixed(2)} MB)`);
-    console.log(`Vídeo do prato: 1080p ${mb.toFixed(2)} MB`);
-  }
-
-  const loop = publicPath(v.loop);
-  if (fs.existsSync(loop)) {
-    const kb = fs.statSync(loop).size / 1024;
-    ok(kb < 1_200, `loop do hero pesado demais (${Math.round(kb)} KB) — precisa ficar abaixo de 1,2 MB`);
-    console.log(`Vídeo do hero: loop de ${Math.round(kb)} KB`);
-  }
-
-  for (const [key, magic] of [
-    ['posterWebp', 'RIFF'],
-    ['cardWebp', 'RIFF'],
-  ]) {
-    const file = publicPath(v[key]);
-    if (!fs.existsSync(file)) continue;
-    const head = fs.readFileSync(file).subarray(0, 12);
-    ok(head.toString('ascii', 0, 4) === magic && head.toString('ascii', 8, 12) === 'WEBP', `video.${key} não é WebP válido`);
-    ok(fs.statSync(file).size < 400_000, `video.${key} grande demais para pôster (${Math.round(fs.statSync(file).size / 1024)} KB)`);
-  }
-
-  for (const key of ['poster', 'card']) {
-    const file = publicPath(v[key]);
-    if (!fs.existsSync(file)) continue;
-    const head = fs.readFileSync(file).subarray(0, 2);
-    ok(head[0] === 0xff && head[1] === 0xd8, `video.${key} não é JPEG válido`);
-  }
-
-  // orçamento: ninguém deveria baixar o vídeo 4K original dentro do cardápio
-  const mediaBudget = 12 * 1024 * 1024;
-  const walk = (dir) =>
-    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) return walk(full);
-      return [fs.statSync(full).size];
-    });
-  const mediaBytes = walk(path.join(pub, 'media')).reduce((sum, size) => sum + size, 0);
-  ok(mediaBytes < mediaBudget, `public/media passou de 12 MB (${(mediaBytes / 1048576).toFixed(1)} MB)`);
-  console.log(`Mídia total: ${(mediaBytes / 1048576).toFixed(1)} MB (JPEG + WebP + vídeo)`);
-
-  // manifesto gerado por scripts/encode-dish-video.mjs
-  const manifestFile = path.join(pub, 'media', 'x-bacon', 'video-manifest.json');
-  ok(fs.existsSync(manifestFile), 'public/media/x-bacon/video-manifest.json ausente (rode npm run video)');
-  if (fs.existsSync(manifestFile)) {
-    const manifest = readJson(manifestFile);
-    ok(manifest && manifest.files && Object.keys(manifest.files).length >= 5, 'manifesto do vídeo incompleto');
-  }
-}
-
 /* ------------------------------------------------------- restos do passado */
 
-const forbiddenDirs = ['public/restaurants', 'public/qr.html', 'dist/restaurants'];
+const forbiddenDirs = [
+  'public/restaurants', 'public/qr.html', 'dist/restaurants',
+  'public/media/garrafa-hiiee', 'public/models/garrafa-hiiee', 'source-models/garrafa-hiiee',
+  'source-media/x-bacon-video', 'src/data/garrafa.json',
+  'scripts/encode-dish-video.mjs', 'docs/video-do-prato.md', 'public/diagnostico-android-ar.html',
+];
 for (const dir of forbiddenDirs) {
   ok(!fs.existsSync(path.join(root, dir)), `estrutura antiga ainda presente: ${dir}`);
 }
 
-const forbiddenText = ['/r/bellagio', '/r/nonna-rosa', 'nonna-rosa', 'bellagio', 'qr.html', 'QR Operador'];
-const filesToScan = ['index.html', 'src/main.js', 'src/style.css', 'src/data/menu.json', 'README.md'];
+const forbiddenText = ['/r/bellagio', '/r/nonna-rosa', 'nonna-rosa', 'bellagio', 'qr.html', 'QR Operador', 'garrafa-hiiee', 'Garrafa HIIEE', 'prato-loop.mp4', 'prato-720.mp4', 'prato-1080.mp4', 'video-do-prato.md', 'encode-dish-video.mjs', 'npm run video'];
+const filesToScan = ['index.html', 'src/main.js', 'src/style.css', 'src/data/menu.json', 'README.md', 'package.json', 'docs/image-licenses.md', 'docs/teste-em-celular.md', 'public/media/photo-credits.json'];
 for (const rel of filesToScan) {
   const file = path.join(root, rel);
   if (!fs.existsSync(file)) continue;
@@ -428,7 +367,7 @@ if (pkg) {
   ok(!!pkg.dependencies?.['@google/model-viewer'], 'package.json: @google/model-viewer deve ser dependência');
   ok(!!pkg.dependencies?.qrcode, 'package.json: qrcode deve ser dependência (QR em tempo de execução)');
   ok(!!pkg.scripts?.['photos:webp'], 'package.json: script photos:webp ausente (WebP das fotos)');
-  ok(!!pkg.scripts?.video, 'package.json: script video ausente (encodar o vídeo do prato)');
+  ok(!pkg.scripts?.video, 'package.json: script de vídeo antigo ainda está presente');
 }
 
 console.log(errors ? `\nFALHOU: ${errors} problema(s) em ${checks} verificações` : `\nOK: ${checks} verificações sem problemas`);

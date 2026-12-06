@@ -180,13 +180,6 @@
       "creator": "Gerada com ferramenta de geração de imagens do v0",
       "license": "Uso demonstrativo; não representa o prato real",
       "source": "source-media/generated/hero.png"
-    },
-    {
-      "file": "/media/garrafa-hiiee/garrafa-frente.jpg",
-      "title": "Garrafa HIIEE — recorte da fotografia original enviada pelo cliente",
-      "creator": "Cliente (garrafa_hiiee_original.png)",
-      "license": "Fornecida pelo cliente",
-      "source": "source-models/garrafa-hiiee/garrafa_hiiee_original.jpg"
     }
   ],
   "updatedAt": "2026-12-03T18:06:41.385Z"

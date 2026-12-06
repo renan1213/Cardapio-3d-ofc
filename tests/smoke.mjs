@@ -27,7 +27,6 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.webp': 'image/webp',
-  '.mp4': 'video/mp4',
   '.glb': 'model/gltf-binary',
 };
 
@@ -84,6 +83,8 @@ const glb = await get('/models/x-bacon/model.glb');
 const glbBytes = Buffer.from(glb.body);
 check('GLB do X-Bacon servido', glb.status === 200 && glbBytes.toString('ascii', 0, 4) === 'glTF', `${Math.round(glbBytes.length / 1024 / 1024 * 10) / 10} MB`);
 check('GLB com Content-Type correto', /gltf-binary|octet-stream/.test(glb.type), glb.type);
+check('sem arquivos de vídeo do prato no build', !fs.existsSync(path.join(dist, 'media/x-bacon')));
+check('sem arquivos da Garrafa HIIEE no build', !fs.existsSync(path.join(dist, 'media/garrafa-hiiee')) && !fs.existsSync(path.join(dist, 'models/garrafa-hiiee')));
 
 // 3b. foto do hero
 check('HTML não pré-carrega a foto removida do hero', !html.includes('/media/hero/hero-burger.webp'));
