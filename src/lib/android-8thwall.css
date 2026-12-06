@@ -83,3 +83,18 @@
 .android-ar[data-ar-state="error"] .android-ar__camera {
   visibility: hidden;
 }
+
+.android-ar__diagnostics {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 4rem);
+  left: max(0.5rem, env(safe-area-inset-left));
+  max-width: calc(100% - 1rem);
+  margin: 0;
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 82%);
+  color: #fff;
+  font: 0.75rem/1.4 monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
+}

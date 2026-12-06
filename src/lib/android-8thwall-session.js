@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { preferSharperCamera } from './android-8thwall-camera.js';
+import { startTrackingDiagnostics } from './android-8thwall-diagnostics.js';
 import { MIN_SURFACE_POINTS, findSurfaceAtTap, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
@@ -84,8 +86,9 @@ function disposeModel(scenes) {
   for (const image of images) image.close();
 }
 
-export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
+export function startAndroidAr({ canvas, glbUrl, signal, update, fail, printDiagnostics }) {
   const viewport = canvas.parentElement;
+  const diagnostics = printDiagnostics && startTrackingDiagnostics(printDiagnostics, signal);
   const anchor = new THREE.Group();
   anchor.visible = false;
   const centeredModel = new THREE.Group();
@@ -214,6 +217,12 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   function onUpdate({ processCpuResult }) {
     const reality = processCpuResult?.reality;
     const now = performance.now();
+    if (diagnostics && reality) {
+      diagnostics.state = `${reality.trackingStatus} / ${reality.trackingReason}`;
+      diagnostics.frames++;
+      diagnostics.points = reality.worldPoints?.length || 0;
+      if (reality.trackingStatus === 'NORMAL') diagnostics.normal++;
+    }
     if (!reality && latest && now - latest.time <= MAX_FRAME_AGE_MS) return;
     trackingReason = reality?.trackingReason;
     if (document.hidden || reality?.trackingStatus !== 'NORMAL' ||
@@ -265,8 +274,11 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
       xr.XrController.pipelineModule(),
       {
         name: 'cardapio-android-ar',
-        onCameraStatusChange: ({ status, stream: media }) => {
+        onCameraStatusChange: ({ status, stream: media, video }) => {
           if (status === 'failed') reportError(CAMERA_ERROR);
+          if (status === 'hasVideo' && diagnostics && video) {
+            diagnostics.resolution = `${video.videoWidth}×${video.videoHeight}`;
+          }
           if (status === 'hasStream') {
             if (signal.aborted) media.getTracks().forEach((track) => track.stop());
             else {
@@ -274,6 +286,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
               for (const track of stream.getVideoTracks()) {
                 track.addEventListener('ended', () => reportError(CAMERA_ERROR), { signal });
               }
+              const [track] = stream.getVideoTracks();
+              if (track) void preferSharperCamera(track);
             }
           }
         },
@@ -290,7 +304,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
           if (signal.aborted) return;
           const view = xr.Threejs.xrScene();
           ({ renderer, camera } = view);
-          // O pipeline do XR8 fornece a projeção e a pose a cada quadro da câmera.
+          // O XR8 requer uma origem inicial acima de zero. A pose em escala absoluta vem do SLAM.
+          camera.position.set(0, 2, 0);
           xr.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
           renderer.toneMapping = THREE.NeutralToneMapping;
           const light = new THREE.DirectionalLight(0xfff4e6, 2.2);
@@ -300,6 +315,9 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
           loadModel().catch((error) => reportError(MODEL_ERROR, error));
         },
         onUpdate,
+        onVideoSizeChange: ({ videoWidth, videoHeight }) => {
+          if (diagnostics) diagnostics.resolution = `${videoWidth}×${videoHeight}`;
+        },
         onPaused: () => loseTracking(),
         onDeviceOrientationChange: () => loseTracking(),
       },
@@ -311,7 +329,11 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   boot().catch((error) => reportError(ENGINE_ERROR, error));
 
   return function placeAt(x, y) {
-    if (signal.aborted || placed || !gltf || !latest) return;
+    if (signal.aborted || placed) return;
+    if (!gltf || !latest) {
+      if (diagnostics) diagnostics.tap = gltf ? 'sem pose' : 'GLB carregando';
+      return;
+    }
     const now = performance.now();
     if (now - latest.time > MAX_FRAME_AGE_MS) {
       loseTracking();
@@ -331,6 +353,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
     });
     if (!position) {
       surfaceRejected = points.size >= MIN_SURFACE_POINTS;
+      if (diagnostics) diagnostics.tap = `sem apoio (${points.size} pontos)`;
       reportState();
       return;
     }
@@ -338,6 +361,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
     anchor.rotation.y = Math.atan2(camera.position.x - position.x, camera.position.z - position.z);
     anchor.visible = true;
     placed = true;
+    if (diagnostics) diagnostics.tap = 'posicionado';
     rememberMap(points.values());
     surfacePoints.clear();
     reportState();

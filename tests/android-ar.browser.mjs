@@ -42,7 +42,7 @@ const browser = await chromium.launch({
     '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
 });
 
-async function newPage(userAgent, init) {
+async function newPage(userAgent, init, routePath = '/') {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 }, deviceScaleFactor: 3,
     isMobile: true, hasTouch: true, userAgent, permissions: ['camera'],
@@ -52,7 +52,7 @@ async function newPage(userAgent, init) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(base);
+  await page.goto(base + routePath);
   await page.waitForSelector('.card');
   return { page, context, errors };
 }
@@ -117,6 +117,27 @@ async function captureFixture(deny = false) {
   Object.defineProperty(navigator, 'xr', { configurable: true, value: undefined });
   window.__stream = null;
   window.__cameraRequests = [];
+  window.__cameraOrigins = [];
+  window.addEventListener('xrloaded', () => {
+    const addModules = window.XR8.addCameraPipelineModules.bind(window.XR8);
+    window.XR8.addCameraPipelineModules = (modules) => {
+      const session = modules.find(({ name }) => name === 'cardapio-android-ar');
+      if (session) {
+        const start = session.onStart;
+        session.onStart = (...args) => {
+          const controller = window.XR8.XrController;
+          const sync = controller.updateCameraProjectionMatrix;
+          controller.updateCameraProjectionMatrix = (params) => {
+            window.__cameraOrigins.push(params.origin.y);
+            return sync.call(controller, params);
+          };
+          try { start(...args); }
+          finally { controller.updateCameraProjectionMatrix = sync; }
+        };
+      }
+      return addModules(modules);
+    };
+  }, { once: true });
   for (const sensor of [DeviceOrientationEvent, DeviceMotionEvent]) {
     Object.defineProperty(sensor, 'requestPermission', { configurable: true, value: async () => 'granted' });
   }
@@ -210,6 +231,9 @@ try {
         getComputedStyle(document.querySelector('[vw]')).visibility === 'hidden' &&
         document.querySelectorAll('.android-ar button').length === 1 &&
         !document.querySelector('.viewer.is-open')));
+      check('O XR8 recebe uma origem inicial com altura positiva', await page.evaluate(() =>
+        window.__cameraOrigins.length > 0 && window.__cameraOrigins.at(-1) > 0));
+      check('A tela normal não exibe indicadores de diagnóstico', (await page.locator('.android-ar__diagnostics').count()) === 0);
       const portrait = await cameraFrames(page);
       check('Câmera renderiza pixels e mantém o tamanho em uma tela Android DPR 3', portrait.ok, JSON.stringify(portrait));
       if (selector === cardAr) {
@@ -228,6 +252,16 @@ try {
     check('Motor e módulo SLAM vieram da origem do cardápio', ['xr.js', 'xr-slam.js'].every((file) =>
       requests.includes('/external/8thwall/1.0.0/' + file)));
     check('Android com o binário oficial sem erros JavaScript', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  {
+    const { page, context } = await newPage(ANDROID_UA, captureFixture, '/?ar-diagnostico=1');
+    await page.locator(cardAr).tap();
+    const stats = page.locator('.android-ar__diagnostics');
+    await page.waitForFunction(() => /Câmera \d+×\d+/.test(document.querySelector('.android-ar__diagnostics')?.textContent));
+    check('Diagnóstico opcional mostra sensores, rastreamento e resolução', /Sensores: movimento [1-9]\d*/.test(await stats.textContent()));
+    await exit(page);
     await context.close();
   }
 

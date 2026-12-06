@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
+import { preferSharperCamera } from '../src/lib/android-8thwall-camera.js';
 import { findSurfaceAtTap, matchesPreviousMap } from '../src/lib/android-8thwall-surface.js';
 
 function cameraAt(x = 0, y = 1.35, z = 0.55) {
@@ -68,4 +69,36 @@ test('reconhece o mesmo mapa por IDs e coordenadas após uma perda', () => {
   assert.equal(matchesPreviousMap(reference, changedIds), false);
   assert.equal(matchesPreviousMap(reference, moved), false);
   assert.equal(matchesPreviousMap(reference, [...cloud.slice(0, 3), ...moved.slice(3)]), false);
+});
+
+test('pede resolução maior na mesma câmera, preservando a proporção e a taxa de quadros', async () => {
+  let requested;
+  await preferSharperCamera({
+    getSettings: () => ({ width: 960, height: 720, frameRate: 30 }),
+    getCapabilities: () => ({ width: { max: 1920 }, height: { max: 1440 } }),
+    getConstraints: () => ({ facingMode: { exact: 'environment' }, frameRate: { ideal: 60 } }),
+    applyConstraints: async (constraints) => { requested = constraints; },
+  });
+  assert.deepEqual(requested, {
+    facingMode: { exact: 'environment' },
+    frameRate: { ideal: 60 },
+    aspectRatio: { ideal: 4 / 3 },
+    width: { min: 960, ideal: 1280, max: 1280 },
+    height: { min: 720, ideal: 960, max: 960 },
+  });
+});
+
+test('mantém a captura quando a câmera não tem margem ou recusa o perfil', async () => {
+  let attempts = 0;
+  const track = {
+    getSettings: () => ({ width: 960, height: 720, frameRate: 30 }),
+    getCapabilities: () => ({ width: { max: 960 }, height: { max: 720 } }),
+    getConstraints: () => ({}),
+    applyConstraints: async () => { attempts++; throw new Error('Resolução indisponível'); },
+  };
+  await preferSharperCamera(track);
+  assert.equal(attempts, 0);
+  track.getCapabilities = () => ({ width: { max: 1920 }, height: { max: 1440 } });
+  await preferSharperCamera(track);
+  assert.equal(attempts, 1);
 });

@@ -38,6 +38,14 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   const view = dialog.firstElementChild;
   const canvas = dialog.querySelector('canvas');
   const status = dialog.querySelector('[role="status"]');
+  const debug = new URLSearchParams(window.location.search).get('ar-diagnostico') === '1';
+  let printDiagnostics;
+  if (debug) {
+    const output = document.createElement('pre');
+    output.className = 'android-ar__diagnostics';
+    view.append(output);
+    printDiagnostics = (text) => { output.textContent = text; };
+  }
   const session = new AbortController();
   let closed = false;
   let enteredFullscreen = false;
@@ -119,7 +127,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     })
     .then((runtime) => {
       if (runtime && !session.signal.aborted) {
-        placeAt = runtime.startAndroidAr({ canvas, glbUrl, signal: session.signal, update, fail });
+        placeAt = runtime.startAndroidAr({ canvas, glbUrl, signal: session.signal, update, fail, printDiagnostics });
       }
     })
     .catch(() => fail('Não foi possível carregar a realidade aumentada. Verifique a conexão e abra novamente.'));

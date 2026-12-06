@@ -18,6 +18,7 @@ O aplicativo estima um apoio horizontal, sem classificação semântica de mesa.
 - O projeto fixa o **8th Wall Distributed Engine Binary 1.0.0** e usa **Three.js 0.163.0** e o GLTFLoader. O Vite copia `xr.js`, `xr-slam.js` e `LICENSE` do pacote original para `dist/external/8thwall/1.0.0/`. O site carrega o motor e o GLB sob demanda, na mesma origem e sem chave de API do 8th Wall.
 - A Vercel serve `dist` como saída estática. O domínio precisa oferecer HTTPS e permitir acesso à câmera e aos sensores. A experiência usa `getUserMedia` pelo XR Engine e o SLAM do próprio motor, sem depender do Google Play Services para RA.
 - O navegador precisa oferecer câmera traseira, sensores de movimento, WebGL e WebAssembly SIMD. A documentação lista Chrome, Firefox, Samsung Internet e Edge no Android. WebViews dependem das permissões e APIs disponíveis no aplicativo hospedeiro. O diálogo ocupa toda a área visível quando o navegador não permite ocultar sua barra por meio da API de tela cheia.
+- Em aparelhos que anunciam suporte, a sessão solicita uma resolução de até 1.280 × 960 na câmera traseira, mantendo a proporção da captura. Quando a câmera recusa esse perfil, a sessão continua com a captura original.
 
 [Instalação e distribuição do motor](https://8thwall.org/docs/engine/overview) · [Requisitos do navegador](https://8thwall.org/docs/troubleshooting/browser-requirements) · [Saída estática na Vercel](https://vercel.com/docs/builds/configure-a-build)
 
@@ -34,3 +35,4 @@ A distribuição mantém o aviso de autoria, o copyright e a licença originais 
 - `npm test` valida a integração, a geometria do posicionamento, os arquivos oficiais servidos e os hashes do fluxo Quick Look.
 - `npm run build && npm run test:android:browser` cobre a experiência no Chromium com câmera virtual de teste, o carregamento e o desenho do GLB real, o encerramento da câmera e a configuração do Quick Look. Os testes de posicionamento e recuperação usam poses e pontos de teste. O script usa Playwright quando disponível.
 - O [roteiro de teste em celular](teste-em-celular.md) cobre a câmera física, o SLAM e o Quick Look nativo.
+- No Android, `?ar-diagnostico=1` exibe localmente os contadores de sensores e rastreamento, a resolução da câmera e o resultado do toque. Os indicadores ficam na tela do aparelho, sem envio de dados.
