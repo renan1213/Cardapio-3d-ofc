@@ -6,7 +6,7 @@ const MIN_RANGE = 0.3;
 const MAX_RANGE = 2.5;
 const MAX_POINTS_PER_TAP = 96;
 const LOCAL_RADIUS = 0.35;
-const CLOSE_SUPPORT_RADIUS = 0.14;
+const CLOSE_SUPPORT_RADIUS = 0.28;
 const MIN_AREA = 0.005;
 const EDGE_MARGIN = 0.008;
 const MIN_POINT_SPACING = 0.008;
@@ -27,8 +27,7 @@ function hullOf(points) {
   return [...half(sorted), ...half(sorted.reverse())];
 }
 
-function coversPosition(points, position) {
-  const hull = hullOf(points);
+function coversPosition(hull, position) {
   if (hull.length < 3) return false;
   let twiceArea = 0;
   for (let i = 0; i < hull.length; i++) {
@@ -60,7 +59,7 @@ export function horizontalHitPosition(hit, camera, point, type = 'DETECTED_SURFA
 }
 
 /** Interseção do raio do toque com uma faixa horizontal apoiada por pontos 3D do SLAM. */
-export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints, minPoints = MIN_SURFACE_POINTS }) {
+export function measureSurfaceRegion({ x, y, aspect, camera, worldPoints, minPoints = MIN_SURFACE_POINTS }) {
   if (![x, y].every((v) => v >= 0 && v <= 1) || !(aspect > 0)) return null;
   const ndc = { x: 2 * x - 1, y: 1 - 2 * y };
   const raycaster = new Raycaster();
@@ -101,7 +100,10 @@ export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints, minPoints 
   let best = null;
   const candidateHeights = [];
   const offset = new Vector3();
+  let previousHeight;
   for (const seed of sample) {
+    if (seed.y === previousHeight) continue;
+    previousHeight = seed.y;
     const band = sample.filter((p) => Math.abs(p.y - seed.y) <= HEIGHT_TOLERANCE);
     if (band.length < minPoints) continue;
     const height = band[Math.floor(band.length / 2)].y;
@@ -110,16 +112,42 @@ export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints, minPoints 
     const position = ray.at(distance, new Vector3());
     const support = band.filter((p) =>
       Math.abs(p.y - height) <= HEIGHT_TOLERANCE && distanceSquared(p, position) <= LOCAL_RADIUS ** 2);
-    if (support.length < minPoints || !coversPosition(support, position)) continue;
+    if (support.length < minPoints) continue;
+    const hull = hullOf(support);
+    if (!coversPosition(hull, position)) continue;
     candidateHeights.push(height);
-    if (!best || support.length > best.count) best = { position, distance, count: support.length };
+    if (!best || support.length > best.count) best = { position, distance, count: support.length, hull };
   }
 
   if (!best || candidateHeights.some((height) => Math.abs(height - best.position.y) > 0.055)) return null;
   // Um ponto do mapa no primeiro plano do toque torna o apoio atrás dele duvidoso.
   if (nearby.some(({ p, screenDistance }) =>
     screenDistance <= 0.03 && offset.copy(p).sub(ray.origin).dot(ray.direction) < best.distance - 0.075)) return null;
-  return best.position;
+  return best;
+}
+
+export function findSurfaceAtTap(query) {
+  return measureSurfaceRegion(query)?.position ?? null;
+}
+
+// A região fica em coordenadas do mapa. Reprojete o toque com a pose atual.
+export function intersectMeasuredRegion(region, point, camera, worldPoints) {
+  const raycaster = new Raycaster();
+  raycaster.setFromCamera({ x: 2 * point.x - 1, y: 1 - 2 * point.y }, camera);
+  const { ray } = raycaster;
+  if (ray.direction.y > -0.18) return null;
+  const distance = (region.position.y - ray.origin.y) / ray.direction.y;
+  if (!(distance >= MIN_RANGE && distance <= MAX_RANGE)) return null;
+  const position = ray.at(distance, new Vector3());
+  if (!coversPosition(region.hull, position)) return null;
+  const offset = new Vector3();
+  for (const item of worldPoints) {
+    if (!isMapPoint(item) || Math.abs(item.position.y - position.y) < 0.055) continue;
+    offset.copy(item.position).sub(ray.origin);
+    const along = offset.dot(ray.direction);
+    if (along > 0 && along < distance + 0.35 && offset.addScaledVector(ray.direction, -along).lengthSq() < 0.045 ** 2) return null;
+  }
+  return position;
 }
 
 /** Após uma perda, só exibe a âncora se o mapa ainda concordar com as posições anteriores. */

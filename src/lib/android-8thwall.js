@@ -4,7 +4,7 @@ import './android-8thwall.css';
 
 const STATUS = {
   scanning: 'Aponte seu smartphone para baixo em um espaço vazio e mova-o lentamente pelo local.',
-  ready: 'Toque no ponto da mesa onde quer colocar o hambúrguer.',
+  ready: 'Toque na área da mesa à sua frente para colocar o hambúrguer.',
   seeking: 'Mova o smartphone devagar para reconhecer o ponto tocado.',
   retry: 'Ainda não há apoio nesse ponto. Mova o smartphone para o lado e toque novamente.',
   loading: 'Preparando o hambúrguer no ponto escolhido…',

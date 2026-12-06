@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
 import { addModelLighting, createContactShadow } from './android-8thwall-model.js';
-import { MIN_SURFACE_POINTS, findSurfaceAtTap, horizontalHitPosition, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
+import { MIN_SURFACE_POINTS, measureSurfaceRegion, intersectMeasuredRegion, horizontalHitPosition, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
 const MAX_FRAME_AGE_MS = 250;
 const NORMAL_FRAMES = 3;
 const MIN_DOWNWARD_COMPONENT = Math.sin(20 * Math.PI / 180);
-const SCAN_HINT_DELAY_MS = 5000;
+const SCAN_HINT_DELAY_MS = 2800;
+const SCAN_INTERVAL_MS = 160;
+const CENTER = { x: 0.5, y: 0.5 };
 const SURFACE_SAMPLE_INTERVAL_MS = 60;
 const TAP_LIFETIME_MS = 2300;
 const SURFACE_SEARCH_INTERVAL_MS = 100;
@@ -99,6 +101,9 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   let lastMapTime = -Infinity;
   let lastSurfaceSample = -Infinity;
   let nextSurfaceSearch = 0;
+  let lastScan = -Infinity;
+  let measuredRegion;
+  let centerSupported = false;
   let trackingReason;
   let normalFrames = 0;
   let placement = false;
@@ -121,14 +126,17 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     if (recovering) state = 'recovering';
     else if (placement) state = prepared ? 'placed' : 'loading';
     else if (pendingTap) state = 'seeking';
-    else if (retry) state = 'retry';
-    else state = latest && camera.getWorldDirection(viewDirection).y <= -MIN_DOWNWARD_COMPONENT ? 'ready' : 'scanning';
+    else if (prepared && centerSupported && latest && camera.getWorldDirection(viewDirection).y <= -MIN_DOWNWARD_COMPONENT) state = 'ready';
+    else state = retry ? 'retry' : 'scanning';
     const showHint = state === 'scanning' && cameraShownAt != null && performance.now() - cameraShownAt >= SCAN_HINT_DELAY_MS;
-    update(state, showHint ? TRACKING_HINTS[trackingReason] : undefined);
+    update(state, showHint ? TRACKING_HINTS[trackingReason] ?? 'Inclua a borda da mesa na imagem e mova o smartphone para o lado.' : undefined);
   }
 
   function loseTracking(discardSurface = true) {
     latest = null;
+    centerSupported = false;
+    measuredRegion = null;
+    lastScan = -Infinity;
     normalFrames = 0;
     if (pendingTap) retry = true;
     pendingTap = null;
@@ -255,7 +263,24 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     }
     normalFrames = Math.min(NORMAL_FRAMES, normalFrames + 1);
     latest = { time: now, points: reality.worldPoints || [] };
-    if (!placement) collectSurfacePoints(latest.points, now);
+    if (!placement) {
+      collectSurfacePoints(latest.points, now);
+      if (!pendingTap && now - lastScan >= SCAN_INTERVAL_MS) {
+        lastScan = now;
+        measuredRegion = null;
+        centerSupported = false;
+        if (camera.getWorldDirection(viewDirection).y <= -MIN_DOWNWARD_COMPONENT) {
+          const points = recentPoints(now);
+          measuredRegion = measure(CENTER, camera, points);
+          if (measuredRegion) centerSupported = true;
+          else {
+            const hits = readHits(CENTER);
+            if (hits.estimated) measuredRegion = measure(CENTER, camera, points, hits.estimated, true);
+            centerSupported = Boolean(measuredRegion || hits.detected);
+          }
+        }
+      }
+    }
     if (recovering && normalFrames === NORMAL_FRAMES && matchesPreviousMap(mapReference, latest.points)) {
       recovering = false;
       anchor.visible = prepared;
@@ -274,13 +299,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     lastMapTime = latest.time;
   }
 
-  function resolveTap(now, detected) {
-    if (now - pendingTap.time > TAP_LIFETIME_MS) {
-      pendingTap = null;
-      retry = true;
-      return;
-    }
-    nextSurfaceSearch = now + SURFACE_SEARCH_INTERVAL_MS;
+  function recentPoints(now) {
     const points = new Map();
     for (const point of surfacePoints.values()) {
       if (now - point.seenAt <= SURFACE_POINT_MAX_AGE_MS) points.set(point.id, point);
@@ -288,16 +307,53 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     for (const point of latest.points) {
       if (isMapPoint(point)) points.set(point.id, point);
     }
-    const { point, view, aspect, estimated } = pendingTap;
-    let position = detected;
-    if (!position && points.size >= 3) {
-      const query = { ...point, aspect, camera: view, worldPoints: points.values() };
-      if (points.size >= MIN_SURFACE_POINTS) position = findSurfaceAtTap(query);
-      if (!position && estimated) {
-        const measured = findSurfaceAtTap({ ...query, worldPoints: points.values(), minPoints: 3 });
-        if (measured && measured.distanceTo(estimated) <= 0.025) position = measured;
-      }
+    return points;
+  }
+
+  function measure(point, view, points, estimated, estimateOnly = false) {
+    const query = { ...point, aspect: viewport.clientWidth / viewport.clientHeight, camera: view, worldPoints: points.values() };
+    const region = !estimateOnly && points.size >= MIN_SURFACE_POINTS && measureSurfaceRegion(query);
+    if (region) return region;
+    if (estimated && points.size >= 3) {
+      const triangle = measureSurfaceRegion({ ...query, worldPoints: points.values(), minPoints: 3 });
+      if (triangle && triangle.position.distanceTo(estimated) <= 0.025) return triangle;
     }
+    return null;
+  }
+
+  function readHits(point) {
+    const result = {};
+    try {
+      const hits = xr.XrController.hitTest?.(point.x, point.y, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE']) ?? [];
+      for (const hit of hits) {
+        if (hit.type === 'DETECTED_SURFACE') result.detected ??= horizontalHitPosition(hit, camera, point);
+        else if (hit.type === 'ESTIMATED_SURFACE') result.estimated ??= horizontalHitPosition(hit, camera, point, hit.type);
+      }
+    } catch {
+      // A medição pelos pontos 3D também funciona quando o motor não oferece hit test.
+    }
+    return result;
+  }
+
+  function resolveTap(now, atTouch = false) {
+    if (now - pendingTap.time > TAP_LIFETIME_MS) {
+      pendingTap = null;
+      retry = true;
+      return;
+    }
+    nextSurfaceSearch = now + SURFACE_SEARCH_INTERVAL_MS;
+    const points = recentPoints(now);
+    const { point, view } = pendingTap;
+    let position;
+    if (!position && measuredRegion && now - lastScan <= MAX_FRAME_AGE_MS) {
+      position = intersectMeasuredRegion(measuredRegion, point, view, points.values());
+    }
+    if (!position && atTouch) {
+      const hits = readHits(point);
+      position = hits.detected;
+      pendingTap.estimated = hits.estimated;
+    }
+    position ??= measure(point, view, points, pendingTap.estimated)?.position;
     if (!position) return;
     anchor.position.copy(position);
     anchor.rotation.y = Math.atan2(view.position.x - position.x, view.position.z - position.z);
@@ -398,17 +454,9 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
       }
       camera.updateMatrixWorld();
       // Conserve a pose do toque mesmo se novos pontos chegarem depois que o cliente se mover.
-      pendingTap = { point, view: camera.clone(), aspect: viewport.clientWidth / viewport.clientHeight, time: now };
+      pendingTap = { point, view: camera.clone(), time: now };
       retry = false;
-      let detected;
-      try {
-        const [hit] = xr.XrController.hitTest?.(point.x, point.y, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE']) ?? [];
-        if (hit?.type === 'ESTIMATED_SURFACE') pendingTap.estimated = horizontalHitPosition(hit, camera, point, hit.type);
-        else detected = horizontalHitPosition(hit, camera, point);
-      } catch (error) {
-        console.debug('[8th Wall] Consulta de superfície indisponível', error);
-      }
-      resolveTap(now, detected);
+      resolveTap(now, true);
       reportState();
     },
   };

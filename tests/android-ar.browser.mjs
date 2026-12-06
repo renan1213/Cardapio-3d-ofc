@@ -418,10 +418,16 @@ try {
 
     await page.evaluate(() => { window.__tracking = 'NORMAL'; });
     await state(page, 'ready');
+    await page.evaluate(() => {
+      document.querySelector('.android-ar__camera').addEventListener('pointerup', () => {
+        window.__placedOnTap = document.querySelector('.android-ar').dataset.arState === 'placed';
+      }, { once: true });
+    });
     const surface = page.locator('.android-ar__camera');
     const rect = await surface.boundingBox();
     await surface.tap({ position: { x: rect.width * 0.56, y: rect.height * 0.5 } });
     await state(page, 'placed');
+    check('Toque na região já medida posiciona no próprio evento', await page.evaluate(() => window.__placedOnTap));
     check('O toque único exibe o GLB original em cores', await burgerVisible(page, { x: 0.56, y: 0.46 }));
     const rendered = await page.evaluate(() => {
       const anchor = window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup);
@@ -565,11 +571,11 @@ try {
     const arCamera = page.locator('.android-ar__camera');
     await page.locator(cardAr).tap();
     await arCamera.waitFor();
-    await state(page, 'ready');
+    await state(page, 'scanning');
     check('Não há posicionamento automático nem botão de confirmação', await confirm(page).count() === 0 &&
       await page.evaluate(() => !window.__fixture.inspect().visible));
     await touchDrag(page, { x: 0.48, y: 0.5 }, { x: 0.61, y: 0.5 });
-    await state(page, 'ready');
+    await state(page, 'scanning');
     await arCamera.tap();
     await state(page, 'seeking');
     await state(page, 'retry');
@@ -581,7 +587,7 @@ try {
     await exit(page);
     await page.evaluate(() => { window.__fixture.phase = 'no-points'; });
     await page.locator(cardAr).tap();
-    await state(page, 'ready');
+    await state(page, 'scanning');
     await arCamera.tap();
     await state(page, 'seeking');
     // A câmera já mudou de posição quando chegam os pontos de apoio.

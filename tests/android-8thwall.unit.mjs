@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { findSurfaceAtTap, horizontalHitPosition, matchesPreviousMap } from '../src/lib/android-8thwall-surface.js';
+import { findSurfaceAtTap, measureSurfaceRegion, intersectMeasuredRegion, horizontalHitPosition, matchesPreviousMap } from '../src/lib/android-8thwall-surface.js';
 
 function cameraAt(x = 0, y = 1.35, z = 0.55) {
   const camera = new PerspectiveCamera(55, 0.55, 0.01, 15);
@@ -109,4 +109,21 @@ test('o hit test exige plano detectado horizontal, próximo e no raio do toque',
   for (const type of ['ESTIMATED_SURFACE', 'FEATURE_POINT']) assert.equal(horizontalHitPosition({ ...hit, type }, camera, point), null);
   assert.equal(horizontalHitPosition({ ...hit, rotation: { x: 0.707, y: 0, z: 0, w: 0.707 } }, camera, point), null);
   assert.equal(horizontalHitPosition(hit, camera, { x: 0.9, y: 0.2 }), null);
+});
+
+test('aproveita os detalhes ao redor de um tampo liso e respeita o contorno e o primeiro plano', () => {
+  const camera = cameraAt();
+  const cloud = [-0.15, 0.15].flatMap((x, i) => [-0.14, 0.14].map((z, j) => point(i * 2 + j, x, 0.78, z)));
+  const region = measureSurfaceRegion({ x: 0.5, y: 0.5, aspect: camera.aspect, camera, worldPoints: cloud });
+  assert.ok(region);
+  const nextCamera = cameraAt(0.09, 1.35, 0.55);
+  function pick(target, points) {
+    const ndc = target.clone().project(nextCamera);
+    return intersectMeasuredRegion(region, { x: (1 + ndc.x) / 2, y: (1 - ndc.y) / 2 }, nextCamera, points);
+  }
+  const chosen = new Vector3(0.07, 0.78, 0.02);
+  assert.ok(pick(chosen, cloud)?.distanceTo(chosen) < 0.001);
+  assert.equal(pick(new Vector3(0.18, 0.78, 0), cloud), null);
+  const front = chosen.clone().lerp(nextCamera.position, 0.25);
+  assert.equal(pick(chosen, [...cloud, point(10, front.x, front.y, front.z)]), null);
 });
