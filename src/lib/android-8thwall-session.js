@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
 import { addModelLighting, createContactShadow } from './android-8thwall-model.js';
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
-// Distância de composição manual, em metros. O toque não mede o tampo.
-const MANUAL_DEPTH = 0.55;
+// Sem detector de ângulo/superfície: o hambúrguer vive num plano horizontal virtual,
+// poucos centímetros abaixo da câmera no primeiro toque, e fica ancorado no mundo.
+const TABLE_DROP = 0.45;
+const FIRST_DISTANCE = 0.5;
+const MAX_REACH = 3;
+const MIN_DOWNWARD = 0.1;
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
@@ -65,17 +69,13 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   const anchor = new THREE.Group();
   anchor.visible = false;
   const centeredModel = new THREE.Group();
-  const point = new THREE.Vector2(0.5, 0.56);
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const projected = new THREE.Vector3();
+  const hit = new THREE.Vector3();
   const grabBounds = new THREE.Box3();
-  const previewTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.34);
-  let depth = MANUAL_DEPTH;
+  const tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let gesture;
   let placed = false;
-  let fixed = false;
-  let tracking = false;
   let xr;
   let renderer;
   let camera;
@@ -172,47 +172,47 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     prepared = true;
   }
 
-  function positionFromScreen() {
+  // Primeira colocação: à frente da câmera, sobre o plano virtual. Não depende de ângulo nem de rastreamento.
+  function placeFirst() {
     camera.updateMatrixWorld();
-    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    projected.set(2 * point.x - 1, 1 - 2 * point.y, 0)
-      .applyMatrix4(camera.projectionMatrixInverse);
-    projected.multiplyScalar(-depth / projected.z);
-    anchor.position.copy(camera.localToWorld(projected));
-    if (gesture?.fixed) {
-      anchor.quaternion.copy(gesture.orientation);
-    } else if (tracking) {
-      const right = projected.set(1, 0, 0).applyQuaternion(camera.quaternion);
-      anchor.rotation.set(0, Math.atan2(-right.z, right.x), 0);
-    } else {
-      anchor.quaternion.copy(camera.quaternion).multiply(previewTilt);
-    }
+    const origin = camera.getWorldPosition(new THREE.Vector3());
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-4) forward.set(0, 0, -1);
+    forward.normalize();
+    tablePlane.constant = -(origin.y - TABLE_DROP);
+    anchor.position.copy(origin).addScaledVector(forward, FIRST_DISTANCE);
+    anchor.position.y = origin.y - TABLE_DROP;
+    // Gira uma única vez para a frente do hambúrguer olhar para você. Depois fica parado no mundo.
+    anchor.rotation.set(0, Math.atan2(-forward.x, -forward.z), 0);
+    placed = true;
+  }
+
+  function surfacePoint(touch) {
+    camera.updateMatrixWorld();
+    ray.setFromCamera(ndc.set(2 * touch.x - 1, 1 - 2 * touch.y), camera);
+    if (ray.ray.direction.y > -MIN_DOWNWARD) return null;
+    const point = ray.ray.intersectPlane(tablePlane, hit);
+    if (!point || point.distanceTo(ray.ray.origin) > MAX_REACH) return null;
+    return point;
   }
 
   function onUpdate({ frameStartResult, processCpuResult }) {
     if (frameStartResult?.cameraTexture && frameStartResult.textureWidth > 1 && frameStartResult.textureHeight > 1) {
       hasCameraFrame = true;
     }
-    const reality = processCpuResult?.reality;
-    if (reality) {
-      tracking = reality.trackingStatus === 'NORMAL' && Boolean(reality.position && reality.intrinsics);
-      updateLighting?.(reality.lighting?.exposure);
-    }
+    const exposure = processCpuResult?.reality?.lighting?.exposure;
+    if (exposure) updateLighting?.(exposure);
     if (!prepared || !camera) return;
-    if (!fixed) {
-      positionFromScreen();
-      fixed = placed && tracking && !gesture;
-    }
+    if (!placed) placeFirst();
+    // Depois de colocado, a posição e a rotação nunca mais são recalculadas pela câmera.
     anchor.visible = true;
   }
 
   function move(touch) {
     if (!gesture) return;
-    point.set(
-      THREE.MathUtils.clamp(touch.x + gesture.offset.x, 0, 1),
-      THREE.MathUtils.clamp(touch.y + gesture.offset.y, 0, 1),
-    );
-    positionFromScreen();
+    const point = surfacePoint(touch);
+    if (point) anchor.position.set(point.x + gesture.offset.x, anchor.position.y, point.z + gesture.offset.z);
   }
 
   async function boot() {
@@ -283,7 +283,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
             showCamera();
           }
         },
-        onPaused: () => { tracking = false; },
       },
     ]);
     canvas.addEventListener('webglcontextlost', () => reportError(GRAPHICS_ERROR, 'Contexto WebGL perdido'), { signal });
@@ -295,22 +294,16 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
 
   return {
     begin(touch) {
-      if (signal.aborted || !cameraShown || gesture) return false;
-      camera.updateMatrixWorld();
+      if (signal.aborted || !cameraShown || !placed || gesture) return false;
       anchor.updateWorldMatrix(true, true);
-      ray.setFromCamera(ndc.set(2 * touch.x - 1, 1 - 2 * touch.y), camera);
-      const grabbed = ray.ray.intersectsBox(grabBounds.setFromObject(centeredModel));
       const offset = new THREE.Vector2();
-      gesture = { offset, depth, point: point.clone(), fixed, placed,
-        position: anchor.position.clone(), orientation: anchor.quaternion.clone() };
-      if (grabbed) {
-        projected.copy(anchor.position).project(camera);
-        offset.set((1 + projected.x) / 2 - touch.x, (1 - projected.y) / 2 - touch.y);
-        depth = Math.max(camera.near * 2, -camera.worldToLocal(projected.copy(anchor.position)).z);
-      } else {
-        depth = MANUAL_DEPTH;
+      gesture = { offset, position: anchor.position.clone() };
+      const point = surfacePoint(touch);
+      if (point) {
+        // Se tocou no hambúrguer, ele não pula; se tocou fora, ele vai até o ponto tocado.
+        const grabbed = ray.ray.intersectsBox(grabBounds.setFromObject(centeredModel));
+        if (grabbed) offset.set(anchor.position.x - point.x, anchor.position.z - point.z);
       }
-      fixed = false;
       move(touch);
       return true;
     },
@@ -319,18 +312,11 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
       if (!gesture) return;
       move(touch);
       gesture = null;
-      placed = true;
-      fixed = tracking;
       update('placed');
     },
     cancel() {
       if (!gesture) return;
-      depth = gesture.depth;
-      point.copy(gesture.point);
-      fixed = gesture.fixed;
-      placed = gesture.placed;
       anchor.position.copy(gesture.position);
-      anchor.quaternion.copy(gesture.orientation);
       gesture = null;
     },
   };
