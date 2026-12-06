@@ -45,10 +45,10 @@ fs.writeFileSync(
   path.join(outDir, 'qr-manifest.json'),
   JSON.stringify(
     {
-      note: 'Cartao Cardapio Online 10 x 10 cm; o QR abre o cardapio. A colocacao do produto no Android e feita pelo Scene Viewer com ARCore.',
+      note: 'Cartao Cardapio Online 10 x 10 cm; o QR ativo mede 5,82 cm e ancora a realidade aumentada Android.',
       stickerSizeCm: 10,
       qrTileSizeCm: 7.43,
-      qrActiveSizeCm: 7.43 * 29 / 37,
+      markerCodeSizeCm: 7.43 * 29 / 37,
       qrVersion,
       quietZoneModules,
       url: menuUrl,

@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Cardapio digital BRASA BURGER com visualizacao 3D e realidade aumentada nativa por ARCore no Android.",
+  "description": "Cardapio digital BRASA BURGER com realidade aumentada Android ancorada no QR Code da mesa.",
   "scripts": {
     "dev": "vite --host",
     "build": "npm run qr && vite build",
@@ -14,10 +14,11 @@
     "photos:webp": "node scripts/optimize-photos.mjs",
     "ground": "node scripts/ground-model.mjs",
     "enhance": "node scripts/enhance-model.mjs",
-    "test": "node scripts/validate-project.mjs && node --test tests/scene-viewer.unit.mjs && npm run build && node tests/smoke.mjs"
+    "test": "node scripts/validate-project.mjs && node --test tests/qr-marker-pose.unit.mjs && npm run build && node tests/smoke.mjs"
   },
   "dependencies": {
     "@google/model-viewer": "3.5.0",
+    "jsqr": "1.4.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
