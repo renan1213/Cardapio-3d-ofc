@@ -161,3 +161,9 @@
   .qr-ar__guide::before,
   .qr-ar__guide::after { animation: none; }
 }
+
+/* Deixe espaço à direita do QR para enquadrar o hambúrguer. */
+@media (orientation: portrait) {
+  .qr-ar__guide { left: 34%; width: min(43vw, 15rem); }
+}
+.qr-ar[data-ar-state="found"] .qr-ar__guide { display: none; }

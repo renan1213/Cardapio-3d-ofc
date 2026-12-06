@@ -22,7 +22,7 @@ A calibração usa os quatro cantos da matriz ativa, não os 10 cm externos do c
 ## Requisitos
 - Abrir o endereço HTTPS no Chrome Android atualizado.
 - Permitir acesso à câmera traseira.
-- Navegador com BarcodeDetector e formato qr_code, além de WebGL.
+- Navegador com câmera e WebGL. O leitor integrado é usado se o leitor nativo não estiver disponível.
 - Cartão plano, QR inteiro visível, boa iluminação e sem reflexo forte.
 
 A leitura e o processamento são locais no aparelho; o vídeo da câmera não é enviado ao servidor.

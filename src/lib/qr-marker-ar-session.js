@@ -45,6 +45,7 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
   let scene;
   let camera;
   let detector;
+  let fallbackPromise;
   let modelAsset;
   let pendingAsset;
   let modelRoot;
@@ -54,6 +55,7 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
   let scanInFlight = false;
   let cameraReady = false;
   let markerVisible = false;
+  let markerLost = false;
   let firstPose = true;
   let focalLengthSmoothed = 0;
   let lastScanAt = 0;
@@ -131,6 +133,7 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
       renderer.setSize(next.width, next.height, false);
       camera.aspect = next.width / next.height;
       camera.updateProjectionMatrix();
+      if (focalLengthSmoothed) setCameraProjection(focalLengthSmoothed);
     };
     if ('ResizeObserver' in window) {
       resizeObserver = new ResizeObserver(resize);
@@ -145,14 +148,58 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
   }
 
   async function prepareQrDetector() {
-    if (!('BarcodeDetector' in window)) {
-      throw new Error('Este Chrome não oferece leitura de QR pela câmera. Atualize o Chrome e tente novamente.');
+    try {
+      const NativeDetector = window.BarcodeDetector;
+      const supported = await NativeDetector?.getSupportedFormats?.();
+      if (NativeDetector && (!Array.isArray(supported) || supported.includes('qr_code'))) {
+        detector = new NativeDetector({ formats: ['qr_code'] });
+        return;
+      }
+    } catch (error) {
+      console.info('[Cardapio QR AR] Leitor nativo indisponível:', error);
     }
-    const supported = await window.BarcodeDetector.getSupportedFormats?.();
-    if (Array.isArray(supported) && !supported.includes('qr_code')) {
-      throw new Error('Este navegador não oferece leitura de QR Code. Atualize o Chrome e tente novamente.');
+    await loadFallback();
+  }
+
+  function loadFallback() {
+    fallbackPromise ??= import('jsqr').then(({ default: decodeQr }) => {
+      const buffer = document.createElement('canvas');
+      const context = buffer.getContext('2d', { willReadFrequently: true });
+      if (!context) throw new Error('Não foi possível preparar a leitura do QR Code.');
+      return () => {
+        const { videoWidth: width, videoHeight: height } = video;
+        if (!width || !height) return [];
+        const scale = Math.min(1, 1280 / Math.max(width, height));
+        const w = Math.max(1, Math.round(width * scale));
+        const h = Math.max(1, Math.round(height * scale));
+        if (buffer.width !== w) buffer.width = w;
+        if (buffer.height !== h) buffer.height = h;
+        context.drawImage(video, 0, 0, w, h);
+        const qr = decodeQr(context.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+        if (!qr) return [];
+        const { topLeftCorner, topRightCorner, bottomRightCorner, bottomLeftCorner } = qr.location;
+        return [{
+          format: 'qr_code',
+          rawValue: qr.data,
+          cornerPoints: [topLeftCorner, topRightCorner, bottomRightCorner, bottomLeftCorner]
+            .map(({x, y}) => ({x: x * width / w, y: y * height / h})),
+        }];
+      };
+    });
+    return fallbackPromise;
+  }
+
+  async function readQr() {
+    if (detector) {
+      try {
+        return await detector.detect(video);
+      } catch (error) {
+        console.info('[Cardapio QR AR] Alternando para o leitor integrado:', error);
+        detector = null;
+      }
     }
-    detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    const scan = await loadFallback();
+    return disposed ? [] : scan();
   }
 
   function attachBurger(asset) {
@@ -204,6 +251,7 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
     }
     modelRoot.visible = true;
     markerVisible = true;
+    markerLost = false;
     lastMarkerAt = now;
     update('found', 'QR encontrado! O hambúrguer está ao lado do cartão. Mantenha o QR visível ao movimentar o celular.');
   }
@@ -214,13 +262,15 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
     lastScanAt = now;
     scanInFlight = true;
     try {
-      const barcodes = await detector.detect(video);
+      const barcodes = await readQr();
       if (disposed) return;
-      const code = barcodes.find((item) => item.format === 'qr_code');
+      const qrCodes = barcodes.filter((item) => item.format === 'qr_code');
+      const code = qrCodes.find((item) => isMenuMarkerValue(item.rawValue)) ?? qrCodes[0];
       if (code) {
         if (!isMenuMarkerValue(code.rawValue)) {
           if (modelRoot) modelRoot.visible = false;
           markerVisible = false;
+          markerLost = false;
           firstPose = true;
           wrongQrAt = now;
           update('wrong', 'QR diferente detectado. Aponte para o QR Code deste cardápio.');
@@ -242,10 +292,11 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
     if (disposed) return;
     if (markerVisible && now - lastMarkerAt > LOST_GRACE_MS) {
       markerVisible = false;
+      markerLost = true;
       firstPose = true;
       if (modelRoot) modelRoot.visible = false;
       update('lost', 'QR saiu da câmera. Aponte novamente para o cartão para continuar vendo o hambúrguer.');
-    } else if (!markerVisible && now - wrongQrAt > 1800 && now - lastSearchMessageAt > 2200) {
+    } else if (!markerVisible && !markerLost && now - wrongQrAt > 1800 && now - lastSearchMessageAt > 2200) {
       lastSearchMessageAt = now;
       update('searching', 'Procurando QR Code da mesa... Mantenha o código inteiro visível.');
     }
@@ -284,15 +335,16 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
       stream = cameraStream;
       return cameraStream;
     });
-    const modelPromise = takeModel(glbUrl, localSignal);
+    const modelPromise = takeModel(glbUrl, localSignal).then((asset) => {
+      if (disposed) {
+        disposeModel(asset);
+        throw new DOMException('Sessão encerrada.', 'AbortError');
+      }
+      pendingAsset = asset;
+      return asset;
+    });
     const [cameraStream, asset] = await Promise.all([cameraPromise, modelPromise]);
-    pendingAsset = asset;
-    if (disposed) {
-      cameraStream.getTracks().forEach((track) => track.stop());
-      disposeModel(asset);
-      pendingAsset = null;
-      return;
-    }
+    if (disposed) return;
 
     const track = cameraStream.getVideoTracks()[0];
     const settings = track?.getSettings?.() || {};

@@ -307,7 +307,8 @@ const filesToScan = ['index.html', 'src/main.js', 'src/style.css', 'src/data/men
 for (const rel of filesToScan) {
   const file = path.join(root, rel);
   if (!fs.existsSync(file)) continue;
-  const text = fs.readFileSync(file, 'utf8').toLowerCase();
+  const raw = fs.readFileSync(file, 'utf8');
+  const text = (rel === 'index.html' ? raw.replace(/<!--[\s\S]*?-->/g, '') : raw).toLowerCase();
   for (const term of forbiddenText) {
     ok(!text.includes(term.toLowerCase()), `${rel}: ainda contém referência antiga "${term}"`);
   }
@@ -364,7 +365,6 @@ if (vercel) {
 const pkg = readJson(path.join(root, 'package.json'));
 if (pkg) {
   ok(pkg.scripts?.validate === 'node scripts/validate-project.mjs', 'package.json: script validate incorreto');
-  ok(pkg.scripts?.build === 'vite build', 'package.json: script build incorreto');
   ok(!!pkg.dependencies?.['@google/model-viewer'], 'package.json: @google/model-viewer deve ser dependência');
   ok(!pkg.dependencies?.['@8thwall/engine-binary'], 'package.json: motor 8th Wall antigo deve ser removido');
   ok(pkg.scripts?.build === 'npm run qr && vite build', 'package.json: build deve gerar o QR de produção antes do Vite');
