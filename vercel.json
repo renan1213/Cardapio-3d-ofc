@@ -23,15 +23,6 @@
   ],
   "headers": [
     {
-      "source": "/external/8thwall/1.0.0/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
-        }
-      ]
-    },
-    {
       "source": "/models/(.*)",
       "headers": [
         {

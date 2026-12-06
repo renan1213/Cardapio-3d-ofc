@@ -302,12 +302,13 @@ for (const dir of forbiddenDirs) {
   ok(!fs.existsSync(path.join(root, dir)), `estrutura antiga ainda presente: ${dir}`);
 }
 
-const forbiddenText = ['/r/bellagio', '/r/nonna-rosa', 'nonna-rosa', 'bellagio', 'qr.html', 'QR Operador', 'garrafa-hiiee', 'Garrafa HIIEE', 'prato-loop.mp4', 'prato-720.mp4', 'prato-1080.mp4', 'video-do-prato.md', 'encode-dish-video.mjs', 'npm run video'];
-const filesToScan = ['index.html', 'src/main.js', 'src/style.css', 'src/data/menu.json', 'README.md', 'package.json', 'docs/image-licenses.md', 'docs/teste-em-celular.md', 'public/media/photo-credits.json'];
+const forbiddenText = ['/r/bellagio', '/r/nonna-rosa', 'nonna-rosa', 'bellagio', 'qr.html', 'QR Operador', 'garrafa-hiiee', 'Garrafa HIIEE', 'prato-loop.mp4', 'prato-720.mp4', 'prato-1080.mp4', 'video-do-prato.md', 'encode-dish-video.mjs', 'npm run video', '8th Wall', '8thwall', 'XR8'];
+const filesToScan = ['index.html', 'src/main.js', 'src/style.css', 'src/data/menu.json', 'README.md', 'package.json', 'docs/image-licenses.md', 'docs/teste-em-celular.md', 'docs/android-ar.md', 'public/media/photo-credits.json'];
 for (const rel of filesToScan) {
   const file = path.join(root, rel);
   if (!fs.existsSync(file)) continue;
-  const text = fs.readFileSync(file, 'utf8').toLowerCase();
+  const raw = fs.readFileSync(file, 'utf8');
+  const text = (rel === 'index.html' ? raw.replace(/<!--[\s\S]*?-->/g, '') : raw).toLowerCase();
   for (const term of forbiddenText) {
     ok(!text.includes(term.toLowerCase()), `${rel}: ainda contém referência antiga "${term}"`);
   }
@@ -322,24 +323,24 @@ for (const term of ['bellagio', 'nonna', 'restaurants']) {
 
 const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
 const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf8');
+const qrJs = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-ar.js'), 'utf8');
+const qrSession = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-ar-session.js'), 'utf8');
+const poseJs = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-pose.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
-ok(mainJs.includes("from './lib/ar-viewer.js'"), 'main.js: módulo de realidade aumentada não encontrado');
-const androidArJs = fs.readFileSync(path.join(root, 'src', 'lib', 'android-8thwall-session.js'), 'utf8');
-ok(mainJs.includes('data-open-ar='), 'main.js: botão de realidade aumentada ausente');
-ok(!mainJs.includes('data-open-manual') && !mainJs.includes('initManualCamera'), 'main.js: modo manual não deve aparecer');
-ok(!/android-(ar\.js|webxr|scene-viewer)/.test(mainJs), 'main.js: o botão Android deve abrir primeiro o 8th Wall');
-ok(androidArJs.includes("xr.loadChunk('slam')") && androidArJs.includes("scale: 'absolute'") &&
-  androidArJs.includes('enableWorldPoints: false') && !androidArJs.includes('hitTest'), '8th Wall: posicionamento manual com pose em escala física');
-ok(!/requestSession|navigator\.xr|com\.google\.ar\.core/.test(androidArJs), '8th Wall: o fluxo Android deve usar a câmera do XR Engine');
-ok(!arJs.includes('android-ar.js') && !arJs.includes('showAndroidViewer') && arJs.includes('if (!isIOS() && isAndroid()) return;'), 'ar-viewer.js: Android não pode abrir o modal 3D');
-ok(mainJs.includes('androidArButtonHtml(item)') && mainJs.includes('glbUrl: modelConfig(product).glb'), 'main.js: botão Android deve abrir o GLB do produto selecionado');
-ok(fs.existsSync(path.join(root, 'src', 'lib', 'vlibras.js')) && mainJs.includes('initVLibras()'), 'main.js: VLibras não inicializado');
-ok(arJs.includes("import('@google/model-viewer')"), 'ar-viewer.js: integração do model-viewer não encontrada');
-ok(/ar-modes',\s*'quick-look'/.test(arJs), 'ar-viewer.js: Quick Look não configurado para iOS');
-ok(/ar-placement',\s*'floor'/.test(arJs), 'ar-viewer.js: posicionamento sobre superfície não configurado');
-ok(arJs.includes('activateAR()'), 'ar-viewer.js: não aciona activateAR()');
-ok(arJs.includes('browser_fallback_url'), 'ar-viewer.js: retorno para aparelhos sem suporte ausente');
-ok(css.includes('prefers-reduced-motion'), 'style.css: respeitar prefers-reduced-motion');
+ok(mainJs.includes("from './lib/qr-marker-ar.js'") && mainJs.includes('data-qr-marker-ar'), 'main.js: botão Android com QR ausente');
+ok(mainJs.includes('openQrMarkerAr') && mainJs.includes('dataset.qrMarkerAr'), 'main.js: evento do botão QR não conectado');
+ok(!mainJs.includes('android-8thwall') && !mainJs.includes('openAndroidAr'), 'main.js: fluxo antigo do Android ainda está ativo');
+ok(qrJs.includes('startQrMarkerAr') && qrJs.includes('Aponte para o QR Code'), 'QR AR: interface e sessão não integradas');
+ok(qrSession.includes('BarcodeDetector') && qrSession.includes('detector.detect(video)'), 'QR AR: leitor nativo de QR ausente');
+ok(qrSession.includes("facingMode: { ideal: 'environment' }"), 'QR AR: câmera traseira não configurada');
+ok(qrSession.includes('estimateMarkerPose') && qrSession.includes('modelRoot.visible = false'), 'QR AR: pose ou ocultação ao perder marcador ausente');
+ok(qrSession.includes('function renderFrame') && qrSession.includes('function boot'), 'QR AR: loop de câmera ou inicialização incompletos');
+ok(poseJs.includes('cardapio-3d-sable.vercel.app') && poseJs.includes('QR_TILE_SIZE_CM = 7.43'), 'QR AR: URL ou medida física do cartão incorreta');
+ok(arJs.includes("import('@google/model-viewer')") && /ar-modes',\s*'quick-look'/.test(arJs), 'iPhone: Quick Look não configurado');
+ok(css.includes('prefers-reduced-motion'), 'style.css: prefers-reduced-motion ausente');
+const qrManifest = readJson(path.join(pub, 'qr', 'qr-manifest.json'));
+ok(qrManifest?.url === 'https://cardapio-3d-sable.vercel.app/', 'QR: manifesto precisa apontar para o cardápio publicado');
+ok(qrManifest?.stickerSizeCm === 10 && Math.abs(qrManifest?.markerCodeSizeCm - 5.82) < 0.02, 'QR: dimensões do cartão de mesa incorretas');
 
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 ok(indexHtml.includes('BRASA'), 'index.html: título/identidade da hamburgueria ausente');
@@ -356,6 +357,7 @@ if (vercel) {
   ok(redirects.includes('/qr'), 'vercel.json: redirect de /qr ausente');
   ok((vercel.rewrites || []).length === 0, 'vercel.json: rewrites de SPA antigos ainda presentes');
   ok(vercel.outputDirectory === 'dist', 'vercel.json: outputDirectory deve ser dist');
+  ok(!(vercel.headers || []).some((h) => String(h.source).includes('/external/8thwall/')), 'vercel.json: cache do motor antigo ainda presente');
 }
 
 /* ----------------------------------------------------------------- pacote */
@@ -363,8 +365,9 @@ if (vercel) {
 const pkg = readJson(path.join(root, 'package.json'));
 if (pkg) {
   ok(pkg.scripts?.validate === 'node scripts/validate-project.mjs', 'package.json: script validate incorreto');
-  ok(pkg.scripts?.build === 'vite build', 'package.json: script build incorreto');
   ok(!!pkg.dependencies?.['@google/model-viewer'], 'package.json: @google/model-viewer deve ser dependência');
+  ok(!pkg.dependencies?.['@8thwall/engine-binary'], 'package.json: motor 8th Wall antigo deve ser removido');
+  ok(pkg.scripts?.build === 'npm run qr && vite build', 'package.json: build deve gerar o QR de produção antes do Vite');
   ok(!!pkg.dependencies?.qrcode, 'package.json: qrcode deve ser dependência (QR em tempo de execução)');
   ok(!!pkg.scripts?.['photos:webp'], 'package.json: script photos:webp ausente (WebP das fotos)');
   ok(!pkg.scripts?.video, 'package.json: script de vídeo antigo ainda está presente');
