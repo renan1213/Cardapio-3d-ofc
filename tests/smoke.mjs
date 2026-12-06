@@ -37,7 +37,7 @@ check('QR PNG publicado', (await get('/qr/qr-cardapio.png')).status === 200);
 const manifestResponse = await get('/qr/qr-manifest.json');
 const manifest = JSON.parse(manifestResponse.body.toString('utf8'));
 check('QR aponta para a URL de produção', manifest.url === 'https://cardapio-3d-sable.vercel.app/');
-check('QR usa a dimensão física do cartão', manifest.stickerSizeCm === 10 && Math.abs(manifest.markerCodeSizeCm - 5.82) < 0.02);
+check('QR do cartão físico mantém 10 × 10 cm e não é mais usado como marcador AR', manifest.stickerSizeCm === 10 && Math.abs(manifest.qrActiveSizeCm - 5.82) < 0.02);
 const assets = fs.readdirSync(path.join(dist, 'assets'));
 const jsAssets = assets.filter((name) => name.endsWith('.js'));
 const bundle = jsAssets.map((name) => fs.readFileSync(path.join(dist, 'assets', name), 'utf8')).join('\n');
