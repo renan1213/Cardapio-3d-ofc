@@ -330,7 +330,7 @@ ok(mainJs.includes('window.location.href = sceneViewerIntent(product)'), 'main.j
 ok(!mainJs.includes('qr-marker-ar') && !mainJs.includes('openQrMarkerAr'), 'main.js: rastreador QR antigo ainda ativo');
 ok(arJs.includes('package=com.google.ar.core') && arJs.includes("mode: 'ar_only'") && arJs.includes("resizable: 'false'"), 'Android: intent ARCore ou escala fixa incorreta');
 ok(arJs.includes('S.browser_fallback_url=') && arJs.includes('ar-indisponivel'), 'Android: fallback sem ARCore ausente');
-ok(arJs.includes("import('@google/model-viewer')") && /ar-modes',\\s*'quick-look'/.test(arJs), 'iPhone: Quick Look nao configurado');
+ok(arJs.includes("import('@google/model-viewer')") && arJs.includes("mv.setAttribute('ar-modes', 'quick-look')"), 'iPhone: Quick Look nao configurado');
 ok(css.includes('prefers-reduced-motion'), 'style.css: prefers-reduced-motion ausente');
 const qrManifest = readJson(path.join(pub, 'qr', 'qr-manifest.json'));
 ok(qrManifest?.url === 'https://cardapio-3d-sable.vercel.app/', 'QR: URL de producao incorreta');
