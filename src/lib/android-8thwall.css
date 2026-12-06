@@ -87,75 +87,34 @@
   text-align: center;
 }
 
-.android-ar__confirm-row,
-.android-ar__tools {
-  display: flex;
-  align-items: stretch;
-  gap: 0.375rem;
-  pointer-events: auto;
-}
-
-.android-ar__confirm,
-.android-ar__cancel,
-.android-ar__tools button {
+.android-ar__confirm {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
+  min-height: 48px;
+  padding: 0.5rem 1rem;
   border: 1px solid transparent;
   border-radius: 0.75rem;
   font-weight: 700;
   cursor: pointer;
-}
-
-.android-ar__confirm {
-  min-height: 48px;
-  padding-inline: 1rem;
+  pointer-events: auto;
   background: var(--orange-2);
   color: var(--on-orange);
   letter-spacing: 0.025em;
 }
 
-.android-ar__confirm:disabled,
-.android-ar__cancel {
+.android-ar__confirm:disabled {
   border-color: rgb(255 255 255 / 40%);
   background: rgb(22 15 10 / 88%);
   color: #fff5ea;
-}
-
-.android-ar__confirm:disabled {
   cursor: default;
 }
 
-.android-ar__confirm .icon,
-.android-ar__tools .icon {
+.android-ar__confirm .icon {
   width: 1.125rem;
   height: 1.125rem;
   flex: none;
-}
-
-.android-ar__tools {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  width: 100%;
-  padding: 0.25rem;
-  border: 1px solid rgb(255 255 255 / 24%);
-  border-radius: 0.875rem;
-  background: rgb(22 15 10 / 90%);
-}
-
-.android-ar__tools button {
-  padding-inline: 0.25rem;
-  background: transparent;
-  color: #fff5ea;
-  font-size: 0.75rem;
-}
-
-.android-ar__tools button:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .android-ar[data-ar-state="placed"] .android-ar__status {
@@ -175,6 +134,7 @@
   transform: translateY(-50%);
 }
 
+.android-ar:not([data-camera-ready="true"]) .android-ar__camera,
 .android-ar[data-ar-state="error"] .android-ar__camera {
   visibility: hidden;
 }

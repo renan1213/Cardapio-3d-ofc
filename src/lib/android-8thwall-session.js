@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
-import { addModelLighting, createContactShadow, grabModel } from './android-8thwall-model.js';
+import { addModelLighting, createContactShadow, createModelPreview, grabModel } from './android-8thwall-model.js';
 import { MIN_SURFACE_POINTS, findSurfaceAtTap, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
@@ -11,13 +11,11 @@ const DRAG_CHECK_INTERVAL_MS = 75;
 const SURFACE_SEARCH_INTERVAL_MS = 100;
 const SURFACE_POINT_MAX_AGE_MS = 2300;
 const MAX_SURFACE_POINTS = 512;
-const MIN_SIZE_PERCENT = 80;
-const MAX_SIZE_PERCENT = 120;
 const AUTO_PLACEMENT_POINTS = [{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.58 }, { x: 0.44, y: 0.59 }, { x: 0.56, y: 0.59 }];
 const TRACKING_HINTS = {
-  TOO_MUCH_MOTION: 'Mova o celular mais devagar, apontando para a mesa.',
-  NOT_ENOUGH_TEXTURE: 'Aponte para uma área com textura, perto de um guardanapo, por exemplo.',
-  RELOCALIZING: 'Aponte de novo para a mesma parte da mesa.',
+  TOO_MUCH_MOTION: 'Prévia 3D. Mova o celular mais devagar para fixar.',
+  NOT_ENOUGH_TEXTURE: 'Prévia 3D. Aponte para uma área com textura, como perto de um guardanapo.',
+  RELOCALIZING: 'Prévia 3D. Aponte de novo para a mesma parte da mesa.',
 };
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
@@ -75,7 +73,7 @@ export async function preloadEngine() {
   if (xr.XrDevice.isDeviceBrowserCompatible({ allowedDevices: xr.XrConfig.device().MOBILE })) await loadSlam(xr);
 }
 
-export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }) {
+export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, showCamera }) {
   const viewport = canvas.parentElement;
   const anchor = new THREE.Group();
   anchor.visible = false;
@@ -89,6 +87,9 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
   let stream;
   let gltf;
   let prepared = false;
+  let cameraVisible = false;
+  let preview;
+  let previewPoint;
   let grabBounds;
   let shadow;
   let installed = false;
@@ -103,9 +104,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
   let normalFrames = 0;
   let placement;
   let selection;
-  let editing = true;
-  let baseScale = 1;
-  let sizePercent = 100;
   let drag;
   let recovering = false;
   let stage = 'carregando motor';
@@ -124,14 +122,10 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
     if (!prepared) state = 'loading';
     else if (recovering) state = 'recovering';
     else if (!latest) state = 'scanning';
-    else if (!editing) state = 'placed';
+    else if (placement) state = 'placed';
     else if (drag?.point) state = drag.position ? 'dragging' : 'seeking';
     else state = selection ? 'preview' : 'seeking';
-    update(state, state === 'scanning' ? TRACKING_HINTS[trackingReason] : undefined, {
-      canCancel: editing && Boolean(placement),
-      canShrink: sizePercent > MIN_SIZE_PERCENT,
-      canGrow: sizePercent < MAX_SIZE_PERCENT,
-    });
+    update(state, state === 'scanning' ? TRACKING_HINTS[trackingReason] : undefined);
   }
 
   function loseTracking(discardSurface = true) {
@@ -170,6 +164,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     const width = Math.max(1, Math.round(viewport.clientWidth * ratio));
     const height = Math.max(1, Math.round(viewport.clientHeight * ratio));
+    preview?.resize(width, height);
     if (canvas.width === width && canvas.height === height) return;
     loseTracking();
     if (renderer) renderer.setSize(width, height, false);
@@ -225,12 +220,14 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
     centeredModel.position.set(-center.x, -bounds.min.y, -center.z);
     centeredModel.add(asset.scene);
     const modelSize = bounds.getSize(new THREE.Vector3());
-    if (Number.isFinite(widthCm) && widthCm > 0) baseScale = widthCm / (100 * modelSize.x);
+    const baseScale = Number.isFinite(widthCm) && widthCm > 0 ? widthCm / (100 * modelSize.x) : 1;
     anchor.scale.setScalar(baseScale);
     grabBounds = bounds.translate(centeredModel.position).expandByScalar(0.008);
     anchor.add(centeredModel);
     shadow = createContactShadow(modelSize);
     if (shadow) anchor.add(shadow);
+    preview = createModelPreview(centeredModel, modelSize, baseScale);
+    preview.resize(viewport.clientWidth, viewport.clientHeight);
     gltf = asset;
     prepareModel();
     reportState();
@@ -245,6 +242,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
     }
     if (shadow) renderer.initTexture(shadow.material.map);
     renderer.compile(anchor, camera, scene);
+    preview.prepare(renderer);
     prepared = true;
   }
 
@@ -262,7 +260,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
     }
     normalFrames = Math.min(NORMAL_FRAMES, normalFrames + 1);
     latest = { time: now, points: reality.worldPoints || [] };
-    if (editing) collectSurfacePoints(latest.points, now);
+    if (!placement || drag) collectSurfacePoints(latest.points, now);
     if (recovering && normalFrames === NORMAL_FRAMES && matchesPreviousMap(mapReference, latest.points)) {
       recovering = false;
       if (!drag?.point) restorePlacement();
@@ -270,7 +268,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
     if (!recovering && placement && now - lastMapTime >= 200) rememberMap();
     if (prepared && !recovering && !selection && !drag && now >= nextSurfaceSearch) {
       nextSurfaceSearch = now + SURFACE_SEARCH_INTERVAL_MS;
-      const hit = findPlacement(AUTO_PLACEMENT_POINTS[sampleIndex], now);
+      const hit = findPlacement(previewPoint ?? AUTO_PLACEMENT_POINTS[sampleIndex], now);
       sampleIndex = (sampleIndex + 1) % AUTO_PLACEMENT_POINTS.length;
       if (hit) selectPlacement(hit);
     }
@@ -309,9 +307,10 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
   }
 
   function restorePlacement() {
-    const target = editing ? selection : placement;
+    const target = placement ?? selection;
     anchor.visible = Boolean(target && !recovering);
     if (target) {
+      if (centeredModel.parent !== anchor) anchor.add(centeredModel);
       anchor.position.copy(target.position);
       anchor.rotation.y = target.yaw;
     }
@@ -319,6 +318,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
 
   function selectPlacement(hit, yaw = selection?.yaw ?? faceCamera(hit.position)) {
     selection = { position: hit.position, yaw };
+    if (placement) placement = selection;
     rememberMap(hit.points.values());
     restorePlacement();
   }
@@ -329,6 +329,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
       drag.position = findPlacement(drag.point, now)?.position;
     }
     if (drag.position) {
+      if (centeredModel.parent !== anchor) anchor.add(centeredModel);
       if (anchor.visible) anchor.position.lerp(drag.position, 0.55);
       else anchor.position.copy(drag.position);
       drag.yaw ??= faceCamera(drag.position);
@@ -339,6 +340,13 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
 
   function setDragPoint(point) {
     drag.point = { x: point.x + drag.offset.x, y: point.y + drag.offset.y };
+    if (!placement) {
+      previewPoint = {
+        x: THREE.MathUtils.clamp(drag.point.x, 0.07, 0.93),
+        y: THREE.MathUtils.clamp(drag.point.y, 0.13, 0.9),
+      };
+      preview.moveTo(previewPoint);
+    }
   }
 
   async function boot() {
@@ -403,6 +411,14 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
           reportState();
         },
         onUpdate,
+        onRender: () => {
+          if (!prepared) return;
+          if (!placement && !anchor.visible) preview.render(renderer);
+          if (!cameraVisible) {
+            cameraVisible = true;
+            showCamera();
+          }
+        },
         onPaused: () => loseTracking(),
         onDeviceOrientationChange: () => loseTracking(),
       },
@@ -416,16 +432,17 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
 
   return {
     start(point) {
-      if (signal.aborted || !editing || !prepared || !latest || recovering || drag) return false;
+      if (signal.aborted || !cameraVisible || recovering || drag) return false;
       anchor.updateMatrixWorld(true);
-      const offset = anchor.visible && grabModel(camera, anchor.matrixWorld, grabBounds, point);
+      const offset = anchor.visible ? grabModel(camera, anchor.matrixWorld, grabBounds, point) : preview.grab(grabBounds, point);
       if (!offset) {
+        if (placement) return false;
         const hit = findPlacement(point, performance.now());
         if (!hit) return false;
         selectPlacement(hit);
         reportState();
       }
-      drag = { offset: offset || { x: 0, y: 0 }, yaw: selection.yaw, lastCheck: -Infinity };
+      drag = { offset: offset || { x: 0, y: 0 }, yaw: selection?.yaw, lastCheck: -Infinity, previousPoint: previewPoint };
       return true;
     },
     move(point) {
@@ -445,40 +462,18 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail }
     },
     cancel() {
       if (!drag) return;
+      if (!placement && drag.point) {
+        previewPoint = drag.previousPoint;
+        preview.moveTo(previewPoint);
+      }
       drag = null;
       restorePlacement();
       reportState();
     },
     confirm() {
-      if (!editing || !selection || drag || recovering || document.hidden || !latest ||
+      if (placement || !selection || drag || recovering || document.hidden || !latest ||
         performance.now() - latest.time > MAX_FRAME_AGE_MS) return;
       placement = selection;
-      editing = false;
-      reportState();
-    },
-    reposition() {
-      if (editing || !placement || recovering) return;
-      selection = placement;
-      editing = true;
-      reportState();
-    },
-    cancelReposition() {
-      if (!editing || !placement) return;
-      selection = placement;
-      drag = null;
-      editing = false;
-      restorePlacement();
-      reportState();
-    },
-    rotate() {
-      if (editing || !placement || recovering) return;
-      placement.yaw += Math.PI / 6;
-      anchor.rotation.y = placement.yaw;
-    },
-    changeSize(step) {
-      if (editing || !placement || recovering) return;
-      sizePercent = THREE.MathUtils.clamp(sizePercent + step, MIN_SIZE_PERCENT, MAX_SIZE_PERCENT);
-      anchor.scale.setScalar(baseScale * sizePercent / 100);
       reportState();
     },
   };

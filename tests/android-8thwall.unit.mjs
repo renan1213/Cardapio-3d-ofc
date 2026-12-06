@@ -62,6 +62,22 @@ test('recusa parede, dois apoios concorrentes e primeiro plano à frente do tamp
   assert.equal(tap(camera, [...cloud, point(20, foreground.x, foreground.y, foreground.z)], expected), null);
 });
 
+test('evita posicionar muito perto da câmera', () => {
+  const expected = new Vector3(0, 0.78, 0);
+  const cloud = tabletop(expected.x, expected.y, expected.z);
+  const closeCamera = cameraAt(0, 0.99, 0.10);
+  closeCamera.fov = 90;
+  closeCamera.aspect = 1;
+  closeCamera.updateProjectionMatrix();
+  assert.equal(tap(closeCamera, cloud, expected), null);
+
+  const normalCamera = cameraAt(0, 1.13, 0.16);
+  normalCamera.fov = 90;
+  normalCamera.aspect = 1;
+  normalCamera.updateProjectionMatrix();
+  assert.ok(tap(normalCamera, cloud, expected)?.distanceTo(expected) < 0.003);
+});
+
 test('reconhece o mesmo mapa por IDs e coordenadas após uma perda', () => {
   const cloud = tabletop(0, 0.78, 0);
   const reference = new Map(cloud.map(({ id, position }) => [id, position]));

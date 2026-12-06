@@ -259,6 +259,7 @@ function renderingFixture() {
     window.XR8.addCameraPipelineModules = (modules) => {
       const session = modules.find(({ name }) => name === 'cardapio-android-ar');
       const onUpdate = session.onUpdate;
+      const onRender = session.onRender;
       const t = window.THREE;
       const camera = new t.PerspectiveCamera(55, 390 / 844, 0.01, 15);
       camera.position.set(0, 1.35, 0.55);
@@ -281,6 +282,34 @@ function renderingFixture() {
           worldPoints: normal ? points.slice(batch * grid.length, (batch + 1) * grid.length) : [],
         } } });
       };
+      session.onRender = () => {
+        onRender();
+        if (window.__firstProductFrame || !document.querySelector('.android-ar[data-camera-ready="true"]')) return;
+        const { renderer, scene } = window.XR8.Threejs.xrScene();
+        const gl = renderer.getContext();
+        const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+        const regionWidth = Math.floor(width / 2);
+        const regionHeight = Math.floor(height / 2);
+        const pixels = new Uint8Array(regionWidth * regionHeight * 4);
+        const background = new Uint8Array(4);
+        gl.readPixels(Math.floor(width / 4), Math.floor(height / 4), regionWidth, regionHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        gl.readPixels(Math.floor(width * 0.15), Math.floor(height / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, background);
+        let left = regionWidth;
+        let right = -1;
+        let colored = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] <= pixels[i + 1] + 20) continue;
+          const x = i / 4 % regionWidth;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          colored++;
+        }
+        window.__firstProductFrame = {
+          colored, relativeWidth: (right - left + 1) / width,
+          camera: background[1] > 50, tracked: window.__tracking === 'NORMAL',
+          anchored: scene.children.find((child) => child.isGroup).visible,
+        };
+      };
       addModules(modules);
     };
   }, { once: true });
@@ -292,7 +321,7 @@ try {
     const { page, context, errors } = await newPage(ANDROID_UA, captureFixture);
     const requests = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));
-    check('Android não pede câmera nem carrega o motor antes do toque', await page.evaluate(() => !window.XR8 && window.__cameraRequests.length === 0));
+    check('Android não pede câmera antes do toque', await page.evaluate(() => window.__cameraRequests.length === 0));
     const modelRequest = page.waitForRequest((r) => new URL(r.url()).pathname === '/models/x-bacon/model.glb');
     await page.route('**/external/8thwall/1.0.0/xr-slam.js', async (route) => {
       await modelRequest;
@@ -366,12 +395,26 @@ try {
     const { page, context, errors } = await newPage(ANDROID_UA, {
       content: `(${captureFixture})(); (${renderingFixture})();`,
     });
+    let releaseGlb;
+    const delayedGlb = new Promise((resolve) => { releaseGlb = resolve; });
+    await page.route((url) => url.pathname === '/models/x-bacon/model.glb', async (route) => {
+      await delayedGlb;
+      await route.continue();
+    });
     const hint = page.locator('.android-ar__status');
     await page.locator(cardAr).tap();
+    await state(page, 'loading');
+    check('Enquanto as texturas carregam, a câmera prepara o quadro sem mostrar uma imagem vazia',
+      !(await page.locator('.android-ar__camera').isVisible()));
+    releaseGlb();
     await state(page, 'scanning');
-    check('Em calibração, o modelo aguarda apoio e a confirmação fica desativada', (await confirm(page).isDisabled()) &&
-      await page.evaluate(() => !window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup).visible));
-    check('Em calibração, o app dá uma orientação curta', /mesa.*devagar/.test(await hint.textContent()));
+    await page.waitForFunction(() => window.__firstProductFrame);
+    const first = await page.evaluate(() => window.__firstProductFrame);
+    check('O primeiro quadro visível já mostra a câmera e o GLB colorido antes do rastreamento',
+      first.camera && first.colored > 500 && !first.tracked && !first.anchored, JSON.stringify(first));
+    check('A prévia é compacta e o botão só habilita com apoio', first.relativeWidth > 0.15 && first.relativeWidth < 0.32 &&
+      await confirm(page).isDisabled());
+    check('A orientação identifica a prévia', /Prévia 3D/.test(await hint.textContent()));
     await page.evaluate(() => { window.__tracking = 'NOT_ENOUGH_TEXTURE'; });
     await page.waitForFunction(() => document.querySelector('.android-ar__status').textContent.includes('guardanapo'));
     check('O motivo do rastreamento limitado atualiza a orientação', /com textura/.test(await hint.textContent()));
@@ -398,9 +441,10 @@ try {
         hasTexture: Boolean(mesh.material.map?.image), shadow: Boolean(shadow?.material.transparent),
       };
     });
-    check('O GLB opaco recebe sombra e mede 11,9 cm no ponto arrastado', rendered.visible &&
-      rendered.x > 0.005 && Math.abs(rendered.y - 0.78) < 0.001 && Math.abs(rendered.width - 0.119) < 0.001 &&
+    check('O GLB opaco recebe sombra e mede 10 cm no ponto arrastado', rendered.visible &&
+      rendered.x > 0.005 && Math.abs(rendered.y - 0.78) < 0.001 && Math.abs(rendered.width - 0.10) < 0.001 &&
       rendered.opacity === 1 && rendered.hasTexture && rendered.shadow, JSON.stringify(rendered));
+    check('Ao fixar, só o botão Sair fica visível', (await page.locator('.android-ar button:visible').count()) === 1);
     await exit(page);
     check('Fluxo com GLB renderizado sem erros JavaScript', errors.length === 0, errors.join(' | '));
     await context.close();
@@ -485,6 +529,7 @@ try {
             renderer: {
               capabilities: { getMaxAnisotropy: () => 4 },
               dispose() { rendererDisposed = true; }, setSize() {}, compile() {}, initTexture() {},
+              render() {}, clearDepth() {},
             },
           };
           module.onStart();
@@ -503,6 +548,7 @@ try {
               trackingStatus: phase === 'lost' ? 'LIMITED' : 'NORMAL',
               worldPoints: phase === 'no-points' ? [] : points,
             } } });
+            module.onRender();
             frame = requestAnimationFrame(tick);
           }
           frame = requestAnimationFrame(tick);
@@ -513,7 +559,8 @@ try {
     await page.locator(cardAr).tap();
     await state(page, 'seeking');
     await touchDrag(page, { x: 0.08, y: 0.25 }, { x: 0.6, y: 0.55 });
-    check('Sem apoio, o modelo fica oculto e o botão fica desativado', await confirm(page).isDisabled() &&
+    check('Sem apoio, a prévia aparece sem criar uma âncora', await confirm(page).isDisabled() &&
+      await arCamera.isVisible() &&
       await page.evaluate(() => !window.__fixture.inspect().visible));
 
     await page.evaluate(() => { window.__fixture.phase = 'surface'; });
@@ -522,41 +569,23 @@ try {
     await state(page, 'placed');
     const initial = await page.evaluate(() => window.__fixture.inspect());
     check('Confirmar fixa a altura medida da mesa', initial.visible && Math.abs(initial.pos[1] - 0.78) < 0.001);
-    check('Confirmação mostra o status e os controles', await page.getByText('HAMBÚRGUER POSICIONADO!', { exact: true }).isVisible());
-    await page.getByRole('button', { name: 'Girar', exact: true }).click();
-    await page.getByRole('button', { name: 'Maior', exact: true }).click();
-    await page.getByRole('button', { name: 'Maior', exact: true }).click();
-    const adjusted = await page.evaluate(() => window.__fixture.inspect());
-    check('Girar e redimensionar preservam o ponto de apoio e a escala é uniforme',
-      JSON.stringify(adjusted.pos) === JSON.stringify(initial.pos) && Math.abs(adjusted.yaw - initial.yaw - Math.PI / 6) < 0.001 &&
-      adjusted.scale.every((scale) => Math.abs(scale / initial.scale[0] - 1.2) < 0.001) &&
-      await page.getByRole('button', { name: 'Maior', exact: true }).isDisabled());
-    await page.getByRole('button', { name: 'Menor', exact: true }).click();
-    check('Menor reduz em dez por cento do tamanho natural', await page.evaluate((initialScale) =>
-      Math.abs(window.__fixture.inspect().scale[0] / initialScale - 1.1) < 0.001, initial.scale[0]));
+    check('Confirmação mostra o status com os controles de ajuste removidos',
+      await page.getByText('HAMBÚRGUER POSICIONADO!', { exact: true }).isVisible() &&
+      (await page.locator('.android-ar button:visible').count()) === 1);
 
-    await page.getByRole('button', { name: 'Mover', exact: true }).click();
-    await state(page, 'preview');
     let from = await grabPoint(page);
-    await touchDrag(page, from, { x: from.x + 0.12, y: from.y }, () => state(page, 'dragging'));
-    await state(page, 'preview');
-    await confirm(page).click();
+    await touchDrag(page, from, { x: from.x + 0.12, y: from.y });
     await state(page, 'placed');
     const anchor = await page.evaluate(() => window.__fixture.inspect());
-    check('Mover reposiciona sem alterar a rotação escolhida', anchor.pos[0] > initial.pos[0] + 0.02 && anchor.yaw === adjusted.yaw);
-    await page.getByRole('button', { name: 'Mover', exact: true }).click();
-    await state(page, 'preview');
+    check('Arrastar o produto fixado reposiciona sem mudar escala ou rotação', anchor.pos[0] > initial.pos[0] + 0.02 &&
+      anchor.yaw === initial.yaw && JSON.stringify(anchor.scale) === JSON.stringify(initial.scale));
     from = await grabPoint(page);
-    await touchDrag(page, from, { x: 0.94, y: 0.8 }, () => state(page, 'seeking'));
-    await state(page, 'preview');
-    check('Soltar fora do apoio restaura a posição anterior', JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
-    await touchDrag(page, from, { x: from.x - 0.1, y: from.y }, () => state(page, 'dragging'), 'touchCancel');
-    await state(page, 'preview');
-    await touchDrag(page, from, { x: from.x - 0.1, y: from.y }, () => state(page, 'dragging'));
-    await state(page, 'preview');
-    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await touchDrag(page, from, { x: 0.94, y: 0.8 });
     await state(page, 'placed');
-    check('Cancelar o reposicionamento restaura a âncora confirmada', JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
+    check('Soltar fora do apoio restaura a posição anterior', JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
+    await touchDrag(page, from, { x: from.x - 0.1, y: from.y }, undefined, 'touchCancel');
+    await state(page, 'placed');
+    check('Interromper o gesto restaura a âncora confirmada', JSON.stringify(anchor) === JSON.stringify(await page.evaluate(() => window.__fixture.inspect())));
 
     await page.evaluate(() => { window.__fixture.phase = 'moving'; });
     await arCamera.tap({ position: { x: 130, y: 440 } });

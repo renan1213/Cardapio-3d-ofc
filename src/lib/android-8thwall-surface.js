@@ -2,6 +2,7 @@ import { Raycaster, Vector3 } from 'three';
 
 const HEIGHT_TOLERANCE = 0.018;
 export const MIN_SURFACE_POINTS = 4;
+const MIN_RANGE = 0.3;
 const MAX_RANGE = 2.5;
 const MAX_POINTS_PER_TAP = 96;
 const LOCAL_RADIUS = 0.35;
@@ -84,7 +85,7 @@ export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints }) {
     if (band.length < MIN_SURFACE_POINTS) continue;
     const height = band[Math.floor(band.length / 2)].y;
     const distance = (height - ray.origin.y) / ray.direction.y;
-    if (distance < 0.15 || distance > MAX_RANGE) continue;
+    if (distance < MIN_RANGE || distance > MAX_RANGE) continue;
     const position = ray.at(distance, new Vector3());
     const support = band.filter((p) =>
       Math.abs(p.y - height) <= HEIGHT_TOLERANCE && distanceSquared(p, position) <= LOCAL_RADIUS ** 2);

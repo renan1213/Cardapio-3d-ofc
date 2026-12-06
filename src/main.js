@@ -362,7 +362,7 @@ function openDetails(id, trigger) {
   state.lastFocus = trigger || document.activeElement;
   modalContent.innerHTML = detailsHtml(item);
   state.detailsItem = item;
-  if (android && hasModel(item)) preloadAndroidAr(modelConfig(item).glb, true);
+  if (android && hasModel(item)) preloadAndroidAr(modelConfig(item).glb);
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   modal.removeAttribute('inert');
