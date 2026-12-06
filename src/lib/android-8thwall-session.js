@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
-import { addModelLighting, createContactShadow, grabModel } from './android-8thwall-model.js';
-import { MIN_SURFACE_POINTS, findSurfaceAtTap, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
+import { addModelLighting, createContactShadow } from './android-8thwall-model.js';
+import { MIN_SURFACE_POINTS, findSurfaceAtTap, horizontalHitPosition, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
 const MAX_FRAME_AGE_MS = 250;
@@ -9,11 +9,10 @@ const NORMAL_FRAMES = 3;
 const MIN_DOWNWARD_COMPONENT = Math.sin(20 * Math.PI / 180);
 const SCAN_HINT_DELAY_MS = 5000;
 const SURFACE_SAMPLE_INTERVAL_MS = 60;
-const DRAG_CHECK_INTERVAL_MS = 75;
+const TAP_LIFETIME_MS = 2300;
 const SURFACE_SEARCH_INTERVAL_MS = 100;
 const SURFACE_POINT_MAX_AGE_MS = 2300;
 const MAX_SURFACE_POINTS = 512;
-const AUTO_PLACEMENT_POINTS = [{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.58 }, { x: 0.44, y: 0.59 }, { x: 0.56, y: 0.59 }];
 const TRACKING_HINTS = {
   TOO_MUCH_MOTION: 'Mova o smartphone mais devagar sobre a mesa.',
   NOT_ENOUGH_TEXTURE: 'Aponte para uma área iluminada com textura, como perto de um guardanapo.',
@@ -92,7 +91,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   let prepared = false;
   let hasCameraFrame = false;
   let cameraShownAt;
-  let grabBounds;
   let shadow;
   let installed = false;
   let previousThree;
@@ -101,12 +99,11 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   let lastMapTime = -Infinity;
   let lastSurfaceSample = -Infinity;
   let nextSurfaceSearch = 0;
-  let sampleIndex = 0;
   let trackingReason;
   let normalFrames = 0;
-  let placement;
-  let selection;
-  let drag;
+  let placement = false;
+  let pendingTap;
+  let retry = false;
   let recovering = false;
   let stage = 'carregando motor';
 
@@ -122,10 +119,10 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     if (!renderer) return;
     let state;
     if (recovering) state = 'recovering';
-    else if (!prepared || !latest) state = 'scanning';
-    else if (placement) state = 'placed';
-    else if (drag?.point) state = drag.position ? 'dragging' : 'seeking';
-    else state = selection ? 'preview' : 'scanning';
+    else if (placement) state = prepared ? 'placed' : 'loading';
+    else if (pendingTap) state = 'seeking';
+    else if (retry) state = 'retry';
+    else state = latest && camera.getWorldDirection(viewDirection).y <= -MIN_DOWNWARD_COMPONENT ? 'ready' : 'scanning';
     const showHint = state === 'scanning' && cameraShownAt != null && performance.now() - cameraShownAt >= SCAN_HINT_DELAY_MS;
     update(state, showHint ? TRACKING_HINTS[trackingReason] : undefined);
   }
@@ -133,15 +130,9 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   function loseTracking(discardSurface = true) {
     latest = null;
     normalFrames = 0;
-    if (drag) {
-      drag.position = null;
-      drag.lastCheck = -Infinity;
-    }
+    if (pendingTap) retry = true;
+    pendingTap = null;
     recovering = Boolean(placement);
-    if (!placement) {
-      selection = null;
-      drag = null;
-    }
     anchor.visible = false;
     if (discardSurface) {
       surfacePoints.clear();
@@ -226,7 +217,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     const modelSize = bounds.getSize(new THREE.Vector3());
     const baseScale = Number.isFinite(widthCm) && widthCm > 0 ? widthCm / (100 * modelSize.x) : 1;
     anchor.scale.setScalar(baseScale);
-    grabBounds = bounds.translate(centeredModel.position).expandByScalar(0.008);
     anchor.add(centeredModel);
     shadow = createContactShadow(modelSize);
     if (shadow) anchor.add(shadow);
@@ -245,6 +235,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     if (shadow) renderer.initTexture(shadow.material.map);
     renderer.compile(anchor, camera, scene);
     prepared = true;
+    anchor.visible = Boolean(placement && latest && !recovering);
   }
 
   function onUpdate({ frameStartResult, processCpuResult }) {
@@ -264,21 +255,13 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     }
     normalFrames = Math.min(NORMAL_FRAMES, normalFrames + 1);
     latest = { time: now, points: reality.worldPoints || [] };
-    if (!placement || drag) collectSurfacePoints(latest.points, now);
+    if (!placement) collectSurfacePoints(latest.points, now);
     if (recovering && normalFrames === NORMAL_FRAMES && matchesPreviousMap(mapReference, latest.points)) {
       recovering = false;
-      if (!drag?.point) restorePlacement();
+      anchor.visible = prepared;
     }
     if (!recovering && placement && now - lastMapTime >= 200) rememberMap();
-    if (prepared && cameraShownAt != null && !selection && !drag && now >= nextSurfaceSearch) {
-      nextSurfaceSearch = now + SURFACE_SEARCH_INTERVAL_MS;
-      if (camera.getWorldDirection(viewDirection).y <= -MIN_DOWNWARD_COMPONENT) {
-        const hit = findPlacement(AUTO_PLACEMENT_POINTS[sampleIndex], now);
-        sampleIndex = (sampleIndex + 1) % AUTO_PLACEMENT_POINTS.length;
-        if (hit) selectPlacement(hit);
-      }
-    }
-    if (drag?.point) updateDrag(now);
+    if (pendingTap && now >= nextSurfaceSearch) resolveTap(now);
     reportState();
   }
 
@@ -291,8 +274,13 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     lastMapTime = latest.time;
   }
 
-  function findPlacement(point, now) {
-    if (document.hidden || recovering || !latest || now - latest.time > MAX_FRAME_AGE_MS) return null;
+  function resolveTap(now, detected) {
+    if (now - pendingTap.time > TAP_LIFETIME_MS) {
+      pendingTap = null;
+      retry = true;
+      return;
+    }
+    nextSurfaceSearch = now + SURFACE_SEARCH_INTERVAL_MS;
     const points = new Map();
     for (const point of surfacePoints.values()) {
       if (now - point.seenAt <= SURFACE_POINT_MAX_AGE_MS) points.set(point.id, point);
@@ -300,50 +288,23 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     for (const point of latest.points) {
       if (isMapPoint(point)) points.set(point.id, point);
     }
-    if (points.size < MIN_SURFACE_POINTS) return null;
-    camera.updateMatrixWorld();
-    const position = findSurfaceAtTap({
-      ...point, aspect: viewport.clientWidth / viewport.clientHeight, camera, worldPoints: points.values(),
-    });
-    return position && { position, points };
-  }
-
-  function faceCamera(position) {
-    return Math.atan2(camera.position.x - position.x, camera.position.z - position.z);
-  }
-
-  function restorePlacement() {
-    const target = placement ?? selection;
-    anchor.visible = Boolean(target && latest && !recovering);
-    if (target) {
-      anchor.position.copy(target.position);
-      anchor.rotation.y = target.yaw;
+    const { point, view, aspect, estimated } = pendingTap;
+    let position = detected;
+    if (!position && points.size >= 3) {
+      const query = { ...point, aspect, camera: view, worldPoints: points.values() };
+      if (points.size >= MIN_SURFACE_POINTS) position = findSurfaceAtTap(query);
+      if (!position && estimated) {
+        const measured = findSurfaceAtTap({ ...query, worldPoints: points.values(), minPoints: 3 });
+        if (measured && measured.distanceTo(estimated) <= 0.025) position = measured;
+      }
     }
-  }
-
-  function selectPlacement(hit, yaw = selection?.yaw ?? faceCamera(hit.position)) {
-    selection = { position: hit.position, yaw };
-    if (placement) placement = selection;
-    rememberMap(hit.points.values());
-    restorePlacement();
-  }
-
-  function updateDrag(now) {
-    if (now - drag.lastCheck >= DRAG_CHECK_INTERVAL_MS) {
-      drag.lastCheck = now;
-      drag.position = findPlacement(drag.point, now)?.position;
-    }
-    if (drag.position) {
-      if (anchor.visible) anchor.position.lerp(drag.position, 0.55);
-      else anchor.position.copy(drag.position);
-      drag.yaw ??= faceCamera(drag.position);
-      anchor.rotation.y = drag.yaw;
-      anchor.visible = true;
-    } else restorePlacement();
-  }
-
-  function setDragPoint(point) {
-    drag.point = { x: point.x + drag.offset.x, y: point.y + drag.offset.y };
+    if (!position) return;
+    anchor.position.copy(position);
+    anchor.rotation.y = Math.atan2(view.position.x - position.x, view.position.z - position.z);
+    placement = true;
+    pendingTap = null;
+    rememberMap(points.values());
+    anchor.visible = prepared;
   }
 
   async function boot() {
@@ -398,7 +359,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
           stage = 'iniciando projeção';
           ({ renderer, camera, scene } = xr.Threejs.xrScene());
           // O XR8 requer uma origem inicial acima de zero. A pose em escala absoluta vem do SLAM.
-          camera.position.set(0, 2, 0);
+          camera.position.set(0, 1, 0);
           xr.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
           renderer.toneMapping = THREE.NeutralToneMapping;
           scene.add(anchor);
@@ -426,45 +387,28 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   loadModel().catch((error) => reportError(MODEL_ERROR, error, 'carregando GLB'));
 
   return {
-    start(point) {
-      if (signal.aborted || !anchor.visible || recovering || drag) return false;
-      anchor.updateMatrixWorld(true);
-      const offset = grabModel(camera, anchor.matrixWorld, grabBounds, point);
-      if (!offset) {
-        if (placement) return false;
-        const hit = findPlacement(point, performance.now());
-        if (!hit) return false;
-        selectPlacement(hit);
+    place(point) {
+      if (signal.aborted || placement || document.hidden || cameraShownAt == null) return;
+      const now = performance.now();
+      if (!latest || now - latest.time > MAX_FRAME_AGE_MS || camera.getWorldDirection(viewDirection).y > -MIN_DOWNWARD_COMPONENT) {
+        retry = true;
+        pendingTap = null;
         reportState();
+        return;
       }
-      drag = { offset: offset || { x: 0, y: 0 }, yaw: selection?.yaw, lastCheck: -Infinity };
-      return true;
-    },
-    move(point) {
-      if (!drag || signal.aborted) return;
-      setDragPoint(point);
-      updateDrag(performance.now());
-      reportState();
-    },
-    finish(point) {
-      if (!drag || signal.aborted) return;
-      setDragPoint(point);
-      const hit = findPlacement(drag.point, performance.now());
-      if (hit) selectPlacement(hit, drag.yaw);
-      drag = null;
-      restorePlacement();
-      reportState();
-    },
-    cancel() {
-      if (!drag) return;
-      drag = null;
-      restorePlacement();
-      reportState();
-    },
-    confirm() {
-      if (placement || !selection || drag || recovering || document.hidden || !latest ||
-        performance.now() - latest.time > MAX_FRAME_AGE_MS) return;
-      placement = selection;
+      camera.updateMatrixWorld();
+      // Conserve a pose do toque mesmo se novos pontos chegarem depois que o cliente se mover.
+      pendingTap = { point, view: camera.clone(), aspect: viewport.clientWidth / viewport.clientHeight, time: now };
+      retry = false;
+      let detected;
+      try {
+        const [hit] = xr.XrController.hitTest?.(point.x, point.y, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE']) ?? [];
+        if (hit?.type === 'ESTIMATED_SURFACE') pendingTap.estimated = horizontalHitPosition(hit, camera, point, hit.type);
+        else detected = horizontalHitPosition(hit, camera, point);
+      } catch (error) {
+        console.debug('[8th Wall] Consulta de superfície indisponível', error);
+      }
+      resolveTap(now, detected);
       reportState();
     },
   };

@@ -87,36 +87,6 @@
   text-align: center;
 }
 
-.android-ar__confirm {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  min-height: 48px;
-  padding: 0.5rem 1rem;
-  border: 1px solid transparent;
-  border-radius: 0.75rem;
-  font-weight: 700;
-  cursor: pointer;
-  pointer-events: auto;
-  background: var(--orange-2);
-  color: var(--on-orange);
-  letter-spacing: 0.025em;
-}
-
-.android-ar__confirm:disabled {
-  border-color: rgb(255 255 255 / 40%);
-  background: rgb(22 15 10 / 88%);
-  color: #fff5ea;
-  cursor: default;
-}
-
-.android-ar__confirm .icon {
-  width: 1.125rem;
-  height: 1.125rem;
-  flex: none;
-}
-
 .android-ar[data-ar-state="placed"] .android-ar__status {
   color: #ffbb83;
   font-size: 0.75rem;

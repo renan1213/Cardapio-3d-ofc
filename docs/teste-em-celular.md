@@ -28,9 +28,8 @@
 
 1. Abra o cardápio em HTTPS no Chrome e toque em **Ver na minha mesa** no card do X-Bacon. Repita pela ficha.
    - Comece com a câmera voltada para a frente. Confira a orientação para apontar o smartphone para baixo e mover devagar. A câmera deve abrir enquanto o modelo se prepara.
-   - Abaixe o celular sobre um espaço livre de uma mesa iluminada e mova-o lentamente para o lado. Confira se o hambúrguer aparece sozinho com as texturas completas, a base apoiada e a sombra no mesmo ponto. Repita com o telefone já apontado para baixo ao abrir. Anote o tempo até a câmera e até o produto numa abertura fria e depois de abrir a ficha.
-2. Toque num ponto reconhecível da mesa ou arraste o produto até ele. Solte e toque em **Deixar na mesa**.
-   - Compare o ponto escolhido com a base do GLB. Confira a sombra de contato e cerca de 10 cm de largura. Arraste o modelo fixado para outro ponto e confirme que soltar fora de um apoio preserva a posição anterior. Depois de fixar, apenas **Sair** fica disponível.
+   - Abaixe o celular sobre um espaço livre de uma mesa iluminada e mova-o lentamente para o lado. Quando a orientação pedir, toque em um ponto identificável do tampo.
+2. Confira se um único toque coloca o modelo texturizado sobre o ponto escolhido, com sombra na base. Compare a largura a uma referência de 11,9 cm colocada ao lado. Repita pela ficha e anote o tempo entre toque e aparição na abertura fria e na seguinte.
 3. Mova o telefone para os lados, aproxime-se e ande em volta da mesa. Compare a posição do produto com a marca inicial.
    - Registre deslocamento, tremor ou mudança de escala. Gire também o telefone para conferir o alinhamento com a imagem.
 4. Cubra a lente brevemente e volte à mesma área. Confira se o produto some durante a perda e reaparece no ponto anterior quando o mapa é recuperado.

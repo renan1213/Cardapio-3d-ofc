@@ -4,9 +4,10 @@ import './android-8thwall.css';
 
 const STATUS = {
   scanning: 'Aponte seu smartphone para baixo em um espaço vazio e mova-o lentamente pelo local.',
-  preview: 'Arraste o hambúrguer até o ponto desejado.',
-  seeking: 'Arraste para uma área da mesa com apoio.',
-  dragging: 'Solte para escolher o ponto.',
+  ready: 'Toque no ponto da mesa onde quer colocar o hambúrguer.',
+  seeking: 'Mova o smartphone devagar para reconhecer o ponto tocado.',
+  retry: 'Ainda não há apoio nesse ponto. Mova o smartphone para o lado e toque novamente.',
+  loading: 'Preparando o hambúrguer no ponto escolhido…',
   placed: 'HAMBÚRGUER POSICIONADO!',
   recovering: 'Rastreamento interrompido. Aponte novamente para o mesmo local.',
 };
@@ -55,14 +56,12 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
       <button class="android-ar__exit" type="button" autofocus>${ICONS.close}<span>Sair</span></button>
       <div class="android-ar__guidance">
         <p class="android-ar__status" role="status" aria-live="polite"></p>
-        <button class="android-ar__confirm" type="button" hidden disabled>${ICONS.pin}<span>DEIXAR NA MESA</span></button>
       </div>
     </div>`;
   const view = dialog.firstElementChild;
   const canvas = dialog.querySelector('canvas');
   const status = dialog.querySelector('[role="status"]');
   const exitButton = dialog.querySelector('.android-ar__exit');
-  const confirmButton = dialog.querySelector('.android-ar__confirm');
   const session = new AbortController();
   let closed = false;
   let enteredFullscreen = false;
@@ -73,8 +72,6 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     dialog.dataset.arState = state;
     status.textContent = message;
     status.hidden = !message;
-    confirmButton.hidden = !['preview', 'dragging', 'seeking'].includes(state);
-    confirmButton.disabled = state !== 'preview';
   }
 
   function fail(message) {
@@ -107,34 +104,23 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     return { x: (event.clientX - left) / width, y: (event.clientY - top) / height };
   }
 
-  function endDrag(event) {
-    if (pointer?.id !== event.pointerId) return;
-    const point = event.type === 'pointerup' && pointer.moved && cameraPoint(event);
-    pointer = null;
-    if (point) interaction.finish(point);
-    else interaction.cancel();
-  }
-
   canvas.addEventListener('pointerdown', (event) => {
-    if (pointer || !event.isPrimary || event.button !== 0) return;
-    const point = cameraPoint(event);
-    if (!point || !interaction?.start(point)) return;
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    if (!event.isPrimary || event.button !== 0) return;
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
   }, { signal: session.signal });
   canvas.addEventListener('pointermove', (event) => {
-    if (pointer?.id !== event.pointerId) return;
-    if (!pointer.moved && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5) return;
-    const point = cameraPoint(event);
-    if (point) {
-      pointer.moved = true;
-      interaction.move(point);
-    }
+    if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 10) pointer = null;
   }, { signal: session.signal });
-  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    canvas.addEventListener(event, endDrag, { signal: session.signal });
+  canvas.addEventListener('pointerup', (event) => {
+    if (pointer?.id !== event.pointerId) return;
+    pointer = null;
+    const point = cameraPoint(event);
+    if (point) interaction?.place(point);
+  }, { signal: session.signal });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, () => { pointer = null; }, { signal: session.signal });
   }
-  confirmButton.addEventListener('click', () => interaction?.confirm());
   exitButton.addEventListener('click', close);
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
   window.addEventListener('pagehide', close);
@@ -168,7 +154,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     .then((runtime) => {
       if (runtime && !session.signal.aborted) {
         interaction = runtime.startAndroidAr({
-          canvas, glbUrl, widthCm: product.model3d?.androidWidthCm ?? product.model3d?.realSizeCm?.width,
+          canvas, glbUrl, widthCm: product.model3d?.realSizeCm?.width,
           signal: session.signal, update, fail,
           showCamera: () => { dialog.dataset.cameraReady = 'true'; },
         });

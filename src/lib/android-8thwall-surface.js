@@ -1,4 +1,4 @@
-import { Raycaster, Vector3 } from 'three';
+import { Quaternion, Raycaster, Vector3 } from 'three';
 
 const HEIGHT_TOLERANCE = 0.018;
 export const MIN_SURFACE_POINTS = 4;
@@ -45,8 +45,22 @@ export function isMapPoint(point) {
   return p && [p.x, p.y, p.z].every(Number.isFinite) && point.id != null;
 }
 
+// Confere a geometria do hit. Uma estimativa ainda precisa de apoio medido pelo SLAM.
+export function horizontalHitPosition(hit, camera, point, type = 'DETECTED_SURFACE') {
+  if (hit?.type !== type || !hit.rotation || !hit.position) return null;
+  const { x, y, z, w } = hit.rotation;
+  if (![x, y, z, w].every(Number.isFinite) || Math.abs(Math.hypot(x, y, z, w) - 1) > 0.02) return null;
+  const normal = new Vector3(0, 1, 0).applyQuaternion(new Quaternion(x, y, z, w));
+  const position = new Vector3().copy(hit.position);
+  const distance = position.distanceTo(camera.position);
+  if (normal.y < 0.97 || !(distance >= MIN_RANGE && distance <= MAX_RANGE) || position.y >= camera.position.y) return null;
+  const ndc = position.clone().project(camera);
+  if (ndc.z < -1 || ndc.z > 1 || Math.hypot(ndc.x - (2 * point.x - 1), ndc.y - (1 - 2 * point.y)) > 0.06) return null;
+  return position;
+}
+
 /** Interseção do raio do toque com uma faixa horizontal apoiada por pontos 3D do SLAM. */
-export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints }) {
+export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints, minPoints = MIN_SURFACE_POINTS }) {
   if (![x, y].every((v) => v >= 0 && v <= 1) || !(aspect > 0)) return null;
   const ndc = { x: 2 * x - 1, y: 1 - 2 * y };
   const raycaster = new Raycaster();
@@ -89,14 +103,14 @@ export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints }) {
   const offset = new Vector3();
   for (const seed of sample) {
     const band = sample.filter((p) => Math.abs(p.y - seed.y) <= HEIGHT_TOLERANCE);
-    if (band.length < MIN_SURFACE_POINTS) continue;
+    if (band.length < minPoints) continue;
     const height = band[Math.floor(band.length / 2)].y;
     const distance = (height - ray.origin.y) / ray.direction.y;
     if (distance < MIN_RANGE || distance > MAX_RANGE) continue;
     const position = ray.at(distance, new Vector3());
     const support = band.filter((p) =>
       Math.abs(p.y - height) <= HEIGHT_TOLERANCE && distanceSquared(p, position) <= LOCAL_RADIUS ** 2);
-    if (support.length < MIN_SURFACE_POINTS || !coversPosition(support, position)) continue;
+    if (support.length < minPoints || !coversPosition(support, position)) continue;
     candidateHeights.push(height);
     if (!best || support.length > best.count) best = { position, distance, count: support.length };
   }

@@ -57,7 +57,6 @@
         "ofLabel": "do hambúrguer",
         "shareHash": "#produto=x-bacon",
         "demo": true,
-        "androidWidthCm": 10,
         "realSizeCm": {
           "width": 11.9,
           "height": 9.4,

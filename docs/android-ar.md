@@ -1,13 +1,13 @@
 # Realidade aumentada no Android com 8th Wall
 
-**Ver na minha mesa**, no card ou na ficha do produto, abre a câmera traseira dentro do cardápio e usa o GLB versionado do item. O X-Bacon é o único item com modelo pronto. Sua largura inicial no Android é de 10 cm, configurada em `model3d.androidWidthCm` em `src/data/menu.json`. A escala é uniforme. Produtos sem configuração de Android usam `model3d.realSizeCm.width` ou as dimensões em metros do arquivo.
+**Ver na minha mesa**, no card ou na ficha do produto, abre a câmera traseira dentro do cardápio e usa o GLB versionado do item. O X-Bacon é o único item com modelo pronto. A largura vem de `model3d.realSizeCm.width` (11,9 cm para o X-Bacon), com escala uniforme. Sem largura cadastrada, o modelo usa suas dimensões em metros.
 
 ## Posicionamento e recuperação
 
 1. No Android, a aproximação do card visível ou a abertura da ficha iniciam o download do motor e a preparação do GLB. A preparação antecipada mantém um único GLB em memória por até 45 segundos e respeita a economia de dados e conexões lentas. Ao abrir a experiência, a câmera e a preparação do modelo avançam em paralelo.
-2. Ao tocar, o cliente vê “Aponte seu smartphone para baixo em um espaço vazio e mova-o lentamente pelo local.” A câmera aparece assim que o motor entrega o primeiro quadro. Quando a câmera aponta pelo menos 20° abaixo da horizontal, o sistema busca apoio próximo ao centro da imagem. O hambúrguer aparece automaticamente, em coordenadas do ambiente, assim que há apoio e as texturas estão prontas.
-3. Toque na mesa ou arraste o produto para escolher outro ponto. A altura vem de pontos 3D do SLAM, com pelo menos quatro pontos separados em volta da posição e uma distância de pelo menos 30 cm da câmera. Quando há apoio, o modelo aparece sobre a superfície com sombra de contato e luz que responde suavemente à exposição do ambiente.
-4. **Deixar na mesa** confirma o ponto na sessão. Para reposicionar, pegue e arraste o hambúrguer de novo. A escala permanece fixa e soltar fora de um apoio preserva a última posição válida.
+2. Ao tocar, o cliente vê “Aponte seu smartphone para baixo em um espaço vazio e mova-o lentamente pelo local.” A câmera aparece assim que o motor entrega o primeiro quadro. Com a câmera inclinada para a mesa e o rastreamento ativo, a orientação pede um toque no local desejado.
+3. Um toque consulta o hit test do XR8 para planos detectados horizontais. O caminho alternativo usa quatro pontos 3D recentes que cercam o raio tocado. Três pontos separados também bastam quando a altura medida coincide com um plano estimado pelo motor, com tolerância de 2,5 cm na posição. A pose e a projeção do toque ficam guardadas por até 2,3 segundos para aproveitar novas medições sem deslocar o ponto escolhido. Se faltar apoio, o cliente pode tentar novamente.
+4. O primeiro apoio válido fixa a transformação no mundo durante a sessão. O modelo aparece com as texturas prontas e a sombra na base. Para escolher outro lugar, saia e abra novamente.
 5. Com rastreamento limitado, o produto confirmado fica oculto. Ele reaparece na mesma transformação quando o motor volta ao rastreamento normal e pelo menos três pontos com os mesmos IDs mantêm coordenadas próximas no mapa. Quando isso demora, a orientação pede que o cliente aponte novamente para a região original. A ancoragem dura a sessão do navegador e fechar a experiência inicia um mapa novo.
 
 O aplicativo estima um apoio horizontal, sem classificação semântica de mesa. Vidro, superfícies lisas, pouca luz, reflexos, movimento rápido e regiões com apoios sobrepostos podem impedir o posicionamento. Deriva, precisão métrica e recuperação dependem do aparelho e das condições de rastreamento.
@@ -36,4 +36,4 @@ A distribuição mantém o aviso de autoria, o copyright e a licença originais 
 - `npm test` valida a integração, a geometria do posicionamento, os arquivos oficiais servidos e os hashes do fluxo Quick Look.
 - `npm run build && npm run test:android:browser` cobre a experiência no Chromium com câmera virtual de teste, o carregamento e o desenho do GLB real, o encerramento da câmera e a configuração do Quick Look. Os testes de posicionamento e recuperação usam poses e pontos de teste. O script usa Playwright quando disponível.
 - O [roteiro de teste em celular](teste-em-celular.md) cobre a câmera física, o SLAM e o Quick Look nativo.
-- No Android, a tela mostra a orientação, a confirmação e a opção de sair. Detalhes técnicos de falhas ficam no console do navegador.
+- No Android, a tela mostra a orientação, o status do posicionamento e a opção de sair. Detalhes técnicos de falhas ficam no console do navegador.

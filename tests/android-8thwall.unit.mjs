@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { findSurfaceAtTap, matchesPreviousMap } from '../src/lib/android-8thwall-surface.js';
+import { findSurfaceAtTap, horizontalHitPosition, matchesPreviousMap } from '../src/lib/android-8thwall-surface.js';
 
 function cameraAt(x = 0, y = 1.35, z = 0.55) {
   const camera = new PerspectiveCamera(55, 0.55, 0.01, 15);
@@ -99,4 +99,14 @@ test('reconhece o mesmo mapa por IDs e coordenadas após uma perda', () => {
   assert.equal(matchesPreviousMap(reference, changedIds), false);
   assert.equal(matchesPreviousMap(reference, moved), false);
   assert.equal(matchesPreviousMap(reference, [...cloud.slice(0, 3), ...moved.slice(3)]), false);
+});
+
+test('o hit test exige plano detectado horizontal, próximo e no raio do toque', () => {
+  const camera = cameraAt();
+  const point = { x: 0.5, y: 0.5 };
+  const hit = { type: 'DETECTED_SURFACE', rotation: { x: 0, y: 0, z: 0, w: 1 }, position: { x: 0, y: 0.78, z: 0 } };
+  assert.equal(horizontalHitPosition(hit, camera, point)?.y, 0.78);
+  for (const type of ['ESTIMATED_SURFACE', 'FEATURE_POINT']) assert.equal(horizontalHitPosition({ ...hit, type }, camera, point), null);
+  assert.equal(horizontalHitPosition({ ...hit, rotation: { x: 0.707, y: 0, z: 0, w: 0.707 } }, camera, point), null);
+  assert.equal(horizontalHitPosition(hit, camera, { x: 0.9, y: 0.2 }), null);
 });

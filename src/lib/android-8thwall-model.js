@@ -1,6 +1,6 @@
 import {
-  CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Matrix4, Mesh, MeshBasicMaterial,
-  PlaneGeometry, Raycaster, Vector3,
+  CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
+  PlaneGeometry,
 } from 'three';
 
 export function addModelLighting(scene) {
@@ -16,16 +16,6 @@ export function addModelLighting(scene) {
     fill.intensity = MathUtils.lerp(fill.intensity, 1.5 * multiplier, 0.08);
     light.intensity = MathUtils.lerp(light.intensity, 1.9 * Math.sqrt(multiplier), 0.08);
   };
-}
-
-export function grabModel(camera, transform, bounds, point) {
-  camera.updateMatrixWorld();
-  const raycaster = new Raycaster();
-  raycaster.setFromCamera({ x: point.x * 2 - 1, y: 1 - point.y * 2 }, camera);
-  raycaster.ray.applyMatrix4(new Matrix4().copy(transform).invert());
-  if (!raycaster.ray.intersectsBox(bounds)) return null;
-  const base = new Vector3().applyMatrix4(transform).project(camera);
-  return { x: (base.x + 1) / 2 - point.x, y: (1 - base.y) / 2 - point.y };
 }
 
 export function createContactShadow(size) {
