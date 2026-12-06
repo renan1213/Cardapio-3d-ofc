@@ -29,16 +29,10 @@ O arquivo `public/media/photo-credits.json` é a fonte de verdade (gerado por
 | Arquivo | Obra | Autor / fonte | Licença |
 | --- | --- | --- | --- |
 | `env/studio_small_03_1k.hdr` | Studio Small 03 (HDRI) | Greg Zaal / Poly Haven | CC0 1.0 |
-| `media/x-bacon/prato-*.mp4` e `prato-*.webp/.jpg` | vídeo do prato | arquivo enviado pelo cliente (`8879542-uhd_2160_4096_25fps.mp4`) | **não verificada** |
 
 Esse HDR é usado como ambiente de iluminação do `<model-viewer>` (reflexos e luz).
 Se quiser outro clima de luz, baixe outro HDRI em https://polyhaven.com/hdris
 (1k, formato `.hdr`), substitua o arquivo mantendo o nome e rode `npm run validate`.
-
-O vídeo do prato veio do cliente e o nome do arquivo original sugere banco de imagens,
-mas **a licença não foi confirmada**. Antes de publicar comercialmente, confirme os
-termos da fonte (ou substitua pelo vídeo gravado na própria hamburgueria) e atualize
-esta tabela. O site exibe o aviso de "vídeo demonstrativo" na ficha do X-Bacon.
 
 ## Obrigações ao manter as imagens demo
 

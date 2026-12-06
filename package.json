@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Cardápio digital da BRASA BURGER com vídeo do prato, visualização 3D e realidade aumentada.",
+  "description": "Cardápio digital da BRASA BURGER com visualização 3D e realidade aumentada.",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
@@ -12,7 +12,6 @@
     "qr": "node scripts/generate-qrs.mjs",
     "photos": "node scripts/fetch-demo-photos.mjs",
     "photos:webp": "node scripts/optimize-photos.mjs",
-    "video": "node scripts/encode-dish-video.mjs",
     "ground": "node scripts/ground-model.mjs",
     "enhance": "node scripts/enhance-model.mjs",
     "test": "node scripts/validate-project.mjs && node tests/android-ar.unit.mjs && node tests/android-webxr.unit.mjs && node --test tests/android-8thwall.unit.mjs tests/android-8thwall-drag.unit.mjs && vite build && node tests/smoke.mjs",
