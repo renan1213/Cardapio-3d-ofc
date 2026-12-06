@@ -6,9 +6,8 @@ const STATUS = {
   opening: 'Abrindo a câmera…',
   loading: 'Carregando o modelo 3D…',
   scanning: 'Aproxime e afaste o celular devagar, apontando para a mesa.',
-  mapping: 'Aponte para uma área da mesa com textura e mova o celular devagar.',
-  ready: 'Toque na mesa para posicionar.',
-  'no-surface': 'Tente tocar em uma área iluminada da mesa com mais detalhes.',
+  mapping: 'Mire o centro em uma parte iluminada da mesa com textura.',
+  ready: 'Apoio encontrado.',
   placed: '',
   recovering: 'Rastreamento interrompido. Aponte novamente para o mesmo local.',
 };
@@ -33,23 +32,33 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     <div class="android-ar__view">
       <canvas class="android-ar__camera" aria-label="Imagem da câmera"></canvas>
       <button class="android-ar__exit" type="button" autofocus>${ICONS.close}<span>Sair</span></button>
-      <p class="android-ar__status" role="status" aria-live="polite"></p>
+      <span class="android-ar__aim" aria-hidden="true" hidden></span>
+      <div class="android-ar__guidance">
+        <p id="android-ar-status" class="android-ar__status" role="status" aria-live="polite"></p>
+        <button class="android-ar__place" type="button" aria-describedby="android-ar-status" hidden disabled>Colocar na mesa</button>
+      </div>
     </div>`;
   const view = dialog.firstElementChild;
   const canvas = dialog.querySelector('canvas');
   const status = dialog.querySelector('[role="status"]');
+  const aim = dialog.querySelector('.android-ar__aim');
+  const exitButton = dialog.querySelector('.android-ar__exit');
+  const placeButton = dialog.querySelector('.android-ar__place');
   const session = new AbortController();
   let closed = false;
   let enteredFullscreen = false;
-  let placeAt;
-  let pointer;
+  let place;
 
   function update(state, message = STATUS[state]) {
-    if (['scanning', 'mapping', 'ready', 'no-surface'].includes(state)) message = `Prévia 3D · ${message}`;
     if (closed || (dialog.dataset.arState === state && status.textContent === message)) return;
+    const showPreview = ['scanning', 'mapping', 'ready'].includes(state);
+    if (!showPreview && document.activeElement === placeButton) exitButton.focus({ preventScroll: true });
     dialog.dataset.arState = state;
     status.textContent = message;
     status.hidden = !message;
+    aim.hidden = !showPreview;
+    placeButton.hidden = !showPreview;
+    placeButton.disabled = state !== 'ready';
   }
 
   function fail(message) {
@@ -76,19 +85,8 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     else if (enteredFullscreen) close();
   }
 
-  canvas.addEventListener('pointerdown', (event) => {
-    pointer = event.isPrimary && event.button === 0 ? event : null;
-  });
-  canvas.addEventListener('pointercancel', () => { pointer = null; });
-  canvas.addEventListener('pointerup', (event) => {
-    const start = pointer;
-    pointer = null;
-    if (start?.pointerId !== event.pointerId ||
-      Math.hypot(start.clientX - event.clientX, start.clientY - event.clientY) > 12) return;
-    const { left, top, width, height } = canvas.getBoundingClientRect();
-    if (width && height) placeAt?.((event.clientX - left) / width, (event.clientY - top) / height);
-  });
-  dialog.querySelector('button').addEventListener('click', close);
+  placeButton.addEventListener('click', () => place?.());
+  exitButton.addEventListener('click', close);
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
   window.addEventListener('pagehide', close);
   document.addEventListener('fullscreenchange', onFullscreen);
@@ -120,7 +118,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     })
     .then((runtime) => {
       if (runtime && !session.signal.aborted) {
-        placeAt = runtime.startAndroidAr({ canvas, glbUrl, signal: session.signal, update, fail });
+        place = runtime.startAndroidAr({ canvas, glbUrl, signal: session.signal, update, fail });
       }
     })
     .catch(() => fail('Não foi possível carregar a realidade aumentada. Verifique a conexão e abra novamente.'));

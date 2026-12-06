@@ -333,7 +333,7 @@ function detailsHtml(item) {
         ? `<div class="sheet__ar">
             ${android
               ? `${androidArButtonHtml(item)}
-            <p class="sheet__ar-note">Aponte a câmera para a mesa e toque onde quer colocar o produto.</p>`
+            <p class="sheet__ar-note">Aponte o centro da câmera para o local desejado e toque em Colocar na mesa.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
             <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use um celular compatível, abra no Chrome (Android) ou Safari (iPhone) e aponte a câmera para uma mesa bem iluminada.</p>
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}

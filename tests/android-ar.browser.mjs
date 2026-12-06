@@ -70,6 +70,7 @@ async function state(page, value) {
   });
 }
 const exit = (page) => page.getByRole('button', { name: 'Sair', exact: true }).tap();
+const placeButton = (page) => page.getByRole('button', { name: 'Colocar na mesa', exact: true });
 
 async function cameraFrames(page) {
   return page.evaluate(async () => {
@@ -90,7 +91,7 @@ async function cameraFrames(page) {
             const { clientWidth, clientHeight } = viewport;
             const ratio = Math.min(window.devicePixelRatio, 1.5);
             const { drawingBufferWidth: w, drawingBufferHeight: h } = gl;
-            gl.readPixels(Math.floor(w / 2), Math.floor(h / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            gl.readPixels(Math.floor(w * 0.2), Math.floor(h / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
             sample = {
               viewport: [clientWidth, clientHeight],
               canvas: [canvas.clientWidth, canvas.clientHeight],
@@ -112,13 +113,14 @@ async function cameraFrames(page) {
   });
 }
 
-async function burgerVisibleAt(page, heightFraction) {
-  return page.evaluate(async (heightFraction) => {
+async function burgerVisibleAt(page, heightFraction, translucent = false) {
+  return page.evaluate(async ({ heightFraction, translucent }) => {
     const name = 'test-burger-render';
     const gl = window.XR8.Threejs.xrScene().renderer.getContext();
     const width = 60;
     const height = 100;
     const pixels = new Uint8Array(width * height * 4);
+    const background = new Uint8Array(4);
     let timer;
     try {
       return await new Promise((resolve) => {
@@ -126,12 +128,17 @@ async function burgerVisibleAt(page, heightFraction) {
         window.XR8.addCameraPipelineModule({
           name,
           onRender() {
+            gl.readPixels(Math.floor(gl.drawingBufferWidth * 0.2), Math.floor(gl.drawingBufferHeight * heightFraction),
+              1, 1, gl.RGBA, gl.UNSIGNED_BYTE, background);
             gl.readPixels(Math.floor(gl.drawingBufferWidth / 2) - width / 2,
               Math.floor(gl.drawingBufferHeight * heightFraction) - height / 2,
               width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
             let burgerPixels = 0;
             for (let i = 0; i < pixels.length; i += 4) {
-              if (pixels[i + 3] > 0 && pixels[i] > pixels[i + 1] + 20) burgerPixels++;
+              const matches = translucent
+                ? pixels[i] > background[0] + 12 && pixels[i + 1] > background[1] * 0.65
+                : pixels[i] > pixels[i + 1] + 20;
+              if (pixels[i + 3] > 0 && matches) burgerPixels++;
             }
             if (burgerPixels > 100) resolve(true);
           },
@@ -141,7 +148,7 @@ async function burgerVisibleAt(page, heightFraction) {
       clearTimeout(timer);
       window.XR8.removeCameraPipelineModule(name);
     }
-  }, heightFraction);
+  }, { heightFraction, translucent });
 }
 
 async function captureFixture(deny = false) {
@@ -269,13 +276,13 @@ try {
       const modelResponse = await glb;
       check('Android recebe o GLB versionado do X-Bacon', modelResponse.ok() && modelResponse.url().endsWith('/model.glb?v=2'));
       await page.waitForFunction(() =>
-        ['scanning', 'ready'].includes(document.querySelector('.android-ar')?.dataset.arState));
+        ['scanning', 'mapping', 'ready'].includes(document.querySelector('.android-ar')?.dataset.arState));
       check('Android ativa o pipeline, solicita câmera traseira e esconde o cardápio', await page.evaluate(() =>
         window.__stream?.getVideoTracks()[0].readyState === 'live' && window.__cameraRequests.every((mode) => mode === 'environment') &&
         document.fullscreenElement?.matches('.android-ar__view') &&
         getComputedStyle(document.querySelector('#app')).visibility === 'hidden' &&
         getComputedStyle(document.querySelector('[vw]')).visibility === 'hidden' &&
-        document.querySelectorAll('.android-ar button').length === 1 &&
+        document.querySelectorAll('.android-ar button').length === 2 &&
         !document.querySelector('.viewer.is-open')));
       check('O XR8 recebe uma origem inicial com altura positiva', await page.evaluate(() =>
         window.__cameraOrigins.length > 0 && window.__cameraOrigins.at(-1) > 0));
@@ -328,10 +335,11 @@ try {
     const hint = page.locator('.android-ar__status');
     await page.locator(cardAr).tap();
     await state(page, 'scanning');
-    check('O GLB aparece na prévia 3D antes de o SLAM calibrar', await burgerVisibleAt(page, 0.66));
+    check('O GLB claro aparece no centro com a câmera visível através dele', await burgerVisibleAt(page, 0.5, true));
+    check('O botão fica indisponível enquanto o SLAM calibra', await placeButton(page).isDisabled());
     await camera.tap();
     await state(page, 'scanning');
-    check('Em calibração, o app identifica a prévia e orienta o movimento', /Prévia 3D.*Aproxime e afaste/.test(await hint.textContent()));
+    check('Em calibração, o app orienta o movimento', /Aproxime e afaste/.test(await hint.textContent()));
     await page.evaluate(() => { window.__tracking = 'NOT_ENOUGH_TEXTURE'; });
     await page.waitForFunction(() => document.querySelector('.android-ar__status').textContent.includes('guardanapo'));
     check('O motivo do rastreamento limitado atualiza a orientação', /com textura/.test(await hint.textContent()));
@@ -339,13 +347,16 @@ try {
     await page.evaluate(() => { window.__tracking = 'NORMAL'; });
     await state(page, 'ready');
     await camera.tap();
+    await state(page, 'ready');
+    await placeButton(page).tap();
     await state(page, 'placed');
-    check('Pontos de quadros diferentes sustentam o toque e o GLB aparece no WebGL', await burgerVisibleAt(page, 0.54));
-    check('GLB sai da prévia e recebe sombra no ponto de apoio', await page.evaluate(() => {
+    check('O botão confirma o centro e some depois do posicionamento', !(await placeButton(page).isVisible()));
+    check('Pontos de quadros diferentes sustentam a posição e o GLB aparece no WebGL', await burgerVisibleAt(page, 0.54));
+    check('GLB recupera os materiais opacos e recebe sombra no ponto de apoio', await page.evaluate(() => {
       const anchor = window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup);
       const model = anchor.children.find((child) => child.isGroup);
       const shadow = anchor.children.find((child) => child.geometry?.type === 'PlaneGeometry');
-      return anchor.visible && model?.children.length === 1 && shadow?.material.transparent;
+      return anchor.visible && model?.getObjectByProperty('isMesh', true)?.material.opacity === 1 && shadow?.material.transparent;
     }));
     await exit(page);
     check('Fluxo com GLB renderizado sem erros JavaScript', errors.length === 0, errors.join(' | '));
@@ -413,7 +424,7 @@ try {
           function tick() {
             const phase = fixture.phase;
             camera.position.set(phase === 'moving' ? 0.2 : 0, 1.35, 0.55);
-            camera.lookAt(0, 0.78, 0);
+            camera.lookAt(phase === 'aim-away' ? 0.21 : 0, 0.78, 0);
             camera.updateMatrixWorld();
             const points = [-0.055, 0, 0.055].flatMap((x, i) => [-0.055, 0, 0.055].map((z, j) => ({
               id: i * 3 + j + (phase === 'new-map' ? 10 : 0), confidence: 1, position: { x, y: 0.78, z },
@@ -433,19 +444,21 @@ try {
     const arCamera = page.locator('.android-ar__camera');
     await page.locator(cardAr).tap();
     await state(page, 'mapping');
-    await arCamera.tap();
-    await state(page, 'mapping');
-    check('Toque sem pontos de apoio mantém a âncora oculta', await page.evaluate(() => !window.__fixture.inspect().visible));
+    check('Sem pontos de apoio, o botão fica indisponível', await placeButton(page).isDisabled());
 
     await page.evaluate(() => { window.__fixture.phase = 'surface'; });
     await state(page, 'ready');
-    await arCamera.tap({ position: { x: 20, y: 250 } });
-    await state(page, 'no-surface');
-    check('Um toque fora da área medida informa a falta de apoio', await page.evaluate(() => !window.__fixture.inspect().visible));
+    await page.evaluate(() => { window.__fixture.phase = 'aim-away'; });
+    await state(page, 'mapping');
+    check('Mirar fora do apoio desabilita o botão', await placeButton(page).isDisabled());
+    await page.evaluate(() => { window.__fixture.phase = 'surface'; });
+    await state(page, 'ready');
     await arCamera.tap();
+    check('O toque na câmera não fixa a prévia', await page.evaluate(() => !window.__fixture.inspect().visible));
+    await placeButton(page).tap();
     await state(page, 'placed');
     const anchor = await page.evaluate(() => window.__fixture.inspect());
-    check('Toque com superfície estimada fixa o produto no espaço rastreado', anchor.visible && Math.abs(anchor.pos[1] - 0.78) < 0.001);
+    check('O botão posiciona no ponto de apoio sob o centro', anchor.visible && Math.abs(anchor.pos[1] - 0.78) < 0.001 && Math.abs(anchor.pos[0]) < 0.001);
     await page.evaluate(() => { window.__fixture.phase = 'moving'; });
     await arCamera.tap({ position: { x: 130, y: 440 } });
     const afterMove = await page.evaluate(() => window.__fixture.inspect());

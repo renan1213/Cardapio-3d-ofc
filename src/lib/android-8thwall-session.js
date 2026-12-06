@@ -7,6 +7,7 @@ const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.j
 const MAX_FRAME_AGE_MS = 250;
 const NORMAL_FRAMES = 3;
 const SURFACE_SAMPLE_INTERVAL_MS = 60;
+const AIM_CHECK_INTERVAL_MS = 150;
 const SURFACE_POINT_MAX_AGE_MS = 2300;
 const MAX_SURFACE_POINTS = 512;
 const TRACKING_HINTS = {
@@ -106,11 +107,12 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   let mapReference = new Map();
   let lastMapTime = -Infinity;
   let lastSurfaceSample = -Infinity;
+  let lastAimCheck = -Infinity;
   let trackingReason;
   let normalFrames = 0;
   let placed = false;
   let recovering = false;
-  let surfaceRejected = false;
+  let canPlace = false;
   let stage = 'carregando motor';
 
   function reportError(message, error, failedStage = stage) {
@@ -126,19 +128,21 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
     if (!gltf) update('loading');
     else if (placed) update(recovering ? 'recovering' : 'placed');
     else if (!latest) update('scanning', TRACKING_HINTS[trackingReason]);
-    else if (surfacePoints.size < MIN_SURFACE_POINTS) update('mapping');
-    else update(surfaceRejected ? 'no-surface' : 'ready');
+    else update(canPlace ? 'ready' : 'mapping');
   }
 
   function loseTracking(discardSurface = true) {
     latest = null;
     normalFrames = 0;
+    canPlace = false;
+    lastAimCheck = -Infinity;
     recovering = placed;
     anchor.visible = false;
     if (discardSurface) {
       surfacePoints.clear();
       lastSurfaceSample = -Infinity;
     }
+    reportState();
   }
 
   function collectSurfacePoints(points, now) {
@@ -187,6 +191,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
       }
     }
     stream?.getTracks().forEach((track) => track.stop());
+    preview?.dispose();
     if (gltf) disposeModel(gltf.scenes);
     if (shadow) {
       shadow.material.map.dispose();
@@ -235,12 +240,17 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
       trackingReason === 'INITIALIZING' || trackingReason === 'RELOCALIZING' ||
       !reality.intrinsics || !reality.position) {
       loseTracking(document.hidden || !reality || trackingReason === 'INITIALIZING' || trackingReason === 'RELOCALIZING');
-      reportState();
       return;
     }
     normalFrames = Math.min(NORMAL_FRAMES, normalFrames + 1);
     latest = { time: now, points: reality.worldPoints || [] };
-    if (!placed) collectSurfacePoints(latest.points, now);
+    if (!placed) {
+      collectSurfacePoints(latest.points, now);
+      if (gltf && now - lastAimCheck >= AIM_CHECK_INTERVAL_MS) {
+        lastAimCheck = now;
+        canPlace = Boolean(findCenterPlacement(now));
+      }
+    }
     if (recovering && normalFrames === NORMAL_FRAMES && matchesPreviousMap(mapReference, latest.points)) {
       recovering = false;
       anchor.visible = true;
@@ -256,6 +266,23 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
     }
     if (points.size >= 3) mapReference = points;
     lastMapTime = latest.time;
+  }
+
+  function findCenterPlacement(now) {
+    const points = new Map();
+    for (const point of surfacePoints.values()) {
+      if (now - point.seenAt <= SURFACE_POINT_MAX_AGE_MS) points.set(point.id, point);
+    }
+    for (const point of latest.points) {
+      if (isMapPoint(point)) points.set(point.id, point);
+    }
+    if (points.size < MIN_SURFACE_POINTS) return null;
+    camera.updateMatrixWorld();
+    // A mira fica no mesmo ponto da imagem que origina o raio de posicionamento.
+    const position = findSurfaceAtTap({
+      x: 0.5, y: 0.5, aspect: canvas.clientWidth / canvas.clientHeight, camera, worldPoints: points.values(),
+    });
+    return position && { position, points };
   }
 
   async function boot() {
@@ -334,31 +361,21 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   boot().catch((error) => reportError(ENGINE_ERROR, error));
   loadModel().catch((error) => reportError(MODEL_ERROR, error, 'carregando GLB'));
 
-  return function placeAt(x, y) {
-    if (signal.aborted || placed) return;
-    if (!gltf || !latest) return;
+  return function place() {
+    if (signal.aborted || placed || !canPlace || !latest || document.hidden) return;
     const now = performance.now();
     if (now - latest.time > MAX_FRAME_AGE_MS) {
       loseTracking();
+      return;
+    }
+    const placement = findCenterPlacement(now);
+    if (!placement) {
+      canPlace = false;
       reportState();
       return;
     }
-    const points = new Map();
-    for (const point of surfacePoints.values()) {
-      if (now - point.seenAt <= SURFACE_POINT_MAX_AGE_MS) points.set(point.id, point);
-    }
-    for (const point of latest.points) {
-      if (isMapPoint(point)) points.set(point.id, point);
-    }
-    camera.updateMatrixWorld();
-    const position = findSurfaceAtTap({
-      x, y, aspect: canvas.clientWidth / canvas.clientHeight, camera, worldPoints: points.values(),
-    });
-    if (!position) {
-      surfaceRejected = points.size >= MIN_SURFACE_POINTS;
-      reportState();
-      return;
-    }
+    const { position, points } = placement;
+    preview.dispose();
     preview = null;
     anchor.add(centeredModel);
     shadow = createContactShadow(modelSize);
