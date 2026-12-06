@@ -1,16 +1,13 @@
 export const QR_CAMERA_GRACE_MS = 450;
+export const CAMERA_SMOOTHING_MS = 55;
 
-/**
- * Selects the camera pose in the table coordinate frame.
- * A recent QR pose is authoritative while the marker is visible. Once it
- * leaves the image, only a current, reliable SLAM pose may move the camera.
- * Never keep rendering with a stale optical pose: that makes the plate look
- * glued to the screen while the live camera feed continues moving.
- */
-export function selectCameraReference({ qrCamera, qrAgeMs, tracking, stableCamera, output }) {
-  if (qrCamera && Number.isFinite(qrAgeMs) && qrAgeMs >= 0 && qrAgeMs <= QR_CAMERA_GRACE_MS) {
-    return output.copy(qrCamera);
-  }
-  if (tracking && stableCamera) return output.copy(stableCamera);
+export function selectCameraReference({ qrCamera, qrAgeMs, tracking, relockPending = false, stableCamera, output }) {
+  if (tracking && !relockPending && stableCamera) return output.copy(stableCamera);
+  if (qrCamera && Number.isFinite(qrAgeMs) && qrAgeMs >= 0 && qrAgeMs <= QR_CAMERA_GRACE_MS) return output.copy(qrCamera);
   return null;
+}
+
+export function cameraSmoothingAlpha(deltaMs, timeConstant = CAMERA_SMOOTHING_MS) {
+  if (!(deltaMs > 0) || !(timeConstant > 0)) return 0;
+  return 1 - Math.exp(-Math.min(deltaMs, 100) / timeConstant);
 }

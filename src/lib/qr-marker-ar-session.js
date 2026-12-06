@@ -4,7 +4,7 @@ import { addModelLighting, createContactShadow } from './model-lighting.js';
 import { estimateMarkerPose, isMenuMarkerValue } from './qr-marker-pose.js';
 import { measureQrTable } from './qr-table-placement.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
-import { selectCameraReference, QR_CAMERA_GRACE_MS } from './qr-camera-reference.js';
+import { selectCameraReference, QR_CAMERA_GRACE_MS, cameraSmoothingAlpha } from './qr-camera-reference.js';
 
 async function createReader() {
   let native;
@@ -52,7 +52,7 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   anchor.visible = false;
   const serving = new THREE.Group();
   anchor.add(serving);
-  let shadow, settleStart;
+  let shadow;
   // The table is the scene origin. Only the camera is registered to this frame.
   const rawCamera = new THREE.Matrix4();
   const stableCamera = new THREE.Matrix4();
@@ -66,9 +66,13 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   const mapFromStart = new THREE.Matrix4();
   let xr, camera, renderer, stream, asset, read, lighting, previousThree;
   let installed = false, placed = false, mapped = false, tracking = false, hasPose = false;
+  let tableCalibrated = false, relockPending = false, cameraPoseInitialized = false, lastCameraUpdate = 0;
   let scanning = false, nextScan = 0;
   let cameraFrame = false, observable = false, lastSeen = -Infinity;
   let observer;
+  const cameraTargetPosition = new THREE.Vector3();
+  const cameraTargetRotation = new THREE.Quaternion();
+  const cameraTargetScale = new THREE.Vector3(1, 1, 1);
 
   function cleanup() {
     if (lifetime.signal.aborted) return;
@@ -102,7 +106,7 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   }
 
   const qrAge = () => performance.now() - lastSeen;
-  const canShow = () => tracking || (qrAge() >= 0 && qrAge() <= QR_CAMERA_GRACE_MS);
+  const canShow = () => (tracking && !relockPending) || (qrAge() >= 0 && qrAge() <= QR_CAMERA_GRACE_MS);
 
   function showPlate() {
     if (!placed) return;
@@ -112,28 +116,32 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
       update('recovering', 'Enquadre o cartão para retomar o prato no mesmo lugar.');
       return;
     }
-    if (settleStart === undefined && !anchor.visible && serving.position.y !== 0) settleStart = performance.now();
     anchor.visible = true;
     update(mapped ? 'anchored' : 'found', 'Prato na mesa.');
   }
 
   function applyCamera() {
     const stableView = renderedCamera.multiplyMatrices(tableFromStable, stableCamera);
-    const selected = selectCameraReference({
-      qrCamera: opticalCamera,
-      qrAgeMs: qrAge(),
-      tracking,
-      stableCamera: stableView,
-      output: renderedCamera,
-    });
+    const selected = selectCameraReference({ qrCamera: opticalCamera, qrAgeMs: qrAge(), tracking,
+      relockPending, stableCamera: stableView, output: renderedCamera });
     if (!selected) {
-      if (placed) {
-        anchor.visible = false;
-        update('recovering', 'Rastreamento recuperando. Reenquadre o cartão para confirmar a posição.');
-      }
+      if (placed) { anchor.visible = false; update('recovering', 'Rastreamento recuperando. Reenquadre o QR para confirmar a posição.'); }
       return false;
     }
-    selected.decompose(camera.position, camera.quaternion, camera.scale);
+    selected.decompose(cameraTargetPosition, cameraTargetRotation, cameraTargetScale);
+    const now = performance.now();
+    if (!cameraPoseInitialized) {
+      camera.position.copy(cameraTargetPosition);
+      camera.quaternion.copy(cameraTargetRotation);
+      camera.scale.copy(cameraTargetScale);
+      cameraPoseInitialized = true;
+    } else {
+      const alpha = cameraSmoothingAlpha(lastCameraUpdate ? now - lastCameraUpdate : 50);
+      camera.position.lerp(cameraTargetPosition, alpha);
+      camera.quaternion.slerp(cameraTargetRotation, alpha);
+      camera.scale.copy(cameraTargetScale);
+    }
+    lastCameraUpdate = now;
     camera.updateMatrixWorld();
     return true;
   }
@@ -143,7 +151,6 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
     const stableFromMap = mapFromStart.clone().invert();
     const projection = camera.projectionMatrix.clone();
     const mappedAtCapture = tracking;
-    const opticalOnly = mapped && !observable;
     scanning = true;
     try {
       const code = await read(canvas);
@@ -154,9 +161,8 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
       }
       const measured = new THREE.Matrix4();
       const table = mappedAtCapture && measureQrTable(code, view, projection);
-      if (table) {
-        measured.makeRotationY(table.heading).setPosition(table.position);
-      } else {
+      if (table) measured.makeRotationY(table.heading).setPosition(table.position);
+      else {
         const e = projection.elements;
         const { width, height } = code;
         const pose = estimateMarkerPose({ ...code, intrinsics: {
@@ -168,34 +174,20 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
         measured.makeBasis(cv(pose.r1), cv(pose.r3), cv(pose.r2).negate())
           .setPosition(cv(pose.positionCv)).premultiply(view);
       }
-      // A read may complete after the engine changed its origin. Use the
-      // coordinate system of the captured frame, then render the current pose.
       opticalCamera.copy(measured).invert().multiply(view);
-      if (placed && opticalOnly) {
-        // A QR observed while the mapper is lost still gives a camera pose,
-        // but must not recalibrate the last working map using a frozen XR pose.
-        lastSeen = performance.now();
-        applyCamera();
-        showPlate();
-        return;
+      if (!tableCalibrated) {
+        const measuredStable = measured.clone().premultiply(stableFromMap);
+        measuredStable.decompose(tablePosition, tableRotation, unitScale);
+        tableFromStable.copy(measuredStable).invert();
+        tableCalibrated = true;
+        serving.position.y = 0;
+        placed = true;
+      } else if (relockPending && mappedAtCapture && table) {
+        mapFromStart.copy(measured).multiply(tableFromStable);
+        stableCamera.copy(mapFromStart).invert().multiply(view);
+        relockPending = false;
       }
-      measured.premultiply(stableFromMap);
-      const position = new THREE.Vector3().setFromMatrixPosition(measured);
-      const rotation = new THREE.Quaternion().setFromRotationMatrix(measured).normalize();
-      const now = performance.now();
-      if (!placed || now - lastSeen > 650) {
-        tablePosition.copy(position);
-        tableRotation.copy(rotation);
-      } else {
-        // Filter corner noise around the marker center, so yaw noise cannot
-        // rotate the translation about the phone or move the plate upwards.
-        if (tablePosition.distanceTo(position) > 0.0015) tablePosition.lerp(position, 0.75);
-        if (tableRotation.angleTo(rotation) > Math.PI / 180) tableRotation.slerp(rotation, 0.45);
-      }
-      tableFromStable.compose(tablePosition, tableRotation, unitScale).invert();
-      if (!placed) serving.position.y = 0.012;
-      placed = true;
-      lastSeen = now;
+      lastSeen = performance.now();
       applyCamera();
       showPlate();
     } finally { scanning = false; }
@@ -289,6 +281,8 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
             rawCamera.copy(camera.matrixWorld);
             hasPose = true;
           }
+          const wasTracking = tracking;
+          if (mapped && wasTracking && !reliable) relockPending = true;
           tracking = reliable;
           const firstMap = !mapped && reliable;
           mapped ||= reliable;
@@ -296,13 +290,6 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
           applyCamera();
           if (placed && asset && (anchor.visible !== canShow() || firstMap)) showPlate();
           lighting?.(reality?.lighting?.exposure);
-        },
-        onRender: () => {
-          if (settleStart !== undefined) {
-            const remaining = Math.max(0, 1 - (performance.now() - settleStart) / 200);
-            serving.position.y = 0.012 * remaining * remaining;
-            if (remaining === 0) settleStart = undefined;
-          }
         },
       },
     ]);
