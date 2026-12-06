@@ -310,18 +310,10 @@ for (const term of ['bellagio', 'nonna', 'restaurants']) {
 
 const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
 const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf8');
-const qrJs = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-ar.js'), 'utf8');
-const qrSession = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-ar-session.js'), 'utf8');
-const poseJs = fs.readFileSync(path.join(root, 'src', 'lib', 'qr-marker-pose.js'), 'utf8');
+const session = fs.readFileSync(path.join(root, 'src', 'lib', 'android-8thwall-session.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
-ok(mainJs.includes("from './lib/qr-marker-ar.js'") && mainJs.includes('data-qr-marker-ar'), 'main.js: botão Android com QR ausente');
-ok(mainJs.includes('openQrMarkerAr') && mainJs.includes('dataset.qrMarkerAr'), 'main.js: evento do botão QR não conectado');
-ok(!mainJs.includes('android-8thwall') && !mainJs.includes('openAndroidAr'), 'main.js: fluxo antigo do Android ainda está ativo');
-ok(qrJs.includes('startQrMarkerAr') && qrJs.includes('Aponte para o QR Code'), 'QR AR: interface e sessão não integradas');
-ok(qrSession.includes('BarcodeDetector') && qrSession.includes("import('jsqr')"), 'Leitura QR local ausente');
-ok(qrSession.includes('xr.XrConfig.camera().BACK') && qrSession.includes('measureQrTable'), 'Câmera traseira ou pose do QR ausente');
-ok(qrSession.includes('disableWorldTracking: false') && !/navigator\.xr|requestSession|com\.google\.ar\.core/.test(qrSession), 'Android: usar SLAM sem ARCore');
-ok(poseJs.includes('cardapio-3d-sable.vercel.app') && poseJs.includes('QR_TILE_SIZE_CM = 7.43'), 'QR AR: URL ou medida física do cartão incorreta');
+ok(mainJs.includes('openAndroidAr') && mainJs.includes('dataset.androidAr'), 'Android: botão de RA manual não conectado');
+ok(session.includes('xr.XrConfig.camera().BACK') && session.includes('disableWorldTracking: false'), 'Android: câmera traseira e rastreamento do ambiente');
 ok(arJs.includes("import('@google/model-viewer')") && /ar-modes',\s*'quick-look'/.test(arJs), 'iPhone: Quick Look não configurado');
 ok(css.includes('prefers-reduced-motion'), 'style.css: prefers-reduced-motion ausente');
 const qrManifest = readJson(path.join(pub, 'qr', 'qr-manifest.json'));

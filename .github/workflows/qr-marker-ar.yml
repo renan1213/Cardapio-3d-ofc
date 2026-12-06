@@ -1,4 +1,4 @@
-name: Android QR AR validation
+name: Android AR validation
 
 on:
   push:

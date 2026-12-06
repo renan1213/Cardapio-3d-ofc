@@ -3,10 +3,9 @@ import { ICONS } from './icons.js';
 import './android-8thwall.css';
 
 const STATUS = {
-  loading: 'Abrindo a câmera e preparando o hambúrguer…',
-  manual: 'Arraste o hambúrguer até o lugar desejado.',
-  placed: 'Arraste novamente para ajustar. Ande ao redor para ver de todos os lados.',
-  mapping: 'Mova o celular devagar para os lados para fixar o hambúrguer na mesa.',
+  loading: 'Abrindo a câmera e preparando o prato…',
+  manual: 'Arraste o prato com um dedo.',
+  placed: 'Prato posicionado. Arraste novamente para ajustar.',
 };
 
 let active = false;
@@ -15,7 +14,7 @@ let preloadObserver;
 export function preloadAndroidAr(glbUrl) {
   const connection = navigator.connection;
   if (active || !window.isSecureContext || connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType)) return;
-  void import('./android-8thwall-assets.js').then((assets) => {
+  void import('./model-assets.js').then((assets) => {
     if (!active) return assets.preloadModel(glbUrl);
   }).catch(() => {});
   void import('./android-8thwall-session.js').then((runtime) => runtime.preloadEngine()).catch(() => {});
@@ -82,12 +81,17 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     session.abort();
     window.removeEventListener('pagehide', close);
     document.removeEventListener('fullscreenchange', onFullscreen);
+    document.removeEventListener('visibilitychange', onVisibility);
     if (document.fullscreenElement === view) document.exitFullscreen().catch(() => {});
     dialog.close();
     dialog.remove();
     document.body.classList.remove('android-ar-open');
     trigger.focus({ preventScroll: true });
     active = false;
+  }
+
+  function onVisibility() {
+    if (document.visibilityState === 'hidden') close();
   }
 
   function onFullscreen() {
@@ -131,6 +135,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
   window.addEventListener('pagehide', close);
   document.addEventListener('fullscreenchange', onFullscreen);
+  document.addEventListener('visibilitychange', onVisibility);
 
   active = true;
   document.body.append(dialog);
@@ -160,7 +165,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     .then((runtime) => {
       if (runtime && !session.signal.aborted) {
         interaction = runtime.startAndroidAr({
-          canvas, glbUrl, widthCm: product.model3d?.androidWidthCm ?? product.model3d?.realSizeCm?.width,
+          canvas, glbUrl,
           signal: session.signal, update, fail,
           showCamera: () => { dialog.dataset.cameraReady = 'true'; },
         });

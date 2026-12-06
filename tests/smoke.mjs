@@ -41,9 +41,8 @@ check('QR usa a dimensão física do cartão', manifest.stickerSizeCm === 10 && 
 const assets = fs.readdirSync(path.join(dist, 'assets'));
 const jsAssets = assets.filter((name) => name.endsWith('.js'));
 const bundle = jsAssets.map((name) => fs.readFileSync(path.join(dist, 'assets', name), 'utf8')).join('\n');
-check('bundle inclui leitor QR nativo', bundle.includes('BarcodeDetector') && bundle.includes('qr_code'));
-check('bundle valida o QR do cardápio', bundle.includes('cardapio-3d-sable.vercel.app'));
-check('bundle mostra o botão Ver na minha mesa', bundle.includes('data-qr-marker-ar') && bundle.includes('Ver na minha mesa'));
+check('RA abre sem leitor de QR', !bundle.includes('BarcodeDetector') && !assets.some(name => /jsqr|qr-marker-ar/i.test(name)));
+check('bundle mostra o botão Ver na minha mesa', bundle.includes('data-android-ar') && bundle.includes('Ver na minha mesa'));
 check('bundle usa a câmera traseira', bundle.includes('camera().BACK'));
 check('bundle mantém Quick Look no iPhone', bundle.includes('quick-look'));
 check('build inclui o SLAM e sua licença', ['xr.js', 'xr-slam.js', 'LICENSE'].every(file => fs.existsSync(path.join(dist, 'external/8thwall/1.0.0', file))));

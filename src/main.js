@@ -6,7 +6,7 @@ import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig } from './lib/ar-viewer.js';
-import { qrArButtonHtml, openQrMarkerAr, preloadQrMarkerModel, preloadVisibleQrMarkerAr } from './lib/qr-marker-ar.js';
+import { androidArButtonHtml, openAndroidAr, preloadAndroidAr, preloadVisibleAndroidAr } from './lib/android-8thwall.js';
 import { initVLibras } from './lib/vlibras.js';
 
 const android = isAndroid();
@@ -229,7 +229,7 @@ function cardHtml(item, index) {
           : ''}
         ${android && hasModel(item)
           ? `<div class="card__actions">
-              ${qrArButtonHtml(item)}
+              ${androidArButtonHtml(item)}
               <button class="btn btn--outline btn--block" type="button" data-details="${esc(item.id)}">
                 Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
               </button>
@@ -295,9 +295,9 @@ function renderMenu() {
 
   markLoadedImages(menuBody);
   if (android) {
-    const button = $('[data-qr-marker-ar]', menuBody);
-    const product = list.find((item) => item.id === button?.dataset.qrMarkerAr);
-    preloadVisibleQrMarkerAr(button, product && modelConfig(product).glb);
+    const button = $('[data-android-ar]', menuBody);
+    const product = list.find((item) => item.id === button?.dataset.androidAr);
+    preloadVisibleAndroidAr(button, product && modelConfig(product).glb);
   }
 }
 
@@ -337,10 +337,10 @@ function detailsHtml(item) {
       ${with3d
         ? `<div class="sheet__ar">
             ${android
-              ? `${qrArButtonHtml(item)}
-            <p class="sheet__ar-note">Mova o celular de lado para reconhecer a mesa. Depois, enquadre o QR do cartão uma vez para fixar o prato.</p>`
+              ? `${androidArButtonHtml(item)}
+            <p class="sheet__ar-note">Aponte a câmera para a mesa e arraste o prato com um dedo.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
-            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">No Android, abra no Chrome e aponte para o QR Code de 10 × 10 cm da mesa. No iPhone, abra no Safari para usar o Quick Look.</p>
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">No Android, abra no Chrome e arraste o prato até o lugar desejado. No iPhone, abra no Safari para usar o Quick Look.</p>
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
@@ -361,7 +361,7 @@ function openDetails(id, trigger) {
   state.lastFocus = trigger || document.activeElement;
   modalContent.innerHTML = detailsHtml(item);
   state.detailsItem = item;
-  if (android && hasModel(item)) preloadQrMarkerModel(modelConfig(item).glb);
+  if (android && hasModel(item)) preloadAndroidAr(modelConfig(item).glb);
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   modal.removeAttribute('inert');
@@ -448,10 +448,10 @@ document.addEventListener('click', (event) => {
   const details = event.target.closest('[data-details]');
   if (details) return openDetails(details.dataset.details, details);
 
-  const androidButton = android ? event.target.closest('[data-qr-marker-ar]') : null;
+  const androidButton = android ? event.target.closest('[data-android-ar]') : null;
   if (androidButton) {
-    const product = items.find((entry) => entry.id === androidButton.dataset.qrMarkerAr);
-    if (hasModel(product)) openQrMarkerAr({ product, glbUrl: modelConfig(product).glb, trigger: androidButton, onUnavailable: toast });
+    const product = items.find((entry) => entry.id === androidButton.dataset.androidAr);
+    if (hasModel(product)) openAndroidAr({ product, glbUrl: modelConfig(product).glb, trigger: androidButton, onUnavailable: toast });
     return;
   }
 

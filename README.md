@@ -38,7 +38,7 @@ npm test           # validate + build + smoke test do pacote final
 - Render fotográfico: HDR de estúdio CC0, tone mapping PBR Neutral, sombra suave e
   enquadramento de produto (configurável em `model3d.viewer`).
 - RA no iPhone: **Quick Look** (Safari), com detecção automática de superfície.
-- RA no Android usando o próprio QR Code do cartão de mesa 10 × 10 cm como marcador. A leitura inicial coloca o hambúrguer sobre o QR. O rastreamento espacial acompanha o telefone após a leitura. Veja `docs/android-ar.md`.
+- No Android, **Ver na minha mesa** abre a câmera, mostra o prato e permite arrastá-lo com um dedo. Veja `docs/android-ar.md`.
 - **VLibras** oficial (tradução para Libras) em todas as páginas.
 - QR Code gerado em tempo de execução no visualizador (aponta para a raiz do site).
 
@@ -131,13 +131,13 @@ para o cardápio pelo `vercel.json`.
 
 | Plataforma | O que abre | Como ancora |
 | --- | --- | --- |
-| Android com Chrome compatível | câmera do cardápio + leitor QR | pose estimada pelos quatro cantos do QR do cartão 10 × 10 cm |
+| Android com Chrome compatível | câmera do cardápio | posicionamento automático inicial e arraste manual no plano da mesa |
 | iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit, com detecção automática |
 | Desktop | 3D + QR Code | — |
 
 Detalhes e requisitos do fluxo Android: `docs/android-ar.md`.
 
-O GLB publicado usa metros e tem a base em Y = 0. O QR ativo de 5,82 cm estabelece a posição inicial. A pose da câmera vem do SLAM do 8th Wall.
+O GLB publicado usa metros e tem a base em Y = 0. O prato aparece à frente do telefone e fica no ponto escolhido ao soltar o dedo. A pose da câmera vem do SLAM do 8th Wall.
 
 O teste em aparelhos físicos (Android e iPhone) **não foi executado nesta entrega** —
 só é possível validar em um celular real com câmera. Checklist em `docs/teste-em-celular.md`.

@@ -14,9 +14,6 @@ importers:
       '@google/model-viewer':
         specifier: 3.5.0
         version: 3.5.0(three@0.163.0)
-      jsqr:
-        specifier: 1.4.0
-        version: 1.4.0
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -596,9 +593,6 @@ packages:
   is-promise@2.2.2:
     resolution: {integrity: sha512-+lP4/6lKUBfQjZ2pdxThZvLUAafmZb8OAxFb8XXtiQmS35INgr85hdOGoEs124ez1FCnZJt6jau/T+alh58QFQ==}
 
-  jsqr@1.4.0:
-    resolution: {integrity: sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==}
-
   ktx-parse@1.1.0:
     resolution: {integrity: sha512-mKp3y+FaYgR7mXWAbyyzpa/r1zDWeaunH+INJO4fou3hb45XuNSwar+7llrRyvpMWafxSIi99RNFJ05MHedaJQ==}
 
@@ -1159,8 +1153,6 @@ snapshots:
   is-fullwidth-code-point@3.0.0: {}
 
   is-promise@2.2.2: {}
-
-  jsqr@1.4.0: {}
 
   ktx-parse@1.1.0: {}
 

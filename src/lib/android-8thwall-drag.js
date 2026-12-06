@@ -26,7 +26,7 @@ export function planeTarget({ camera, touch, planeY, maxReach = MAX_REACH }) {
   const dx = x - origin.x;
   const dz = z - origin.z;
   const length = Math.hypot(dx, dz);
-  if (!Number.isFinite(length) || length < 1e-6) return null;
+  if (!Number.isFinite(length)) return null;
   const k = length > maxReach ? maxReach / length : 1;
   return { x: origin.x + dx * k, z: origin.z + dz * k };
 }

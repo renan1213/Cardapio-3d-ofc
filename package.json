@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Cardapio digital BRASA BURGER com realidade aumentada Android ancorada no QR Code da mesa.",
+  "description": "Cardapio digital BRASA BURGER com realidade aumentada Android com posicionamento manual do prato.",
   "scripts": {
     "dev": "vite --host",
     "build": "npm run qr && vite build",
@@ -14,13 +14,12 @@
     "photos:webp": "node scripts/optimize-photos.mjs",
     "ground": "node scripts/ground-model.mjs",
     "enhance": "node scripts/ground-model.mjs",
-    "test:android:browser": "node tests/qr-world.browser.mjs",
-    "test": "node scripts/validate-project.mjs && node --test tests/qr-marker-pose.unit.mjs tests/qr-world-tracking.unit.mjs && npm run build && node tests/smoke.mjs"
+    "test:android:browser": "node tests/android-manual.browser.mjs",
+    "test": "node scripts/validate-project.mjs && node --test tests/android-8thwall-drag.unit.mjs && npm run build && node tests/smoke.mjs"
   },
   "dependencies": {
     "@8thwall/engine-binary": "1.0.0",
     "@google/model-viewer": "3.5.0",
-    "jsqr": "1.4.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

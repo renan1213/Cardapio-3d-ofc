@@ -45,7 +45,7 @@ fs.writeFileSync(
   path.join(outDir, 'qr-manifest.json'),
   JSON.stringify(
     {
-      note: 'Cartao Cardapio Online 10 x 10 cm; o QR ativo mede 5,82 cm e ancora a realidade aumentada Android.',
+      note: 'Cartao Cardapio Online 10 x 10 cm; o QR abre o cardápio.',
       stickerSizeCm: 10,
       qrTileSizeCm: 7.43,
       markerCodeSizeCm: 7.43 * 29 / 37,

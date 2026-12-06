@@ -1,20 +1,15 @@
 import * as THREE from 'three';
-import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
-import { addModelLighting, createContactShadow } from './android-8thwall-model.js';
+import { disposeModel, modelTextures, takeModel } from './model-assets.js';
+import { addModelLighting, createContactShadow } from './model-lighting.js';
 import { planeTarget } from './android-8thwall-drag.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
 export { preloadEngine } from './xr-engine.js';
-// Sem detector de ângulo/superfície: o hambúrguer vive num plano horizontal virtual,
-// poucos centímetros abaixo da câmera no primeiro toque, e fica ancorado no mundo.
-const TABLE_DROP = 0.45;
-const FIRST_DISTANCE = 0.5;
-// Aumento sobre a largura configurada no cardápio (1 = tamanho configurado).
-const SIZE_BOOST = 1.25;
+const FIRST_DISTANCE = 0.55;
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
 const MODEL_ERROR = 'Não foi possível carregar o modelo 3D deste produto. Verifique a conexão e abra novamente.';
-export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, showCamera }) {
+export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamera }) {
   const viewport = canvas.parentElement;
   const anchor = new THREE.Group();
   anchor.visible = false;
@@ -26,7 +21,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   let gesture;
   let placed = false;
   let userPlaced = false;
-  let tracking = false;
   let xr;
   let renderer;
   let camera;
@@ -102,8 +96,6 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     centeredModel.position.set(-center.x, -bounds.min.y, -center.z);
     centeredModel.add(asset.scene);
     const modelSize = bounds.getSize(new THREE.Vector3());
-    const baseScale = Number.isFinite(widthCm) && widthCm > 0 ? widthCm / (100 * modelSize.x) : 1;
-    anchor.scale.setScalar(baseScale * SIZE_BOOST);
     anchor.add(centeredModel);
     shadow = createContactShadow(modelSize);
     if (shadow) anchor.add(shadow);
@@ -123,19 +115,14 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     prepared = true;
   }
 
-  // Primeira colocação: à frente da câmera, sobre o plano virtual. Não depende de ângulo nem de rastreamento.
   function placeFirst() {
     camera.updateMatrixWorld();
-    const origin = camera.getWorldPosition(new THREE.Vector3());
-    const forward = camera.getWorldDirection(new THREE.Vector3());
-    forward.y = 0;
-    if (forward.lengthSq() < 1e-4) forward.set(0, 0, -1);
-    forward.normalize();
-    planeY = origin.y - TABLE_DROP;
-    anchor.position.copy(origin).addScaledVector(forward, FIRST_DISTANCE);
-    anchor.position.y = origin.y - TABLE_DROP;
-    // Gira uma única vez para a frente do hambúrguer olhar para você. Depois fica parado no mundo.
-    anchor.rotation.set(0, Math.atan2(-forward.x, -forward.z), 0);
+    // Place the base slightly below the center of the live image, including
+    // when looking straight down. The world pose is assigned only once.
+    ray.setFromCamera(ndc.set(0, -0.16), camera);
+    ray.ray.at(FIRST_DISTANCE, anchor.position);
+    planeY = anchor.position.y;
+    anchor.rotation.y = Math.atan2(-ray.ray.direction.x, -ray.ray.direction.z);
     placed = true;
   }
 
@@ -148,11 +135,12 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
       hasCameraFrame = true;
     }
     const reality = processCpuResult?.reality;
-    // Só orienta a pessoa. Não esconde nem move o hambúrguer.
-    if (reality) tracking = reality.trackingStatus === 'NORMAL';
     if (reality?.lighting?.exposure) updateLighting?.(reality.lighting.exposure);
     if (!prepared || !camera) return;
-    if (!placed) placeFirst();
+    if (!placed) {
+      if (!hasCameraFrame || !reality?.intrinsics || !reality.position || !reality.rotation) return;
+      placeFirst();
+    }
     // Depois de colocado, a posição e a rotação nunca mais são recalculadas pela câmera.
     anchor.visible = true;
   }
@@ -233,7 +221,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
             cameraShown = true;
             showCamera();
           }
-          if (cameraShown && !gesture) update(tracking ? (userPlaced ? 'placed' : 'manual') : 'mapping');
+          if (cameraShown && !gesture) update(userPlaced ? 'placed' : 'manual');
         },
       },
     ]);
@@ -266,7 +254,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
       move(touch);
       gesture = null;
       userPlaced = true;
-      update(tracking ? 'placed' : 'mapping');
+      update('placed');
     },
     cancel() {
       if (!gesture) return;
