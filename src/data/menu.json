@@ -52,18 +52,17 @@
       "model3d": {
         "status": "ready",
         "glb": "/models/x-bacon/model.glb",
-        "assetVersion": "2",
-        "original": "source-models/x-bacon/hamburger-530.original.glb",
+        "assetVersion": "burger-fries-1",
+        "original": "source-models/x-bacon/burger_fries.glb",
         "ofLabel": "do hambúrguer",
         "shareHash": "#produto=x-bacon",
         "demo": true,
-        "androidWidthCm": 13,
         "realSizeCm": {
-          "width": 11.9,
-          "height": 9.4,
-          "depth": 11.7
+          "width": 23.98,
+          "height": 9.88,
+          "depth": 23.88
         },
-        "fidelityNote": "Modelo demonstrativo de hambúrguer (licença CC0) para realidade aumentada. Ainda não é o modelo exato do nosso X-Bacon.",
+        "fidelityNote": "Apresentação ilustrativa do hambúrguer com batatas.",
         "viewer": {
           "cameraOrbit": "18deg 73deg 95%",
           "fieldOfView": "24deg",

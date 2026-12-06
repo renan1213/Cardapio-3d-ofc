@@ -6,7 +6,6 @@ import {
   QR_MARKER_SIZE_M,
   isMenuMarkerValue,
   estimateMarkerPose,
-  burgerOffsetMeters,
 } from '../src/lib/qr-marker-pose.js';
 
 const WIDTH = 1280;
@@ -84,6 +83,10 @@ test('quadrilátero degenerado ou muito pequeno é rejeitado', () => {
   assert.equal(estimateMarkerPose({ corners: small, width: 640, height: 480 }), null);
 });
 
-test('hambúrguer de 13 cm fica ao lado do cartão de 10 cm', () => {
-  assert.ok(Math.abs(burgerOffsetMeters(13) - 0.13) < 1e-9);
+test('centro do QR deslocado com intrínsecos reais mantém a profundidade métrica', () => {
+  const corners = projectPlane({ focal: 800, translation: [0.052, -0.023, 0.43], angleX: 0.2 })
+    .map(({ x, y }) => ({ x: x + 24, y: (y - CENTER_Y) * 0.9 + CENTER_Y - 13 }));
+  const pose = estimateMarkerPose({ corners, width: WIDTH, height: HEIGHT,
+    intrinsics: { fx: 800, fy: 720, cx: CENTER_X + 24, cy: CENTER_Y - 13 } });
+  assert.ok(pose.positionCv.every((v, i) => Math.abs(v - [0.052, -0.023, 0.43][i]) < 0.0001));
 });

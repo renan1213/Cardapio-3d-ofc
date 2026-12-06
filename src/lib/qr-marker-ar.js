@@ -15,6 +15,7 @@ export function preloadQrMarkerModel(glbUrl) {
   const connection = navigator.connection;
   if (active || !window.isSecureContext || connection?.saveData ||
       ['slow-2g', '2g', '3g'].includes(connection?.effectiveType)) return;
+  void import('./xr-engine.js').then(({ preloadEngine }) => preloadEngine()).catch(() => {});
   void import('./model-assets.js').then(({ preloadModel }) => preloadModel(glbUrl)).catch(() => {});
 }
 
@@ -47,7 +48,6 @@ export function openQrMarkerAr({ product, glbUrl, trigger, onUnavailable }) {
   dialog.dataset.arState = 'searching';
   dialog.innerHTML =
     '<div class="qr-ar__view">' +
-      '<video class="qr-ar__video" autoplay muted playsinline aria-label="Imagem da câmera traseira"></video>' +
       '<canvas class="qr-ar__canvas" aria-hidden="true"></canvas>' +
       '<div class="qr-ar__guide" aria-hidden="true"></div>' +
       '<div class="qr-ar__top">' +
@@ -57,7 +57,6 @@ export function openQrMarkerAr({ product, glbUrl, trigger, onUnavailable }) {
       '<p class="qr-ar__bottom">Aponte para o QR Code do cartão de mesa de 10 × 10 cm. Mantenha o código inteiro visível.</p>' +
     '</div>';
 
-  const video = dialog.querySelector('video');
   const canvas = dialog.querySelector('canvas');
   const status = dialog.querySelector('[role="status"]');
   const exit = dialog.querySelector('[data-qr-ar-exit]');
@@ -76,8 +75,6 @@ export function openQrMarkerAr({ product, glbUrl, trigger, onUnavailable }) {
     closed = true;
     controller.abort();
     disposeSession?.();
-    video.pause();
-    video.srcObject = null;
     dialog.close();
     dialog.remove();
     document.body.classList.remove('qr-ar-open');
@@ -105,8 +102,7 @@ export function openQrMarkerAr({ product, glbUrl, trigger, onUnavailable }) {
     .then(({ startQrMarkerAr }) => {
       if (controller.signal.aborted) return null;
       return startQrMarkerAr({
-        video, canvas, glbUrl,
-        burgerWidthCm: product.model3d?.androidWidthCm ?? product.model3d?.realSizeCm?.width ?? 13,
+        canvas, glbUrl,
         signal: controller.signal, update,
       });
     })

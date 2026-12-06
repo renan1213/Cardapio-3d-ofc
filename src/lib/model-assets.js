@@ -1,4 +1,5 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const PRELOAD_TTL_MS = 45_000;
 let preloaded;
@@ -40,7 +41,13 @@ async function loadModel(url, signal, priority) {
   if (!response.ok) throw new Error(`GLB: HTTP ${response.status}`);
   const data = await response.arrayBuffer();
   signal.throwIfAborted();
-  const asset = await new GLTFLoader().parseAsync(data, new URL('.', response.url).href);
+  const decoder = new DRACOLoader().setDecoderPath('/external/draco/').setWorkerLimit(1);
+  let asset;
+  try {
+    asset = await new GLTFLoader().setDRACOLoader(decoder).parseAsync(data, new URL('.', response.url).href);
+  } finally {
+    decoder.dispose();
+  }
   try {
     signal.throwIfAborted();
     asset.decodedTextures = await asset.parser.getDependencies('texture');

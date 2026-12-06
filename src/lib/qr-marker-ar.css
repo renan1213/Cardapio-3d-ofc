@@ -33,26 +33,13 @@
   isolation: isolate;
 }
 
-.qr-ar__video,
 .qr-ar__canvas {
   position: absolute;
   inset: 0;
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
 }
-
-.qr-ar__video {
-  z-index: 0;
-  object-fit: cover;
-  background: #000;
-}
-
-.qr-ar__canvas {
-  z-index: 1;
-  pointer-events: none;
-}
-
 .qr-ar__top {
   position: absolute;
   z-index: 3;
@@ -162,8 +149,4 @@
   .qr-ar__guide::after { animation: none; }
 }
 
-/* Deixe espaço à direita do QR para enquadrar o hambúrguer. */
-@media (orientation: portrait) {
-  .qr-ar__guide { left: 34%; width: min(43vw, 15rem); }
-}
-.qr-ar[data-ar-state="found"] .qr-ar__guide { display: none; }
+.qr-ar[data-ar-state="found"] :is(.qr-ar__guide, .qr-ar__bottom) { display: none; }

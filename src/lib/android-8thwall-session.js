@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
 import { addModelLighting, createContactShadow } from './android-8thwall-model.js';
 import { planeTarget } from './android-8thwall-drag.js';
-const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
+import { loadEngine, loadSlam } from './xr-engine.js';
+export { preloadEngine } from './xr-engine.js';
 // Sem detector de ângulo/superfície: o hambúrguer vive num plano horizontal virtual,
 // poucos centímetros abaixo da câmera no primeiro toque, e fica ancorado no mundo.
 const TABLE_DROP = 0.45;
@@ -13,58 +14,6 @@ const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a per
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
 const MODEL_ERROR = 'Não foi possível carregar o modelo 3D deste produto. Verifique a conexão e abra novamente.';
-let engineLoading;
-let slamLoading;
-
-function loadEngine() {
-  if (window.XR8) return Promise.resolve(window.XR8);
-  engineLoading ??= new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    const finish = (engine) => {
-      clearTimeout(timer);
-      window.removeEventListener('xrloaded', loaded);
-      script.onload = null;
-      script.onerror = null;
-      if (engine) resolve(engine);
-      else {
-        script.remove();
-        reject(new Error('Falha ao carregar o XR Engine.'));
-      }
-    };
-    const loaded = () => { if (window.XR8) finish(window.XR8); };
-    const timer = setTimeout(() => finish(), 30_000);
-    script.src = ENGINE_URL;
-    script.async = true;
-    script.onload = loaded;
-    script.onerror = () => finish();
-    window.addEventListener('xrloaded', loaded);
-    document.head.append(script);
-  }).catch((error) => {
-    engineLoading = null;
-    throw error;
-  });
-  return engineLoading;
-}
-
-function loadSlam(xr) {
-  let timer;
-  slamLoading ??= Promise.race([
-    xr.loadChunk('slam'),
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Tempo esgotado ao carregar o SLAM.')), 45_000);
-    }),
-  ]).catch((error) => {
-    slamLoading = null;
-    throw error;
-  }).finally(() => clearTimeout(timer));
-  return slamLoading;
-}
-
-export async function preloadEngine() {
-  const xr = await loadEngine();
-  if (xr.XrDevice.isDeviceBrowserCompatible({ allowedDevices: xr.XrConfig.device().MOBILE })) await loadSlam(xr);
-}
-
 export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, showCamera }) {
   const viewport = canvas.parentElement;
   const anchor = new THREE.Group();

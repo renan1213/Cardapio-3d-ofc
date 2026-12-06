@@ -44,9 +44,10 @@ const bundle = jsAssets.map((name) => fs.readFileSync(path.join(dist, 'assets', 
 check('bundle inclui leitor QR nativo', bundle.includes('BarcodeDetector') && bundle.includes('qr_code'));
 check('bundle valida o QR do cardápio', bundle.includes('cardapio-3d-sable.vercel.app'));
 check('bundle mostra o botão Ver na minha mesa', bundle.includes('data-qr-marker-ar') && bundle.includes('Ver na minha mesa'));
-check('bundle usa a câmera traseira', bundle.includes('environment'));
+check('bundle usa a câmera traseira', bundle.includes('camera().BACK'));
 check('bundle mantém Quick Look no iPhone', bundle.includes('quick-look'));
-check('build não inclui motor 8th Wall', !fs.existsSync(path.join(dist, 'external/8thwall')) && !bundle.includes('xr-slam.js'));
+check('build inclui o SLAM e sua licença', ['xr.js', 'xr-slam.js', 'LICENSE'].every(file => fs.existsSync(path.join(dist, 'external/8thwall/1.0.0', file))));
+check('build inclui Draco local', (await get('/external/draco/draco_decoder.wasm')).body.subarray(0,4).equals(Buffer.from([0,97,115,109])));
 check('VLibras oficial continua no build', bundle.includes('https://vlibras.gov.br/app') && bundle.includes('/vlibras-plugin.js'));
 const arViewer = fs.readFileSync('src/lib/ar-viewer.js', 'utf8').replace(/\r\n/g, '\n');
 const iosStart = arViewer.indexOf('    viewer.innerHTML = `\n      <div class="viewer__top">');

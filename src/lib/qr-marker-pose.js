@@ -7,7 +7,6 @@ export const QR_QUIET_ZONE_MODULES = 4;
 export const QR_TOTAL_MODULES = QR_MODULES + QR_QUIET_ZONE_MODULES * 2;
 export const QR_MARKER_SIZE_CM = QR_TILE_SIZE_CM * QR_MODULES / QR_TOTAL_MODULES;
 export const QR_MARKER_SIZE_M = QR_MARKER_SIZE_CM / 100;
-export const BURGER_GAP_CM = 1.5;
 export const CAMERA_FOV_X_DEG = 65;
 
 export function isMenuMarkerValue(value) {
@@ -124,6 +123,7 @@ export function estimateMarkerPose({
   width,
   height,
   markerSizeM = QR_MARKER_SIZE_M,
+  intrinsics,
 }) {
   if (!Array.isArray(corners) || corners.length !== 4 ||
       !(width > 0 && height > 0 && markerSizeM > 0) ||
@@ -139,6 +139,15 @@ export function estimateMarkerPose({
     [half, -half],
     [-half, -half],
   ];
+  // Normalize the displayed camera pixels for non-square focal lengths and off-center optics.
+  if (intrinsics) {
+    const { fx, fy, cx, cy } = intrinsics;
+    if (!(fx > 0 && fy > 0) || ![fx, fy, cx, cy].every(Number.isFinite)) return null;
+    corners = corners.map(({ x, y }) => ({
+      x: x - cx + width / 2,
+      y: (y - cy) * fx / fy + height / 2,
+    }));
+  }
   const matrix = [];
   const vector = [];
   for (let i = 0; i < 4; i++) {
@@ -153,7 +162,7 @@ export function estimateMarkerPose({
   const solved = solveLinearSystem(matrix, vector);
   if (!solved) return null;
   const h = [...solved, 1];
-  const focalLengthPx = focalFromHomography(h, width, height);
+  const focalLengthPx = intrinsics?.fx ?? focalFromHomography(h, width, height);
   const cx = width / 2;
   const cy = height / 2;
 
@@ -197,9 +206,4 @@ export function estimateMarkerPose({
     markerSizeM,
     reprojectionErrorPx,
   };
-}
-
-export function burgerOffsetMeters(burgerWidthCm) {
-  const width = Number.isFinite(burgerWidthCm) && burgerWidthCm > 0 ? burgerWidthCm : 13;
-  return (QR_CARD_SIZE_CM / 2 + width / 2 + BURGER_GAP_CM) / 100;
 }

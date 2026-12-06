@@ -38,7 +38,7 @@ npm test           # validate + build + smoke test do pacote final
 - Render fotográfico: HDR de estúdio CC0, tone mapping PBR Neutral, sombra suave e
   enquadramento de produto (configurável em `model3d.viewer`).
 - RA no iPhone: **Quick Look** (Safari), com detecção automática de superfície.
-- RA no Android usando o próprio QR Code do cartão de mesa 10 × 10 cm como marcador. O hambúrguer aparece ao lado do cartão e acompanha o código enquanto ele permanece visível. Veja `docs/android-ar.md`.
+- RA no Android usando o próprio QR Code do cartão de mesa 10 × 10 cm como marcador. A leitura inicial coloca o hambúrguer sobre o QR. O rastreamento espacial acompanha o telefone após a leitura. Veja `docs/android-ar.md`.
 - **VLibras** oficial (tradução para Libras) em todas as páginas.
 - QR Code gerado em tempo de execução no visualizador (aponta para a raiz do site).
 
@@ -52,12 +52,11 @@ npm test           # validate + build + smoke test do pacote final
 
 O GLB publicado fica em `public/models/x-bacon/model.glb`. Sua base está
 em Y = 0 para apoiar o modelo na superfície, e a geometria usa metros.
-O original fica em `source-models/x-bacon/hamburger-530.original.glb`.
+O original fica em `source-models/x-bacon/burger_fries.glb`.
 O comando `npm run validate` confere a integridade do original e as dimensões
 do modelo publicado.
 
-Esse modelo é **demonstrativo** (hambúrguer genérico, licença CC0) e o próprio
-visualizador avisa que ele ainda não é o modelo exato do X-Bacon vendido.
+O prato fornecido inclui hambúrguer e batatas. A apresentação usa cerca de 11 cm para o pão e 24 cm para o prato.
 
 Todos os outros hambúrgueres já têm a estrutura pronta (`status: "pending"`):
 basta publicar `public/models/<id>/model.glb` **com a base em Y = 0** e trocar o
@@ -138,7 +137,7 @@ para o cardápio pelo `vercel.json`.
 
 Detalhes e requisitos do fluxo Android: `docs/android-ar.md`.
 
-O GLB publicado usa metros e tem a base em Y = 0. O Android apresenta o X-Bacon com 13 cm de largura. A pose é calculada pelo QR ativo de 5,82 cm no cartão 10 × 10 cm; se o código sair da câmera, o hambúrguer é ocultado até ser reencontrado.
+O GLB publicado usa metros e tem a base em Y = 0. O QR ativo de 5,82 cm estabelece a posição inicial. A pose da câmera vem do SLAM do 8th Wall.
 
 O teste em aparelhos físicos (Android e iPhone) **não foi executado nesta entrega** —
 só é possível validar em um celular real com câmera. Checklist em `docs/teste-em-celular.md`.

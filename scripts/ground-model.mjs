@@ -1,22 +1,8 @@
-/**
- * Apoia o modelo no chão: move a base do GLB para Y = 0.
- *
- * Por que: em AR (Scene Viewer, Quick Look e WebXR) o objeto é apoiado na
- * superfície pela ORIGEM do modelo. O GLB original tem a origem no centro da
- * geometria (base em Y = -4,7 cm), então metade do hambúrguer ficava enterrada
- * na mesa. O Scene Viewer exige explicitamente "base em Y=0 e centrado no eixo".
- *
- * O que NÃO muda: vértices, índices, normais, UVs e texturas. Apenas o nó raiz
- * recebe uma translação em Y — o chunk BIN continua byte a byte idêntico ao
- * original (o npm run validate confere isso).
- *
- * Uso:
- *   node scripts/ground-model.mjs <entrada.glb> <saida.glb>
- */
+// Mantém o BIN do arquivo fornecido e posiciona a refeição em metros.
 import fs from 'node:fs';
 import path from 'node:path';
 
-const input = process.argv[2] || 'source-models/x-bacon/hamburger-530.original.glb';
+const input = process.argv[2] || 'source-models/x-bacon/burger_fries.glb';
 const output = process.argv[3] || 'public/models/x-bacon/model.glb';
 
 const readGlb = (file) => {
@@ -127,38 +113,14 @@ const writeGlb = (json, bin, binType) => {
 
 const { json, bin, binType } = readGlb(input);
 const before = bounds(json);
-const lift = -before.min[1];
-
-if (!Number.isFinite(lift)) {
-  console.error('não foi possível calcular a caixa do modelo');
-  process.exit(1);
-}
-if (Math.abs(lift) < 0.0005) {
-  console.log(`já está apoiado (base em ${(before.min[1] * 100).toFixed(2)} cm) — nada a fazer`);
-  process.exit(0);
-}
-
-const rootIndex = before.roots[0];
-const root = json.nodes[rootIndex];
-if (!root) throw new Error(`nó raiz ${rootIndex} não encontrado`);
-
-if (Array.isArray(root.matrix)) {
-  // matriz explícita: desloca a translação (coluna 4) em vez de somar um nó
-  root.matrix[13] += lift;
-} else {
-  const [tx, ty, tz] = root.translation || [0, 0, 0];
-  root.translation = [+tx.toFixed(6), +(ty + lift).toFixed(6), +tz.toFixed(6)];
-}
-
-const after = bounds(json);
-const out = writeGlb(json, bin, binType);
+// O pão ocupa aproximadamente 0,9 unidade do modelo, com centro em X=0,33 e Z=-0,10.
+const scale = 0.12;
+const root = json.nodes.length;
+json.nodes.push({
+  name: 'Mesa', children: before.roots.slice(),
+  translation: [-0.33 * scale, -before.min[1] * scale, 0.10 * scale],
+  scale: [scale, scale, scale],
+});
+json.scenes[json.scene ?? 0].nodes = [root];
 fs.mkdirSync(path.dirname(output), { recursive: true });
-fs.writeFileSync(output, out);
-
-const cm = (v) => (v * 100).toFixed(2);
-console.log(`entrada: ${input}`);
-console.log(`  base antes: ${cm(before.min[1])} cm · altura ${cm(before.max[1] - before.min[1])} cm`);
-console.log(`  deslocamento aplicado no nó #${rootIndex}: +${cm(lift)} cm em Y`);
-console.log(`  base depois: ${cm(after.min[1])} cm · topo ${cm(after.max[1])} cm`);
-console.log(`saída: ${output} (${(out.length / 1048576).toFixed(2)} MB)`);
-console.log(`  BIN preservado: ${Buffer.compare(bin, readGlb(output).bin.subarray(0, bin.length)) === 0 ? 'sim' : 'NÃO'}`);
+fs.writeFileSync(output, writeGlb(json, bin, binType));

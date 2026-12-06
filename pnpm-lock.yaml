@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@8thwall/engine-binary':
+        specifier: 1.0.0
+        version: 1.0.0
       '@google/model-viewer':
         specifier: 3.5.0
         version: 3.5.0(three@0.163.0)
@@ -35,6 +38,9 @@ importers:
         version: 5.4.11
 
 packages:
+
+  '@8thwall/engine-binary@1.0.0':
+    resolution: {integrity: sha512-qH0WH7+HHQFtwzKL+TDEg8RT+RadC2eR3c2v+GcJW3Z+7ZedJYadHmA0lZcOXwntBbcQZkeKkj1HYuUKcZanrA==}
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -590,6 +596,9 @@ packages:
   is-promise@2.2.2:
     resolution: {integrity: sha512-+lP4/6lKUBfQjZ2pdxThZvLUAafmZb8OAxFb8XXtiQmS35INgr85hdOGoEs124ez1FCnZJt6jau/T+alh58QFQ==}
 
+  jsqr@1.4.0:
+    resolution: {integrity: sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==}
+
   ktx-parse@1.1.0:
     resolution: {integrity: sha512-mKp3y+FaYgR7mXWAbyyzpa/r1zDWeaunH+INJO4fou3hb45XuNSwar+7llrRyvpMWafxSIi99RNFJ05MHedaJQ==}
 
@@ -658,9 +667,6 @@ packages:
 
   property-graph@4.1.0:
     resolution: {integrity: sha512-AvPcP7XECNWy4LGmFQ77k7un4lSKM4eS29PTvW4ck95uYeLxXPWJM7hLuBqK91FaHqCcgJvIUCuNJjjxKE7VKQ==}
-
-  jsqr@1.4.0:
-    resolution: {integrity: sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==}
 
   qrcode@1.5.4:
     resolution: {integrity: sha512-1ca71Zgiu6ORjHqFBDpnSMTR2ReToX4l1Au1VFLyVeBTFavzQnv5JxMFr3ukHVKpSrSA2MCk0lNJSykjUfz7Zg==}
@@ -772,6 +778,8 @@ packages:
     engines: {node: '>=8'}
 
 snapshots:
+
+  '@8thwall/engine-binary@1.0.0': {}
 
   '@emnapi/runtime@1.11.3':
     dependencies:
@@ -1152,6 +1160,8 @@ snapshots:
 
   is-promise@2.2.2: {}
 
+  jsqr@1.4.0: {}
+
   ktx-parse@1.1.0: {}
 
   lie@3.3.0:
@@ -1231,8 +1241,6 @@ snapshots:
       lie: 3.3.0
 
   property-graph@4.1.0: {}
-
-  jsqr@1.4.0: {}
 
   qrcode@1.5.4:
     dependencies:

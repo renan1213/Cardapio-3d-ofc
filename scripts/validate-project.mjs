@@ -231,7 +231,7 @@ function checkGlb(file, label, model3d = {}) {
     return;
   }
 
-  ok(!gltf.extensionsRequired, `${label}: usa extensões obrigatórias (${gltf.extensionsRequired}) — pode falhar em Scene Viewer/Quick Look`);
+  ok((gltf.extensionsRequired ?? []).every(ext => ext === 'KHR_draco_mesh_compression'), `${label}: usa extensões obrigatórias (${gltf.extensionsRequired}) — pode falhar em Scene Viewer/Quick Look`);
   ok((gltf.buffers || []).every((b) => !b.uri), `${label}: buffer externo (GLB precisa ser autocontido)`);
   ok((gltf.images || []).every((img) => img.bufferView !== undefined), `${label}: imagem externa no GLB`);
 
@@ -255,28 +255,15 @@ function checkGlb(file, label, model3d = {}) {
     ok(false, `${label}: não foi possível calcular a caixa delimitadora`);
   }
 
-  const original = path.join(root, 'source-models', 'x-bacon', 'hamburger-530.original.glb');
-  if (label.toLowerCase().includes('x-bacon') && fs.existsSync(original)) {
-    const origBuf = fs.readFileSync(original);
-    const origJsonLength = origBuf.readUInt32LE(12);
-    const origJson = JSON.parse(origBuf.toString('utf8', 20, 20 + origJsonLength));
-    // O publicado é derivado do original (npm run enhance: malha subdividida,
-    // cor corrigida, texturas JPEG). O original continua intacto em source-models.
-    const ORIGINAL_SHA1 = 'ed47687458922314a7aaf98b768a0072d6dc151b';
-    const origSha = crypto.createHash('sha1').update(origBuf).digest('hex');
-    ok(origSha === ORIGINAL_SHA1, `${label}: o arquivo original em source-models foi alterado`);
-    ok(gltf.meshes?.length === origJson.meshes?.length, `${label}: número de meshes mudou em relação ao original`);
-    ok(gltf.images?.length === origJson.images?.length, `${label}: número de texturas mudou em relação ao original`);
-    ok(gltf.materials?.length === origJson.materials?.length, `${label}: número de materiais mudou em relação ao original`);
-
-    const origBox = worldBoundingBox(origJson);
-    if (box && origBox) {
-      // A subdivisão arredonda as bordas e encolhe a caixa em poucos milímetros.
-      const sameSize = box.size.every((v, i) => Math.abs(v - origBox.size[i]) / origBox.size[i] < 0.03);
-      ok(sameSize, `${label}: tamanho real mudou mais de 3% em relação ao original`);
-      console.log(
-        `GLB ${label}: original intacto, escala real preservada (±3%) · apoio Y ${(box.min[1] * 100).toFixed(1)} cm (original ${(origBox.min[1] * 100).toFixed(1)} cm)`
-      );
+  if (label.toLowerCase().includes('x-bacon')) {
+    const original = fs.readFileSync(path.join(root, model3d.original));
+    const jsonEnd = 20 + original.readUInt32LE(12);
+    const source = JSON.parse(original.toString('utf8', 20, jsonEnd));
+    ok(crypto.createHash('sha256').update(original).digest('hex') ===
+      'f6aef2312584a4e1553093ec511b9f4b486bdf612e4254c9d7fb7743f4ee3a3f', 'X-Bacon: integridade do prato enviado');
+    ok(original.subarray(jsonEnd).equals(buffer.subarray(20 + jsonLength)), 'X-Bacon: binário de geometria e texturas preservado');
+    for (const field of ['meshes', 'materials', 'textures', 'images', 'accessors', 'bufferViews']) {
+      ok(JSON.stringify(source[field]) === JSON.stringify(gltf[field]), 'X-Bacon: ' + field + ' preservado');
     }
   }
 
@@ -302,7 +289,7 @@ for (const dir of forbiddenDirs) {
   ok(!fs.existsSync(path.join(root, dir)), `estrutura antiga ainda presente: ${dir}`);
 }
 
-const forbiddenText = ['/r/bellagio', '/r/nonna-rosa', 'nonna-rosa', 'bellagio', 'qr.html', 'QR Operador', 'garrafa-hiiee', 'Garrafa HIIEE', 'prato-loop.mp4', 'prato-720.mp4', 'prato-1080.mp4', 'video-do-prato.md', 'encode-dish-video.mjs', 'npm run video', '8th Wall', '8thwall', 'XR8'];
+const forbiddenText = ['/r/bellagio', '/r/nonna-rosa', 'nonna-rosa', 'bellagio', 'qr.html', 'QR Operador', 'garrafa-hiiee', 'Garrafa HIIEE', 'prato-loop.mp4', 'prato-720.mp4', 'prato-1080.mp4', 'video-do-prato.md', 'encode-dish-video.mjs', 'npm run video'];
 const filesToScan = ['index.html', 'src/main.js', 'src/style.css', 'src/data/menu.json', 'README.md', 'package.json', 'docs/image-licenses.md', 'docs/teste-em-celular.md', 'docs/android-ar.md', 'public/media/photo-credits.json'];
 for (const rel of filesToScan) {
   const file = path.join(root, rel);
@@ -331,10 +318,9 @@ ok(mainJs.includes("from './lib/qr-marker-ar.js'") && mainJs.includes('data-qr-m
 ok(mainJs.includes('openQrMarkerAr') && mainJs.includes('dataset.qrMarkerAr'), 'main.js: evento do botão QR não conectado');
 ok(!mainJs.includes('android-8thwall') && !mainJs.includes('openAndroidAr'), 'main.js: fluxo antigo do Android ainda está ativo');
 ok(qrJs.includes('startQrMarkerAr') && qrJs.includes('Aponte para o QR Code'), 'QR AR: interface e sessão não integradas');
-ok(qrSession.includes('BarcodeDetector') && qrSession.includes('detector.detect(video)'), 'QR AR: leitor nativo de QR ausente');
-ok(qrSession.includes("facingMode: { ideal: 'environment' }"), 'QR AR: câmera traseira não configurada');
-ok(qrSession.includes('estimateMarkerPose') && qrSession.includes('modelRoot.visible = false'), 'QR AR: pose ou ocultação ao perder marcador ausente');
-ok(qrSession.includes('function renderFrame') && qrSession.includes('function boot'), 'QR AR: loop de câmera ou inicialização incompletos');
+ok(qrSession.includes('BarcodeDetector') && qrSession.includes("import('jsqr')"), 'Leitura QR local ausente');
+ok(qrSession.includes('xr.XrConfig.camera().BACK') && qrSession.includes('estimateMarkerPose'), 'Câmera traseira ou pose do QR ausente');
+ok(qrSession.includes('disableWorldTracking: false') && !/navigator\.xr|requestSession|com\.google\.ar\.core/.test(qrSession), 'Android: usar SLAM sem ARCore');
 ok(poseJs.includes('cardapio-3d-sable.vercel.app') && poseJs.includes('QR_TILE_SIZE_CM = 7.43'), 'QR AR: URL ou medida física do cartão incorreta');
 ok(arJs.includes("import('@google/model-viewer')") && /ar-modes',\s*'quick-look'/.test(arJs), 'iPhone: Quick Look não configurado');
 ok(css.includes('prefers-reduced-motion'), 'style.css: prefers-reduced-motion ausente');
@@ -366,7 +352,7 @@ const pkg = readJson(path.join(root, 'package.json'));
 if (pkg) {
   ok(pkg.scripts?.validate === 'node scripts/validate-project.mjs', 'package.json: script validate incorreto');
   ok(!!pkg.dependencies?.['@google/model-viewer'], 'package.json: @google/model-viewer deve ser dependência');
-  ok(!pkg.dependencies?.['@8thwall/engine-binary'], 'package.json: motor 8th Wall antigo deve ser removido');
+  ok(pkg.dependencies?.['@8thwall/engine-binary'] === '1.0.0', 'SLAM: versão do binário distribuído');
   ok(pkg.scripts?.build === 'npm run qr && vite build', 'package.json: build deve gerar o QR de produção antes do Vite');
   ok(!!pkg.dependencies?.qrcode, 'package.json: qrcode deve ser dependência (QR em tempo de execução)');
   ok(!!pkg.scripts?.['photos:webp'], 'package.json: script photos:webp ausente (WebP das fotos)');

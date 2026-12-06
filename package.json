@@ -13,10 +13,12 @@
     "photos": "node scripts/fetch-demo-photos.mjs",
     "photos:webp": "node scripts/optimize-photos.mjs",
     "ground": "node scripts/ground-model.mjs",
-    "enhance": "node scripts/enhance-model.mjs",
+    "enhance": "node scripts/ground-model.mjs",
+    "test:android:browser": "node tests/qr-world.browser.mjs",
     "test": "node scripts/validate-project.mjs && node --test tests/qr-marker-pose.unit.mjs && npm run build && node tests/smoke.mjs"
   },
   "dependencies": {
+    "@8thwall/engine-binary": "1.0.0",
     "@google/model-viewer": "3.5.0",
     "jsqr": "1.4.0",
     "qrcode": "^1.5.4"
