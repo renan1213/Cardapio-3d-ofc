@@ -305,12 +305,14 @@ try {
     await page.waitForFunction(() => window.__appliedMap);
     await page.evaluate(() => window.__releaseScan());
     await page.waitForSelector('.qr-ar[data-ar-state="anchored"]', { timeout: 90000 });
-    check('Uma única leitura assíncrona sobrevive à mudança de mapa e à perda do QR', await page.evaluate(() => {
+    const resumed = await page.evaluate(() => {
       const { scene, camera } = XR8.Threejs.xrScene();
       const anchor = scene.children.find(c => c.isGroup);
       const screen = anchor.position.clone().project(camera);
-      return anchor.visible && Math.hypot(screen.x, screen.y) < 0.03 && screen.z > 0 && screen.z < 1;
-    }));
+      return { visible: anchor.visible, x: screen.x, y: screen.y, z: screen.z };
+    });
+    check('Uma única leitura assíncrona sobrevive à mudança de mapa e à perda do QR',
+      resumed.visible && Math.hypot(resumed.x, resumed.y) < 0.03 && resumed.z > 0 && resumed.z < 1, JSON.stringify(resumed));
     check('Leitor nativo sem cantos recupera o QR do mesmo quadro sem erros', !errors.length, errors.join(' | '));
     await context.close();
   }

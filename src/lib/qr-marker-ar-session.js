@@ -131,6 +131,7 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
       const code = await read(canvas);
       if (lifetime.signal.aborted || epoch !== referenceEpoch) return;
       if (!code || !isMenuMarkerValue(code.value)) {
+        activeTable().pending = null;
         if (code && !placed) update('wrong', 'Aponte para o QR deste cardápio.');
         return;
       }
@@ -193,7 +194,9 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
         // O leitor recebe somente a câmera, antes de o prato cobrir o QR no canvas.
         name: 'cardapio-qr-reader',
         onRender: () => {
-          if (!camera || !cameraFrame || scanning || performance.now() < nextScan) return;
+          // The Three.js startup camera has a placeholder origin and projection.
+          // Pair the first QR image with intrinsics and a pose from XR8 itself.
+          if (!hasPose || !cameraFrame || scanning || performance.now() < nextScan) return;
           nextScan = performance.now() + (tracking && placed ? 200 : 90);
           void scan().catch(fail);
         },
@@ -247,10 +250,6 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
               }
             }
             rawCamera.copy(current);
-            hasPose = true;
-          } else if (!hasPose && cameraFrame) {
-            camera.updateMatrixWorld();
-            rawCamera.copy(camera.matrixWorld);
             hasPose = true;
           }
           tracking = reliable;

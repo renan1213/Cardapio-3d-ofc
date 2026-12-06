@@ -41,8 +41,8 @@ export class QrTableReference {
     // move the plate. A second observation in the same direction confirms drift.
     if (distance > 0.012 || angle > 6 * radians) {
       const prev = this.pending;
-      this.pending = { position, rotation, time };
-      if (!prev || time - prev.time > 900 ||
+      this.pending = { position, rotation };
+      if (!prev ||
           prev.position.distanceTo(position) > Math.max(0.006, distance / 2) ||
           prev.rotation.angleTo(rotation) > Math.max(3 * radians, angle / 2)) return false;
     }
