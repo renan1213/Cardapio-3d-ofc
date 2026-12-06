@@ -121,24 +121,31 @@ function qrCamera() {
         const anchor = scene.children.find(group => group.isGroup);
         if (window.__angle != null && anchor?.visible) {
           const phi = window.__angle * Math.PI / 180;
-          camera.position.copy(anchor.position);
+          // Express the orbit in the underlying XR map, independent of the
+          // corrected scene camera. Derive its table origin before starting it.
+          camera.position.set(0, 0, 0);
           camera.position.x += 0.42 * Math.sin(phi);
           camera.position.y += window.__height ?? 0.25;
           camera.position.z += 0.42 * Math.cos(phi);
-          camera.lookAt(anchor.position);
+          camera.lookAt(0, 0, 0);
+          camera.updateMatrixWorld();
+          camera.matrix.premultiply(window.__xrFromTable);
+          camera.matrix.decompose(camera.position, camera.quaternion, camera.scale);
           window.__appliedAngle = window.__angle;
           window.__appliedHeight = window.__height;
           update({ ...frame, processCpuResult: { reality: { intrinsics: camera.projectionMatrix.elements,
-            position: camera.position, trackingStatus: 'NORMAL' } } });
+            position: camera.position.clone(), rotation: camera.quaternion.clone(), trackingStatus: 'NORMAL' } } });
         } else if (frame.processCpuResult?.reality?.intrinsics) {
           // O vídeo QR sintético é frontal. A câmera olha para baixo sobre o tampo de teste.
           camera.position.set(window.__cameraX || 0, window.__mapped ? 1 : 0.45, 0);
           camera.rotation.set(window.__mapped ? -Math.PI / 2 : 0, 0, 0);
           window.__appliedMap = Boolean(window.__mapped);
           window.__appliedX = camera.position.x;
+          camera.updateMatrixWorld();
+          window.__rawView = camera.matrixWorld.clone();
           update({ ...frame, processCpuResult: { reality: {
-            intrinsics: camera.projectionMatrix.elements, position: camera.position,
-            trackingStatus: window.__mapped ? 'NORMAL' : 'LIMITED',
+            intrinsics: camera.projectionMatrix.elements, position: camera.position.clone(), rotation: camera.quaternion.clone(),
+            trackingStatus: window.__lost ? 'NOT_AVAILABLE' : window.__mapped ? 'NORMAL' : 'LIMITED',
           } } });
         } else update(frame);
       };
@@ -200,6 +207,33 @@ try {
     check('GLB fornecido aparece com a malha e os mapas originais', first.visible && first.vertices === 741105 && first.map && first.roughnessMap);
     await page.evaluate(() => { window.__cover = true; });
     const locked = JSON.stringify(first.matrix);
+    // The XR camera incorrectly reports no translation, while the optical QR
+    // traverses the viewport (a phone moving sideways over a stationary card).
+    await page.evaluate(() => { window.__cover = false; window.__qrShift = 26; });
+    await page.waitForFunction(() => {
+      const { scene, camera } = XR8.Threejs.xrScene();
+      return scene.children.find(c => c.isGroup).position.clone().project(camera).x > 0.08;
+    });
+    check('Após ancorar, o QR corrige uma câmera XR estagnada sem deslocar o prato na mesa',
+      JSON.stringify((await snapshot()).matrix) === locked);
+    await page.evaluate(() => { window.__lost = true; window.__qrShift = -24; });
+    await page.waitForFunction(() => {
+      const { scene, camera } = XR8.Threejs.xrScene();
+      return scene.children.find(c => c.isGroup).position.clone().project(camera).x < -0.08;
+    });
+    check('Quando o SLAM perde a localização, o cartão mantém a perspectiva medida', (await snapshot()).visible);
+    await page.evaluate(() => { window.__cover = true; });
+    await page.waitForSelector('.qr-ar[data-ar-state="recovering"]');
+    check('Sem QR e sem pose, a câmera continua aberta e o prato conserva o lugar para a retomada',
+      await page.evaluate(() => window.__feed.active) && JSON.stringify((await snapshot()).matrix) === locked);
+    await page.evaluate(() => { window.__lost = false; });
+    await page.waitForSelector('.qr-ar[data-ar-state="anchored"]');
+    const recovered = await snapshot();
+    check('Na retomada, o prato reaparece na mesma âncora sem nova leitura', recovered.visible && JSON.stringify(recovered.matrix) === locked);
+    await page.evaluate(() => {
+      const { camera } = XR8.Threejs.xrScene();
+      window.__xrFromTable = window.__rawView.clone().multiply(camera.matrixWorld.clone().invert());
+    });
     for (const angle of [0, 90, 180, 270, 360]) {
       await page.evaluate(value => { window.__angle = value; }, angle);
       await page.waitForFunction(value => window.__appliedAngle === value, angle);
