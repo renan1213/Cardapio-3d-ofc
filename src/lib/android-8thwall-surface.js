@@ -6,6 +6,7 @@ const MIN_RANGE = 0.3;
 const MAX_RANGE = 2.5;
 const MAX_POINTS_PER_TAP = 96;
 const LOCAL_RADIUS = 0.35;
+const CLOSE_SUPPORT_RADIUS = 0.14;
 const MIN_AREA = 0.005;
 const EDGE_MARGIN = 0.008;
 const MIN_POINT_SPACING = 0.008;
@@ -56,19 +57,25 @@ export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints }) {
   const nearby = [];
   const ids = new Set();
   const projected = new Vector3();
+  const world = new Vector3();
   for (const point of worldPoints) {
     if (!isMapPoint(point) || ids.has(point.id)) continue;
     ids.add(point.id);
     const { position: p } = point;
     if (distanceSquared(p, ray.origin) > MAX_RANGE ** 2) continue;
-    projected.copy(p).applyMatrix4(camera.matrixWorldInverse);
+    world.copy(p);
+    projected.copy(world).applyMatrix4(camera.matrixWorldInverse);
     if (projected.z >= 0) continue;
     projected.applyMatrix4(camera.projectionMatrix);
     const screenDistance = Math.hypot(
       (projected.x - ndc.x) * Math.max(1, aspect),
       (projected.y - ndc.y) * Math.max(1, 1 / aspect),
     ) / 2;
-    if (screenDistance <= 0.22) nearby.push({ p, screenDistance });
+    // Visto de perto, o apoio ao redor do pão pode ocupar boa parte da imagem.
+    const inFrame = Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1;
+    if (screenDistance <= 0.22 || (inFrame && ray.distanceSqToPoint(world) <= CLOSE_SUPPORT_RADIUS ** 2)) {
+      nearby.push({ p, screenDistance });
+    }
   }
 
   const sample = [];

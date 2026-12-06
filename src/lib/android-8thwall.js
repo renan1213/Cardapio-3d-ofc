@@ -3,11 +3,9 @@ import { ICONS } from './icons.js';
 import './android-8thwall.css';
 
 const STATUS = {
-  opening: 'Abrindo a câmera…',
-  loading: 'Preparando o hambúrguer…',
-  scanning: 'Prévia 3D. Aponte para a mesa para fixar.',
+  scanning: 'Aponte seu smartphone para baixo em um espaço vazio e mova-o lentamente pelo local.',
   preview: 'Arraste o hambúrguer até o ponto desejado.',
-  seeking: 'Prévia 3D. Toque em um ponto iluminado da mesa.',
+  seeking: 'Arraste para uma área da mesa com apoio.',
   dragging: 'Solte para escolher o ponto.',
   placed: 'HAMBÚRGUER POSICIONADO!',
   recovering: 'Rastreamento interrompido. Aponte novamente para o mesmo local.',
@@ -75,7 +73,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     dialog.dataset.arState = state;
     status.textContent = message;
     status.hidden = !message;
-    confirmButton.hidden = ['opening', 'loading', 'placed', 'error', 'recovering'].includes(state);
+    confirmButton.hidden = !['preview', 'dragging', 'seeking'].includes(state);
     confirmButton.disabled = state !== 'preview';
   }
 
@@ -146,7 +144,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   document.body.append(dialog);
   dialog.showModal();
   document.body.classList.add('android-ar-open');
-  update('opening');
+  update('scanning');
 
   if (!window.isSecureContext) return fail('Abra o cardápio por HTTPS para permitir o acesso à câmera.');
   if (!navigator.mediaDevices?.getUserMedia || !window.DeviceOrientationEvent || !window.WebAssembly) {

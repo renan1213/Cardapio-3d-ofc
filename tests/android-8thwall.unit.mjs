@@ -62,6 +62,17 @@ test('recusa parede, dois apoios concorrentes e primeiro plano à frente do tamp
   assert.equal(tap(camera, [...cloud, point(20, foreground.x, foreground.y, foreground.z)], expected), null);
 });
 
+test('encontra o tampo visto de cima a 45 cm em uma tela de retrato', () => {
+  const expected = new Vector3(0, 0.78, 0);
+  const camera = cameraAt(0, 1.23, 0.001);
+  camera.aspect = 390 / 844;
+  camera.updateProjectionMatrix();
+  const corners = [-0.065, 0.065].flatMap((x, i) =>
+    [-0.065, 0.065].map((z, j) => point(2 * i + j, x, expected.y, z)));
+  assert.ok(tap(camera, corners, expected)?.distanceTo(expected) < 0.001);
+  assert.equal(tap(camera, corners.slice(1), expected), null);
+});
+
 test('evita posicionar muito perto da câmera', () => {
   const expected = new Vector3(0, 0.78, 0);
   const cloud = tabletop(expected.x, expected.y, expected.z);

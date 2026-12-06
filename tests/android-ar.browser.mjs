@@ -57,6 +57,7 @@ async function newPage(userAgent, init, routePath = '/') {
   return { page, context, errors };
 }
 
+const scanGuide = 'Aponte seu smartphone para baixo em um espaço vazio e mova-o lentamente pelo local.';
 const cardAr = '.card button[data-android-ar="x-bacon"]';
 const sheetAr = '#modalContent button[data-android-ar="x-bacon"]';
 async function state(page, value) {
@@ -284,7 +285,7 @@ function renderingFixture() {
       };
       session.onRender = () => {
         onRender();
-        if (window.__firstProductFrame || !document.querySelector('.android-ar[data-camera-ready="true"]')) return;
+        if (window.__firstCameraFrame || !document.querySelector('.android-ar[data-camera-ready="true"]')) return;
         const { renderer, scene } = window.XR8.Threejs.xrScene();
         const gl = renderer.getContext();
         const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
@@ -294,18 +295,13 @@ function renderingFixture() {
         const background = new Uint8Array(4);
         gl.readPixels(Math.floor(width / 4), Math.floor(height / 4), regionWidth, regionHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
         gl.readPixels(Math.floor(width * 0.15), Math.floor(height / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, background);
-        let left = regionWidth;
-        let right = -1;
         let colored = 0;
         for (let i = 0; i < pixels.length; i += 4) {
           if (pixels[i] <= pixels[i + 1] + 20) continue;
-          const x = i / 4 % regionWidth;
-          left = Math.min(left, x);
-          right = Math.max(right, x);
           colored++;
         }
-        window.__firstProductFrame = {
-          colored, relativeWidth: (right - left + 1) / width,
+        window.__firstCameraFrame = {
+          colored,
           camera: background[1] > 50, tracked: window.__tracking === 'NORMAL',
           anchored: scene.children.find((child) => child.isGroup).visible,
         };
@@ -338,8 +334,7 @@ try {
       await page.locator(selector).tap();
       const modelResponse = await glb;
       check('Android recebe o GLB versionado do X-Bacon', modelResponse.ok() && modelResponse.url().endsWith('/model.glb?v=2'));
-      await page.waitForFunction(() =>
-        ['scanning', 'preview'].includes(document.querySelector('.android-ar')?.dataset.arState));
+      await page.locator('.android-ar[data-camera-ready="true"]').waitFor();
       check('Android ativa o pipeline, solicita câmera traseira e esconde o cardápio', await page.evaluate(() =>
         window.__stream?.getVideoTracks()[0].readyState === 'live' && window.__cameraRequests.every((mode) => mode === 'environment') &&
         document.fullscreenElement?.matches('.android-ar__view') &&
@@ -377,7 +372,7 @@ try {
   {
     const { page, context } = await newPage(ANDROID_UA, captureFixture, '/?ar-diagnostico=1');
     await page.locator(cardAr).tap();
-    await state(page, 'scanning');
+    await page.locator('.android-ar[data-camera-ready="true"]').waitFor();
     check('O link antigo de diagnóstico também abre sem estatísticas', (await page.locator('.android-ar pre').count()) === 0);
 
     await page.evaluate(() => window.__simulateEngineError(new Error('Falha de inicialização controlada')));
@@ -403,23 +398,26 @@ try {
     });
     const hint = page.locator('.android-ar__status');
     await page.locator(cardAr).tap();
-    await state(page, 'loading');
-    check('Enquanto as texturas carregam, a câmera prepara o quadro sem mostrar uma imagem vazia',
-      !(await page.locator('.android-ar__camera').isVisible()));
-    releaseGlb();
     await state(page, 'scanning');
-    await page.waitForFunction(() => window.__firstProductFrame);
-    const first = await page.evaluate(() => window.__firstProductFrame);
-    check('O primeiro quadro visível já mostra a câmera e o GLB colorido antes do rastreamento',
-      first.camera && first.colored > 500 && !first.tracked && !first.anchored, JSON.stringify(first));
-    check('A prévia é compacta e o botão só habilita com apoio', first.relativeWidth > 0.15 && first.relativeWidth < 0.32 &&
-      await confirm(page).isDisabled());
-    check('A orientação identifica a prévia', /Prévia 3D/.test(await hint.textContent()));
+    check('O toque já apresenta a orientação para abaixar o smartphone', await hint.textContent() === scanGuide);
+    await page.waitForFunction(() => window.__firstCameraFrame);
+    const first = await page.evaluate(() => window.__firstCameraFrame);
+    check('A câmera abre enquanto o GLB ainda carrega, apenas com a orientação e Sair',
+      first.camera && first.colored === 0 && !first.tracked && !first.anchored && await confirm(page).isHidden() &&
+      (await page.locator('.android-ar button:visible').count()) === 1, JSON.stringify(first));
+    const modelResponse = page.waitForResponse((r) => new URL(r.url()).pathname === '/models/x-bacon/model.glb');
+    releaseGlb();
+    await modelResponse;
+    await page.waitForFunction(() => window.XR8.Threejs.xrScene().scene.children
+      .find((child) => child.isGroup)?.children.some((child) => child.isGroup && child.children.length));
+    check('Carregar as texturas ainda deixa o produto oculto enquanto o rastreamento inicializa',
+      await confirm(page).isHidden() && await page.evaluate(() =>
+        !window.XR8.Threejs.xrScene().scene.children.find((child) => child.isGroup).visible));
     await page.evaluate(() => { window.__tracking = 'NOT_ENOUGH_TEXTURE'; });
     await page.waitForFunction(() => document.querySelector('.android-ar__status').textContent.includes('guardanapo'));
     check('O motivo do rastreamento limitado atualiza a orientação', /com textura/.test(await hint.textContent()));
 
-    check('O primeiro quadro com apoio já renderiza as cores do GLB original',
+    check('O primeiro quadro com apoio já renderiza as cores do GLB original sem tocar na tela',
       await burgerVisible(page, { x: 0.5, y: 0.46 }, true));
     await state(page, 'preview');
     const from = await grabPoint(page);
@@ -438,12 +436,13 @@ try {
       return {
         visible: anchor.visible, x: anchor.position.x, y: anchor.position.y,
         width: localWidth * anchor.scale.x, opacity: mesh.material.opacity,
-        hasTexture: Boolean(mesh.material.map?.image), shadow: Boolean(shadow?.material.transparent),
+        mapsReady: ['map', 'normalMap', 'roughnessMap', 'aoMap'].every((name) => mesh.material[name]?.image),
+        shadow: Boolean(shadow?.material.transparent),
       };
     });
     check('O GLB opaco recebe sombra e mede 10 cm no ponto arrastado', rendered.visible &&
       rendered.x > 0.005 && Math.abs(rendered.y - 0.78) < 0.001 && Math.abs(rendered.width - 0.10) < 0.001 &&
-      rendered.opacity === 1 && rendered.hasTexture && rendered.shadow, JSON.stringify(rendered));
+      rendered.opacity === 1 && rendered.mapsReady && rendered.shadow, JSON.stringify(rendered));
     check('Ao fixar, só o botão Sair fica visível', (await page.locator('.android-ar button:visible').count()) === 1);
     await exit(page);
     check('Fluxo com GLB renderizado sem erros JavaScript', errors.length === 0, errors.join(' | '));
@@ -536,13 +535,18 @@ try {
           function tick() {
             const phase = fixture.phase;
             camera.position.set(phase === 'moving' ? 0.2 : 0, 1.35, 0.55);
+            if (phase === 'grazing') {
+              camera.position.set(0, 0.78 + 0.8 * Math.tan(Math.PI / 15), 0.8);
+              fixture.grazingStart ??= performance.now();
+              fixture.grazingDuration = performance.now() - fixture.grazingStart;
+            }
             camera.lookAt(0, 0.78, 0);
             camera.updateMatrixWorld();
             const grid = [-0.11, -0.055, 0, 0.055, 0.11];
             const points = grid.flatMap((x, i) => grid.map((z, j) => ({
               id: i * grid.length + j + (phase === 'new-map' ? 100 : 0), confidence: 1, position: { x, y: 0.78, z },
             })));
-            module.onUpdate({ processCpuResult: { reality: {
+            module.onUpdate({ frameStartResult: { cameraTexture: {}, textureWidth: 640, textureHeight: 480 }, processCpuResult: { reality: {
               position: camera.position,
               intrinsics: camera.projectionMatrix.elements,
               trackingStatus: phase === 'lost' ? 'LIMITED' : 'NORMAL',
@@ -557,11 +561,17 @@ try {
     });
     const arCamera = page.locator('.android-ar__camera');
     await page.locator(cardAr).tap();
-    await state(page, 'seeking');
+    await arCamera.waitFor();
+    await state(page, 'scanning');
     await touchDrag(page, { x: 0.08, y: 0.25 }, { x: 0.6, y: 0.55 });
-    check('Sem apoio, a prévia aparece sem criar uma âncora', await confirm(page).isDisabled() &&
-      await arCamera.isVisible() &&
+    check('Apontar para baixo sem pontos de apoio mantém somente a orientação', await confirm(page).isHidden() &&
+      (await page.locator('.android-ar__status').textContent()) === scanGuide &&
       await page.evaluate(() => !window.__fixture.inspect().visible));
+    await page.evaluate(() => { window.__fixture.phase = 'grazing'; });
+    await page.waitForFunction(() => window.__fixture.grazingDuration >= 600);
+    await arCamera.tap();
+    check('Com o telefone quase na horizontal, nem o mapa pronto nem um toque antecipam a aparição',
+      await confirm(page).isHidden() && await page.evaluate(() => !window.__fixture.inspect().visible));
 
     await page.evaluate(() => { window.__fixture.phase = 'surface'; });
     await state(page, 'preview');

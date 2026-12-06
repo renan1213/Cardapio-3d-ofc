@@ -1,6 +1,6 @@
 import {
-  CanvasTexture, DirectionalLight, Group, HemisphereLight, MathUtils, Matrix4, Mesh, MeshBasicMaterial,
-  PerspectiveCamera, PlaneGeometry, Raycaster, Scene, Vector3,
+  CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Matrix4, Mesh, MeshBasicMaterial,
+  PlaneGeometry, Raycaster, Vector3,
 } from 'three';
 
 export function addModelLighting(scene) {
@@ -26,66 +26,6 @@ export function grabModel(camera, transform, bounds, point) {
   if (!raycaster.ray.intersectsBox(bounds)) return null;
   const base = new Vector3().applyMatrix4(transform).project(camera);
   return { x: (base.x + 1) / 2 - point.x, y: (1 - base.y) / 2 - point.y };
-}
-
-export function createModelPreview(model, size, scale) {
-  const scene = new Scene();
-  const root = new Group();
-  root.scale.setScalar(scale);
-  root.updateMatrixWorld();
-  scene.add(root);
-  addModelLighting(scene);
-
-  const camera = new PerspectiveCamera(40, 1, 0.01, 5);
-  const center = new Vector3(0, size.y * scale / 2, 0);
-  camera.position.set(0.24, 0.35, 1).setLength(0.54).add(center);
-  camera.lookAt(center);
-  camera.updateMatrixWorld();
-  let width = 1;
-  let height = 1;
-  let target;
-
-  function projectPreview() {
-    camera.aspect = width / height;
-    // A abertura no lado curto mantém o mesmo enquadramento em retrato e paisagem.
-    camera.fov = MathUtils.radToDeg(2 * Math.atan(Math.tan(Math.PI / 9) / Math.min(camera.aspect, 1)));
-    camera.clearViewOffset();
-    if (target) {
-      const base = new Vector3().project(camera);
-      camera.setViewOffset(width, height,
-        ((base.x + 1) / 2 - target.x) * width, ((1 - base.y) / 2 - target.y) * height, width, height);
-    }
-  }
-
-  return {
-    resize(viewWidth, viewHeight) {
-      width = Math.max(1, viewWidth);
-      height = Math.max(1, viewHeight);
-      projectPreview();
-    },
-    moveTo(point) {
-      target = point;
-      projectPreview();
-    },
-    grab(bounds, point) {
-      return grabModel(camera, root.matrixWorld, bounds, point);
-    },
-    prepare(renderer) {
-      root.add(model);
-      renderer.compile(root, camera, scene);
-    },
-    render(renderer) {
-      if (model.parent !== root) root.add(model);
-      const { autoClear } = renderer;
-      renderer.autoClear = false;
-      try {
-        renderer.clearDepth();
-        renderer.render(scene, camera);
-      } finally {
-        renderer.autoClear = autoClear;
-      }
-    },
-  };
 }
 
 export function createContactShadow(size) {
