@@ -15,7 +15,7 @@
     "video": "node scripts/encode-dish-video.mjs",
     "ground": "node scripts/ground-model.mjs",
     "enhance": "node scripts/enhance-model.mjs",
-    "test": "node scripts/validate-project.mjs && node tests/android-ar.unit.mjs && node tests/android-webxr.unit.mjs && node --test tests/android-8thwall.unit.mjs && vite build && node tests/smoke.mjs",
+    "test": "node scripts/validate-project.mjs && node tests/android-ar.unit.mjs && node tests/android-webxr.unit.mjs && node --test tests/android-8thwall.unit.mjs tests/android-8thwall-drag.unit.mjs && vite build && node tests/smoke.mjs",
     "test:android:browser": "node tests/android-ar.browser.mjs"
   },
   "dependencies": {

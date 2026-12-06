@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './android-8thwall-assets.js';
 import { addModelLighting, createContactShadow } from './android-8thwall-model.js';
+import { planeTarget } from './android-8thwall-drag.js';
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
 // Sem detector de ângulo/superfície: o hambúrguer vive num plano horizontal virtual,
 // poucos centímetros abaixo da câmera no primeiro toque, e fica ancorado no mundo.
 const TABLE_DROP = 0.45;
 const FIRST_DISTANCE = 0.5;
-const MAX_REACH = 3;
-const MIN_DOWNWARD = 0.1;
 // Aumento sobre a largura configurada no cardápio (1 = tamanho configurado).
 const SIZE_BOOST = 1.25;
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
@@ -73,9 +72,8 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   const centeredModel = new THREE.Group();
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const hit = new THREE.Vector3();
   const grabBounds = new THREE.Box3();
-  const tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  let planeY = 0;
   let gesture;
   let placed = false;
   let userPlaced = false;
@@ -184,7 +182,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
     forward.y = 0;
     if (forward.lengthSq() < 1e-4) forward.set(0, 0, -1);
     forward.normalize();
-    tablePlane.constant = -(origin.y - TABLE_DROP);
+    planeY = origin.y - TABLE_DROP;
     anchor.position.copy(origin).addScaledVector(forward, FIRST_DISTANCE);
     anchor.position.y = origin.y - TABLE_DROP;
     // Gira uma única vez para a frente do hambúrguer olhar para você. Depois fica parado no mundo.
@@ -193,12 +191,7 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
   }
 
   function surfacePoint(touch) {
-    camera.updateMatrixWorld();
-    ray.setFromCamera(ndc.set(2 * touch.x - 1, 1 - 2 * touch.y), camera);
-    if (ray.ray.direction.y > -MIN_DOWNWARD) return null;
-    const point = ray.ray.intersectPlane(tablePlane, hit);
-    if (!point || point.distanceTo(ray.ray.origin) > MAX_REACH) return null;
-    return point;
+    return planeTarget({ camera, touch, planeY });
   }
 
   function onUpdate({ frameStartResult, processCpuResult }) {
@@ -309,10 +302,11 @@ export function startAndroidAr({ canvas, glbUrl, widthCm, signal, update, fail, 
       const offset = new THREE.Vector2();
       gesture = { offset, position: anchor.position.clone() };
       const point = surfacePoint(touch);
-      if (point) {
-        // Se tocou no hambúrguer, ele não pula; se tocou fora, ele vai até o ponto tocado.
-        const grabbed = ray.ray.intersectsBox(grabBounds.setFromObject(centeredModel));
-        if (grabbed) offset.set(anchor.position.x - point.x, anchor.position.z - point.z);
+      camera.updateMatrixWorld();
+      ray.setFromCamera(ndc.set(2 * touch.x - 1, 1 - 2 * touch.y), camera);
+      // Se tocou no hambúrguer, ele não pula; se tocou fora, ele vai até o ponto tocado.
+      if (point && ray.ray.intersectsBox(grabBounds.setFromObject(centeredModel))) {
+        offset.set(anchor.position.x - point.x, anchor.position.z - point.z);
       }
       move(touch);
       return true;
