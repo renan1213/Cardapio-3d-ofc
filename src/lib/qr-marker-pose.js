@@ -130,7 +130,7 @@ export function estimateMarkerPose({
       corners.some((point) => !Number.isFinite(point?.x) || !Number.isFinite(point?.y))) return null;
 
   const edges = edgeLengths(corners);
-  if (Math.min(...edges) < 24 || polygonArea(corners) < 650 || !isConvexQuad(corners)) return null;
+  if (Math.min(...edges) < 8 || polygonArea(corners) < 100 || !isConvexQuad(corners)) return null;
 
   const half = markerSizeM / 2;
   const object = [

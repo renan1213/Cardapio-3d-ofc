@@ -71,6 +71,23 @@ function qrCamera() {
     dispatchEvent(new window.DeviceMotionEvent('devicemotion', { acceleration: { x: 0, y: 0, z: 0 },
       accelerationIncludingGravity: { x: 0, y: 7, z: 7 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 30 }));
   }, 30);
+  const readPixels = CanvasRenderingContext2D.prototype.getImageData;
+  window.__coveredReads = 0;
+  CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+    const pixels = readPixels.apply(this, args);
+    if (window.__cover && pixels.width > 100 && pixels.height > 100) {
+      // A região central com o QR contém módulos pretos. Depois de cobri-lo,
+      // aguarde dois quadros de câmera realmente lidos já sem esses módulos.
+      let dark = false;
+      for (let y = pixels.height >> 2; !dark && y < pixels.height * 0.75; y += 3) {
+        for (let x = pixels.width >> 2; x < pixels.width * 0.75; x += 3) {
+          if (pixels.data[4 * (y * pixels.width + x)] < 65) { dark = true; break; }
+        }
+      }
+      if (!dark) window.__coveredReads++;
+    }
+    return pixels;
+  };
   navigator.mediaDevices.getUserMedia = async ({ video }) => {
     window.__direction = video.facingMode?.exact;
     const feed = document.createElement('canvas');
@@ -83,7 +100,7 @@ function qrCamera() {
     const paint = () => {
       ctx.fillStyle = '#ada78c';
       ctx.fillRect(0, 0, 960, 720);
-      if (!window.__cover) ctx.drawImage(qr, 410, 290, 140, 140);
+      if (!window.__cover) ctx.drawImage(qr, 410 + (window.__qrShift || 0), 290, 140, 140);
     };
     paint();
     const stream = window.__feed = feed.captureStream(30);
@@ -115,8 +132,10 @@ function qrCamera() {
             position: camera.position, trackingStatus: 'NORMAL' } } });
         } else if (frame.processCpuResult?.reality?.intrinsics) {
           // O vídeo QR sintético é frontal. A câmera olha para baixo sobre o tampo de teste.
-          camera.position.set(0, window.__mapped ? 1 : 0.45, 0);
-          camera.rotation.set(-Math.PI / 2, 0, 0);
+          camera.position.set(window.__cameraX || 0, window.__mapped ? 1 : 0.45, 0);
+          camera.rotation.set(window.__mapped ? -Math.PI / 2 : 0, 0, 0);
+          window.__appliedMap = Boolean(window.__mapped);
+          window.__appliedX = camera.position.x;
           update({ ...frame, processCpuResult: { reality: {
             intrinsics: camera.projectionMatrix.elements, position: camera.position,
             trackingStatus: window.__mapped ? 'NORMAL' : 'LIMITED',
@@ -132,12 +151,9 @@ try {
   {
     const { page, context, errors } = await newPage(ANDROID_UA, qrCamera);
     await page.locator('.card [data-qr-marker-ar="x-bacon"]').tap();
-    await page.waitForSelector('.qr-ar[data-ar-state="measuring"]', { timeout: 90000 });
-    check('A origem provisória do SLAM não é usada para fixar o prato', await page.evaluate(() =>
-      !XR8.Threejs.xrScene().scene.children.find(c => c.isGroup).visible));
-    await page.evaluate(() => { window.__mapped = true; });
     await page.waitForSelector('.qr-ar[data-ar-state="found"]', { timeout: 90000 });
-    await page.waitForFunction(() => XR8.Threejs.xrScene().scene.children.find(c => c.isGroup).children[0].position.y === 0);
+    check('Primeira leitura mostra o prato enquanto o SLAM inicializa', await page.evaluate(() =>
+      !window.__appliedMap && XR8.Threejs.xrScene().scene.children.find(c => c.isGroup).visible));
     const snapshot = () => page.evaluate(() => {
       const { scene, camera } = XR8.Threejs.xrScene();
       const root = scene.children.find(c => c.isGroup);
@@ -151,11 +167,36 @@ try {
         vertices: mesh.geometry.attributes.position.count, map: !!mesh.material.map?.image,
         roughnessMap: !!mesh.material.roughnessMap?.image };
     });
+    const initial = await snapshot();
+    check('Mesa vem dos cantos do QR mesmo antes de haver gravidade alinhada', Math.abs(initial.ndc[0]) < 0.12);
+    await page.evaluate(() => { window.__qrShift = 26; });
+    await page.waitForFunction(() => {
+      const { camera, scene } = XR8.Threejs.xrScene();
+      return scene.children.find(c => c.isGroup).position.clone().project(camera).x > 0.065;
+    });
+    check('Leitor continua vendo o QR real sob o prato durante a inicialização', true);
+    await page.evaluate(() => { window.__qrShift = 0; });
+    await page.waitForFunction(() => {
+      const { camera, scene } = XR8.Threejs.xrScene();
+      return Math.abs(scene.children.find(c => c.isGroup).position.clone().project(camera).x) < 0.02;
+    });
+    await page.evaluate(() => { window.__cover = true; });
+    // Aguarde o leitor observar quadros sem cartão antes de deslocar a câmera.
+    await page.waitForFunction(() => window.__coveredReads >= 2);
+    const held = await snapshot();
+    await page.evaluate(() => { window.__cameraX = 0.035; });
+    await page.waitForFunction(() => window.__appliedX === 0.035);
+    const shifted = await snapshot();
+    check('Sem QR, o prato guarda sua transformação e o movimento gera paralaxe antes do mapa',
+      JSON.stringify(held.matrix) === JSON.stringify(shifted.matrix) && Math.abs(held.ndc[0] - shifted.ndc[0]) > 0.04, JSON.stringify({ before: held.ndc, after: shifted.ndc }));
+    await page.evaluate(() => { window.__cameraX = 0; window.__mapped = true; });
+    await page.waitForSelector('.qr-ar[data-ar-state="anchored"]');
+    await page.waitForFunction(() => XR8.Threejs.xrScene().scene.children.find(c => c.isGroup).children[0].position.y === 0);
     const first = await snapshot();
-    check('Base do prato repousa na altura do tampo', Math.abs(first.bottom - first.table) < 0.0001);
+    check('Base do prato repousa na altura do tampo', Math.abs(first.bottom - first.table) < 0.0001, String(first.bottom - first.table));
     check('Prato conserva os 23,98 cm do GLB do iPhone e escala 1:1', Math.abs(first.plateWidth - 0.2398) < 0.0005 &&
       first.scale.every(s => s === 1));
-    check('QR centraliza a origem do prato na imagem', Math.hypot(...first.ndc.slice(0, 2)) < 0.12, JSON.stringify(first.ndc));
+    check('Troca de origem com QR coberto preserva o enquadramento', Math.hypot(first.ndc[0] - shifted.ndc[0], first.ndc[1] - shifted.ndc[1]) < 0.02);
     check('GLB fornecido aparece com a malha e os mapas originais', first.visible && first.vertices === 741105 && first.map && first.roughnessMap);
     await page.evaluate(() => { window.__cover = true; });
     const locked = JSON.stringify(first.matrix);
@@ -175,6 +216,45 @@ try {
     await page.getByRole('button', { name: 'Sair', exact: true }).tap();
     check('Sair encerra a câmera', await page.evaluate(() => !window.__feed.active));
     check('Sessão Android sem erros JavaScript', !errors.length, errors.join(' | '));
+    await context.close();
+  }
+  {
+    // A leitura nativa pertence a um quadro anterior à mudança de origem.
+    // O Chromium devolve o texto sem cantos, como leitores Android incompletos.
+    const nativeReader = () => {
+      window.BarcodeDetector = class {
+        static async getSupportedFormats() { return ['qr_code']; }
+        async detect(capture) {
+          if (window.__cover || window.__appliedX !== 0) return [];
+          const ctx = capture.getContext('2d');
+          const { data } = ctx.getImageData(0, 0, capture.width, capture.height);
+          let black = 0, white = 0;
+          for (let i = 0; i < data.length; i += 16) {
+            if (data[i] < 40) black++;
+            if (data[i] > 245) white++;
+          }
+          if (black < 25 || white < 25) return [];
+          await new Promise(resolve => { window.__releaseScan = resolve; });
+          return [{ rawValue: 'https://cardapio-3d-sable.vercel.app/', cornerPoints: [] }];
+        }
+      };
+    };
+    const { page, context, errors } = await newPage(ANDROID_UA, {
+      content: `(${qrCamera})(); Object.defineProperty(window, 'BarcodeDetector', { configurable: true, writable: true }); (${nativeReader})();`,
+    });
+    await page.locator('.card [data-qr-marker-ar="x-bacon"]').tap();
+    await page.waitForFunction(() => !!window.__releaseScan, null, { timeout: 90000 });
+    await page.evaluate(() => { window.__cover = true; window.__mapped = true; });
+    await page.waitForFunction(() => window.__appliedMap);
+    await page.evaluate(() => window.__releaseScan());
+    await page.waitForSelector('.qr-ar[data-ar-state="anchored"]', { timeout: 90000 });
+    check('Uma única leitura assíncrona sobrevive à mudança de mapa e à perda do QR', await page.evaluate(() => {
+      const { scene, camera } = XR8.Threejs.xrScene();
+      const anchor = scene.children.find(c => c.isGroup);
+      const screen = anchor.position.clone().project(camera);
+      return anchor.visible && Math.hypot(screen.x, screen.y) < 0.03 && screen.z > 0 && screen.z < 1;
+    }));
+    check('Leitor nativo sem cantos recupera o QR do mesmo quadro sem erros', !errors.length, errors.join(' | '));
     await context.close();
   }
   {

@@ -54,7 +54,7 @@ export function openQrMarkerAr({ product, glbUrl, trigger, onUnavailable }) {
         '<p class="qr-ar__status" role="status" aria-live="polite">Preparando a câmera...</p>' +
         '<button class="qr-ar__exit" type="button" data-qr-ar-exit>' + ICONS.close + '<span>Sair</span></button>' +
       '</div>' +
-      '<p class="qr-ar__bottom">Aponte para o QR Code do cartão de mesa de 10 × 10 cm. Mantenha o código inteiro visível.</p>' +
+      '<p class="qr-ar__bottom">Aponte para o QR Code do cartão deitado na mesa.</p>' +
     '</div>';
 
   const canvas = dialog.querySelector('canvas');

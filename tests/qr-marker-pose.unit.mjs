@@ -78,6 +78,17 @@ test('homografia inclinada estima distância focal e orientação', () => {
   assert.ok(pose.r3[2] < -0.9);
 });
 
+test('primeira leitura oblíqua mantém a escala mesmo com uma aresta menor que 24 pixels', () => {
+  const focal = 840;
+  const translation = [0.02, 0.01, 0.7];
+  const corners = projectPlane({ focal, translation, angleX: 74 * Math.PI / 180 });
+  const shortEdge = Math.hypot(corners[0].x - corners[3].x, corners[0].y - corners[3].y);
+  assert.ok(shortEdge > 8 && shortEdge < 24);
+  const pose = estimateMarkerPose({ corners, width: WIDTH, height: HEIGHT,
+    intrinsics: { fx: focal, fy: focal, cx: CENTER_X, cy: CENTER_Y } });
+  assert.ok(pose && pose.positionCv.every((v, i) => Math.abs(v - translation[i]) < 0.0001));
+});
+
 test('quadrilátero degenerado ou muito pequeno é rejeitado', () => {
   const small = [{x:1,y:1},{x:5,y:1},{x:5,y:5},{x:1,y:5}];
   assert.equal(estimateMarkerPose({ corners: small, width: 640, height: 480 }), null);

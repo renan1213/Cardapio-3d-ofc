@@ -66,7 +66,7 @@
   box-shadow: 0 8px 28px rgb(0 0 0 / 24%);
 }
 
-.qr-ar[data-ar-state="found"] .qr-ar__status {
+.qr-ar:is([data-ar-state="found"], [data-ar-state="anchored"]) .qr-ar__status {
   border-color: rgb(232 107 44 / 72%);
   color: #ffd3bd;
 }
@@ -123,7 +123,6 @@
 .qr-ar__guide::before { border-top-color: #e86b2c; border-left-color: #e86b2c; }
 .qr-ar__guide::after { border-right-color: #e86b2c; border-bottom-color: #e86b2c; }
 
-.qr-ar[data-ar-state="found"] .qr-ar__guide { border-color: #e86b2c; }
 .qr-ar[data-ar-state="error"] .qr-ar__guide { display: none; }
 
 .qr-ar__bottom {
@@ -149,4 +148,4 @@
   .qr-ar__guide::after { animation: none; }
 }
 
-.qr-ar[data-ar-state="found"] :is(.qr-ar__guide, .qr-ar__bottom) { display: none; }
+.qr-ar:is([data-ar-state="found"], [data-ar-state="anchored"]) :is(.qr-ar__guide, .qr-ar__bottom) { display: none; }

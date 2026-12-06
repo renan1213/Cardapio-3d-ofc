@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { takeModel, disposeModel } from './model-assets.js';
 import { addModelLighting, createContactShadow } from './model-lighting.js';
-import { isMenuMarkerValue } from './qr-marker-pose.js';
+import { estimateMarkerPose, isMenuMarkerValue } from './qr-marker-pose.js';
 import { measureQrTable } from './qr-table-placement.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
 
@@ -16,7 +16,7 @@ async function createReader() {
   const capture = document.createElement('canvas');
   const context = capture.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('Não foi possível preparar o leitor do QR.');
-  let decode;
+  let decode, nextFallback = 0;
   return async function read(canvas) {
     const scale = Math.min(1, 960 / Math.max(canvas.width, canvas.height));
     const width = Math.round(canvas.width * scale);
@@ -28,7 +28,13 @@ async function createReader() {
       try {
         const list = await native.detect(capture);
         const code = list.find(item => isMenuMarkerValue(item.rawValue)) ?? list[0];
-        return code && { value: code.rawValue, corners: code.cornerPoints, width, height };
+        if (!code && performance.now() < nextFallback) return null;
+        if (code?.cornerPoints?.length === 4 && code.cornerPoints.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) {
+          return { value: code.rawValue, corners: code.cornerPoints, width, height };
+        }
+        // Recupere cantos ausentes no mesmo quadro. Se o serviço nativo falhar
+        // silenciosamente, o leitor local também verifica a câmera periodicamente.
+        nextFallback = performance.now() + 450;
       } catch { native = null; }
     }
     decode ??= (await import('jsqr')).default;
@@ -45,12 +51,13 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   anchor.visible = false;
   const serving = new THREE.Group();
   anchor.add(serving);
-  let shadow, candidate, settleStart;
+  let shadow, settleStart;
   const previousCamera = new THREE.Matrix4();
+  const mapFromStart = new THREE.Matrix4();
   let xr, camera, renderer, stream, asset, read, lighting, previousThree;
-  let installed = false, anchored = false, tracking = false, hasPose = false;
-  let scanning = false, nextScan = 0, originEpoch = 0;
-  let cameraFrame = false, validPose = false;
+  let installed = false, placed = false, locked = false, tracking = false, hasPose = false;
+  let scanning = false, nextScan = 0;
+  let cameraFrame = false;
   let observer;
 
   function cleanup() {
@@ -85,49 +92,64 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   }
 
   function report() {
-    if (anchor.visible) return;
-    if (anchored && asset) {
-      settleStart = performance.now();
-      serving.position.y = 0.012;
-      anchor.visible = true;
-      update('found', 'Posicionado. Mova o celular para ver de outros ângulos.');
-    } else if (anchored) update('loading', 'QR reconhecido. Carregando o hambúrguer…');
+    if (placed && asset) {
+      if (!anchor.visible) {
+        settleStart = performance.now();
+        serving.position.y = 0.012;
+        anchor.visible = true;
+      }
+      update(locked ? 'anchored' : 'found', 'Prato na mesa.');
+    } else if (placed) update('loading', 'QR reconhecido. Carregando o hambúrguer…');
   }
 
   async function scan() {
     // As imagens e a pose pertencem ao mesmo quadro, inclusive com um leitor assíncrono.
-    const view = camera.matrixWorld.clone();
+    const view = mapFromStart.clone().invert().multiply(camera.matrixWorld);
     const projection = camera.projectionMatrix.clone();
-    const reliableAtCapture = tracking;
-    const epoch = originEpoch;
+    const mappedAtCapture = tracking;
     scanning = true;
     try {
       const code = await read(canvas);
-      if (lifetime.signal.aborted || epoch !== originEpoch) return;
-      if (!code) { candidate = null; return; }
-      if (!isMenuMarkerValue(code.value)) {
-        candidate = null;
-        update('wrong', 'Aponte para o QR deste cardápio.');
+      if (lifetime.signal.aborted) return;
+      // A leitura pode terminar depois que o XR8 mudou a origem do mapa.
+      view.premultiply(mapFromStart);
+      const mappedReading = mappedAtCapture && tracking;
+      if (!code || !isMenuMarkerValue(code.value)) {
+        if (placed && mappedReading) {
+          // O centro já foi medido pelo QR. Com gravidade disponível, nivele o prato
+          // se a pequena inclinação da última leitura for compatível com o tampo.
+          const normal = new THREE.Vector3(0, 1, 0).applyQuaternion(anchor.quaternion);
+          if (normal.y > 0.94) {
+            const right = new THREE.Vector3(1, 0, 0).applyQuaternion(anchor.quaternion);
+            anchor.rotation.set(0, Math.atan2(-right.z, right.x), 0);
+          }
+          locked = true;
+          report();
+        } else if (code && !placed) update('wrong', 'Aponte para o QR deste cardápio.');
         return;
       }
-      if (!reliableAtCapture || !tracking) {
-        update('measuring', 'QR reconhecido. Mova o celular um pouco para o lado mantendo o cartão na imagem.');
-        return;
+      // A gravidade estabiliza o tampo quando o mapa está pronto. Antes disso,
+      // o próprio cartão fornece distância, inclinação e orientação nesta imagem.
+      const table = mappedReading && measureQrTable(code, view, projection);
+      if (table) {
+        anchor.position.copy(table.position);
+        anchor.rotation.set(0, table.heading, 0);
+      } else {
+        const e = projection.elements;
+        const { width, height } = code;
+        const pose = estimateMarkerPose({ ...code, intrinsics: {
+          fx: e[0] * width / 2, fy: e[5] * height / 2,
+          cx: (1 - e[8]) * width / 2, cy: (1 + e[9]) * height / 2,
+        } });
+        if (!pose) return;
+        const cv = ([x, y, z]) => new THREE.Vector3(x, -y, -z);
+        const marker = new THREE.Matrix4().makeBasis(cv(pose.r1), cv(pose.r3), cv(pose.r2).negate());
+        marker.setPosition(cv(pose.positionCv)).premultiply(view);
+        anchor.position.setFromMatrixPosition(marker);
+        anchor.quaternion.setFromRotationMatrix(marker);
       }
-      const measurement = measureQrTable(code, view, projection);
-      if (!measurement) {
-        candidate = null;
-        update('measuring', 'Deixe o cartão deitado na mesa e enquadre os quatro cantos.');
-        return;
-      }
-      const previous = candidate;
-      candidate = measurement;
-      if (!previous || previous.position.distanceTo(measurement.position) > 0.012 ||
-        Math.cos(previous.heading - measurement.heading) < 0.98) return;
-      anchor.position.copy(previous.position).lerp(measurement.position, 0.5);
-      anchor.rotation.y = previous.heading + 0.5 * Math.atan2(
-        Math.sin(measurement.heading - previous.heading), Math.cos(measurement.heading - previous.heading));
-      anchored = true;
+      placed = true;
+      locked = mappedReading;
       report();
     } finally { scanning = false; }
   }
@@ -155,7 +177,17 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
     observer.observe(canvas.parentElement);
     xr.XrController.configure({ disableWorldTracking: false, enableWorldPoints: false, enableLighting: true, scale: 'absolute' });
     xr.addCameraPipelineModules([
-      xr.GlTextureRenderer.pipelineModule(), xr.Threejs.pipelineModule(), xr.XrController.pipelineModule(),
+      xr.GlTextureRenderer.pipelineModule(),
+      {
+        // O leitor recebe somente a câmera, antes de o prato cobrir o QR no canvas.
+        name: 'cardapio-qr-reader',
+        onRender: () => {
+          if (!camera || !cameraFrame || locked || scanning || performance.now() < nextScan) return;
+          nextScan = performance.now() + (placed ? 80 : 110);
+          void scan().catch(fail);
+        },
+      },
+      xr.Threejs.pipelineModule(), xr.XrController.pipelineModule(),
       {
         name: 'cardapio-qr-world',
         onCameraStatusChange: ({ status, stream: media }) => {
@@ -184,21 +216,35 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
           cameraFrame = Boolean(frameStartResult?.cameraTexture && frameStartResult.textureWidth > 1);
           const reality = processCpuResult?.reality;
           const position = reality?.position;
-          const relocating = anchored && ['INITIALIZING', 'RELOCALIZING'].includes(reality?.trackingReason);
-          validPose = Boolean(!relocating && reality?.intrinsics && position && Number.isFinite(position.x + position.y + position.z) &&
+          const relocating = locked && ['INITIALIZING', 'RELOCALIZING'].includes(reality?.trackingReason);
+          const validPose = Boolean(!relocating && reality?.intrinsics && position && Number.isFinite(position.x + position.y + position.z) &&
             reality.trackingStatus !== 'NOT_AVAILABLE');
           const reliable = validPose && reality.trackingStatus === 'NORMAL';
-          if (tracking !== reliable) {
-            tracking = reliable;
-            originEpoch++;
-            candidate = null;
+          camera.updateMatrixWorld();
+          if (!tracking && reliable && !locked && hasPose) {
+            // Na primeira localização, o XR8 pode trocar o sistema de coordenadas.
+            // Preserve a última pose relativa ao quadro anterior somente nesse salto.
+            const lastPosition = new THREE.Vector3().setFromMatrixPosition(previousCamera);
+            const lastFacing = new THREE.Quaternion().setFromRotationMatrix(previousCamera);
+            if (lastPosition.distanceTo(camera.position) > 0.18 || lastFacing.angleTo(camera.quaternion) > Math.PI / 8) {
+              const delta = camera.matrixWorld.clone().multiply(previousCamera.clone().invert());
+              mapFromStart.premultiply(delta);
+              if (placed) {
+                anchor.position.applyMatrix4(delta);
+                anchor.quaternion.premultiply(new THREE.Quaternion().setFromRotationMatrix(delta)).normalize();
+              }
+            }
           }
+          tracking = reliable;
           if (!validPose) {
             if (hasPose) previousCamera.decompose(camera.position, camera.quaternion, camera.scale);
+            else if (cameraFrame) {
+              previousCamera.copy(camera.matrixWorld);
+              hasPose = true;
+            }
             camera.updateMatrixWorld();
             return;
           }
-          camera.updateMatrixWorld();
           hasPose = true;
           previousCamera.copy(camera.matrixWorld);
           lighting?.(reality.lighting?.exposure);
@@ -209,9 +255,6 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
             serving.position.y = 0.012 * remaining * remaining;
             if (remaining === 0) settleStart = undefined;
           }
-          if (!cameraFrame || !validPose || anchored || scanning || performance.now() < nextScan) return;
-          nextScan = performance.now() + (candidate ? 60 : 120);
-          void scan().catch(fail);
         },
       },
     ]);
