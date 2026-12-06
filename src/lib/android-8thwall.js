@@ -5,9 +5,10 @@ import './android-8thwall.css';
 const STATUS = {
   opening: 'Abrindo a câmera…',
   loading: 'Carregando o modelo 3D…',
-  scanning: 'Aponte para uma mesa iluminada e mova o celular devagar.',
-  ready: 'Toque na mesa onde quer colocar o produto.',
-  'no-surface': 'Ainda não há detalhes suficientes nesse ponto. Mova o celular devagar e toque numa área com textura.',
+  scanning: 'Aponte para a mesa. Aproxime e afaste o celular devagar para calibrar o rastreamento.',
+  mapping: 'Mova o celular devagar sobre uma parte da mesa com textura, como a área perto de um guardanapo.',
+  ready: 'Toque na imagem da mesa onde quer colocar o produto.',
+  'no-surface': 'O rastreamento está ativo, mas faltam detalhes onde você tocou. Aponte para uma área com textura e toque nela.',
   placed: '',
   recovering: 'Rastreamento interrompido. Aponte novamente para o mesmo local.',
 };
@@ -44,7 +45,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   let pointer;
 
   function update(state, message = STATUS[state]) {
-    if (closed || dialog.dataset.arState === state) return;
+    if (closed || (dialog.dataset.arState === state && status.textContent === message)) return;
     dialog.dataset.arState = state;
     status.textContent = message;
     status.hidden = !message;

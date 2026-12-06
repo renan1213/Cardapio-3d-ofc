@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { findSurfaceAtTap, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
+import { MIN_SURFACE_POINTS, findSurfaceAtTap, isMapPoint, matchesPreviousMap } from './android-8thwall-surface.js';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}${__ANDROID_XR_ENGINE_PATH__}xr.js`;
 const MAX_FRAME_AGE_MS = 250;
 const NORMAL_FRAMES = 3;
+const SURFACE_SAMPLE_INTERVAL_MS = 100;
+const SURFACE_POINT_MAX_AGE_MS = 1500;
+const MAX_SURFACE_POINTS = 512;
+const TRACKING_HINTS = {
+  TOO_MUCH_MOTION: 'Mantenha a câmera apontada para a mesa e mova o celular mais devagar.',
+  NOT_ENOUGH_TEXTURE: 'Aponte a câmera para uma parte iluminada da mesa com textura, como a área perto de um guardanapo.',
+  RELOCALIZING: 'Aponte novamente para a parte da mesa que você estava olhando.',
+};
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const MODEL_ERROR = 'Não foi possível carregar o modelo 3D deste produto. Verifique a conexão e abra novamente.';
@@ -82,6 +90,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   anchor.visible = false;
   const centeredModel = new THREE.Group();
   anchor.add(centeredModel);
+  const surfacePoints = new Map();
   let xr;
   let renderer;
   let camera;
@@ -92,6 +101,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   let latest;
   let mapReference = new Map();
   let lastMapTime = -Infinity;
+  let lastSurfaceSample = -Infinity;
+  let trackingReason;
   let normalFrames = 0;
   let placed = false;
   let recovering = false;
@@ -108,15 +119,35 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   function reportState() {
     if (!gltf) update('loading');
     else if (placed) update(recovering ? 'recovering' : 'placed');
-    else if (normalFrames < NORMAL_FRAMES) update('scanning');
+    else if (!latest) update('scanning', TRACKING_HINTS[trackingReason]);
+    else if (surfacePoints.size < MIN_SURFACE_POINTS) update('mapping');
     else update(surfaceRejected ? 'no-surface' : 'ready');
   }
 
-  function loseTracking() {
+  function loseTracking(discardSurface = true) {
     latest = null;
     normalFrames = 0;
     recovering = placed;
     anchor.visible = false;
+    if (discardSurface) {
+      surfacePoints.clear();
+      lastSurfaceSample = -Infinity;
+    }
+  }
+
+  function collectSurfacePoints(points, now) {
+    if (now - lastSurfaceSample < SURFACE_SAMPLE_INTERVAL_MS) return;
+    lastSurfaceSample = now;
+    for (const point of points) {
+      if (!isMapPoint(point)) continue;
+      surfacePoints.delete(point.id);
+      surfacePoints.set(point.id, { id: point.id, position: { ...point.position }, seenAt: now });
+    }
+    // O mapa mantém apenas pontos recentes; o mais antigo vem primeiro.
+    for (const [id, point] of surfacePoints) {
+      if (now - point.seenAt <= SURFACE_POINT_MAX_AGE_MS && surfacePoints.size <= MAX_SURFACE_POINTS) break;
+      surfacePoints.delete(id);
+    }
   }
 
   function resize() {
@@ -154,6 +185,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
     renderer?.dispose();
     renderer?.forceContextLoss();
     latest = null;
+    surfacePoints.clear();
     mapReference.clear();
   }, { once: true });
 
@@ -183,14 +215,17 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
     const reality = processCpuResult?.reality;
     const now = performance.now();
     if (!reality && latest && now - latest.time <= MAX_FRAME_AGE_MS) return;
+    trackingReason = reality?.trackingReason;
     if (document.hidden || reality?.trackingStatus !== 'NORMAL' ||
-      reality.trackingReason === 'INITIALIZING' || !reality.intrinsics || !reality.position) {
-      loseTracking();
+      trackingReason === 'INITIALIZING' || trackingReason === 'RELOCALIZING' ||
+      !reality.intrinsics || !reality.position) {
+      loseTracking(document.hidden || !reality || trackingReason === 'INITIALIZING' || trackingReason === 'RELOCALIZING');
       reportState();
       return;
     }
     normalFrames = Math.min(NORMAL_FRAMES, normalFrames + 1);
     latest = { time: now, points: reality.worldPoints || [] };
+    if (!placed) collectSurfacePoints(latest.points, now);
     if (recovering && normalFrames === NORMAL_FRAMES && matchesPreviousMap(mapReference, latest.points)) {
       recovering = false;
       anchor.visible = true;
@@ -199,9 +234,9 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
     reportState();
   }
 
-  function rememberMap() {
+  function rememberMap(worldPoints = latest.points) {
     const points = new Map();
-    for (const point of latest.points) {
+    for (const point of worldPoints) {
       if (isMapPoint(point)) points.set(point.id, { ...point.position });
     }
     if (points.size >= 3) mapReference = points;
@@ -265,8 +300,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
           loadModel().catch((error) => reportError(MODEL_ERROR, error));
         },
         onUpdate,
-        onPaused: loseTracking,
-        onDeviceOrientationChange: loseTracking,
+        onPaused: () => loseTracking(),
+        onDeviceOrientationChange: () => loseTracking(),
       },
     ]);
     canvas.addEventListener('webglcontextlost', () => reportError(ENGINE_ERROR), { signal });
@@ -276,14 +311,26 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
   boot().catch((error) => reportError(ENGINE_ERROR, error));
 
   return function placeAt(x, y) {
-    if (signal.aborted || placed || !gltf || normalFrames < NORMAL_FRAMES ||
-      !latest || performance.now() - latest.time > MAX_FRAME_AGE_MS) return;
+    if (signal.aborted || placed || !gltf || !latest) return;
+    const now = performance.now();
+    if (now - latest.time > MAX_FRAME_AGE_MS) {
+      loseTracking();
+      reportState();
+      return;
+    }
+    const points = new Map();
+    for (const point of surfacePoints.values()) {
+      if (now - point.seenAt <= SURFACE_POINT_MAX_AGE_MS) points.set(point.id, point);
+    }
+    for (const point of latest.points) {
+      if (isMapPoint(point)) points.set(point.id, point);
+    }
     camera.updateMatrixWorld();
     const position = findSurfaceAtTap({
-      x, y, aspect: canvas.clientWidth / canvas.clientHeight, camera, worldPoints: latest.points,
+      x, y, aspect: canvas.clientWidth / canvas.clientHeight, camera, worldPoints: points.values(),
     });
     if (!position) {
-      surfaceRejected = true;
+      surfaceRejected = points.size >= MIN_SURFACE_POINTS;
       reportState();
       return;
     }
@@ -291,7 +338,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail }) {
     anchor.rotation.y = Math.atan2(camera.position.x - position.x, camera.position.z - position.z);
     anchor.visible = true;
     placed = true;
-    rememberMap();
+    rememberMap(points.values());
+    surfacePoints.clear();
     reportState();
   };
 }

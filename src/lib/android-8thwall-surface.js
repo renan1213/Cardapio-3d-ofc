@@ -1,7 +1,7 @@
 import { Raycaster, Vector3 } from 'three';
 
 const HEIGHT_TOLERANCE = 0.018;
-const MIN_POINTS = 6;
+export const MIN_SURFACE_POINTS = 6;
 const MAX_RANGE = 2.5;
 const MAX_POINTS_PER_TAP = 96;
 const LOCAL_RADIUS = 0.35;
@@ -66,7 +66,7 @@ export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints }) {
       (projected.x - ndc.x) * Math.max(1, aspect),
       (projected.y - ndc.y) * Math.max(1, 1 / aspect),
     ) / 2;
-    if (screenDistance <= 0.18) nearby.push({ p, screenDistance });
+    if (screenDistance <= 0.22) nearby.push({ p, screenDistance });
   }
 
   const sample = nearby.sort((a, b) => a.screenDistance - b.screenDistance)
@@ -76,14 +76,14 @@ export function findSurfaceAtTap({ x, y, aspect, camera, worldPoints }) {
   const offset = new Vector3();
   for (const seed of sample) {
     const band = sample.filter((p) => Math.abs(p.y - seed.y) <= HEIGHT_TOLERANCE);
-    if (band.length < MIN_POINTS) continue;
+    if (band.length < MIN_SURFACE_POINTS) continue;
     const height = band[Math.floor(band.length / 2)].y;
     const distance = (height - ray.origin.y) / ray.direction.y;
     if (distance < 0.15 || distance > MAX_RANGE) continue;
     const position = ray.at(distance, new Vector3());
     const support = band.filter((p) =>
       Math.abs(p.y - height) <= HEIGHT_TOLERANCE && distanceSquared(p, position) <= LOCAL_RADIUS ** 2);
-    if (support.length < MIN_POINTS || !coversPosition(support, position)) continue;
+    if (support.length < MIN_SURFACE_POINTS || !coversPosition(support, position)) continue;
     candidateHeights.push(height);
     if (!best || support.length > best.count) best = { position, distance, count: support.length };
   }

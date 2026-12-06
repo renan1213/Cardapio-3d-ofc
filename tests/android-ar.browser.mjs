@@ -140,6 +140,54 @@ async function captureFixture(deny = false) {
   };
 }
 
+function renderingFixture() {
+  window.__tracking = 'INITIALIZING';
+  navigator.mediaDevices.getUserMedia = async () => {
+    const source = document.createElement('canvas');
+    source.width = 960;
+    source.height = 720;
+    const ctx = source.getContext('2d');
+    ctx.fillStyle = '#00b500';
+    ctx.fillRect(0, 0, source.width, source.height);
+    const stream = source.captureStream(30);
+    const interval = setInterval(() => {
+      if (stream.getVideoTracks()[0].readyState === 'ended') clearInterval(interval);
+      else ctx.fillRect(0, 0, source.width, source.height);
+    }, 33);
+    return stream;
+  };
+  window.addEventListener('xrloaded', () => {
+    const addModules = window.XR8.addCameraPipelineModules.bind(window.XR8);
+    window.XR8.addCameraPipelineModules = (modules) => {
+      const session = modules.find(({ name }) => name === 'cardapio-android-ar');
+      const onUpdate = session.onUpdate;
+      const t = window.THREE;
+      const camera = new t.PerspectiveCamera(55, 390 / 844, 0.01, 15);
+      camera.position.set(0, 1.35, 0.55);
+      camera.lookAt(0, 0.78, 0);
+      const points = [-0.055, 0, 0.055].flatMap((x, i) =>
+        [-0.055, 0, 0.055].map((z, j) => ({ id: i * 3 + j, position: { x, y: 0.78, z } })));
+      session.onUpdate = (args) => {
+        const sceneCamera = window.XR8.Threejs.xrScene().camera;
+        sceneCamera.position.copy(camera.position);
+        sceneCamera.quaternion.copy(camera.quaternion);
+        sceneCamera.projectionMatrix.copy(camera.projectionMatrix);
+        sceneCamera.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+        const normal = window.__tracking === 'NORMAL';
+        const batch = Math.floor(performance.now() / 220) % 3;
+        onUpdate({ ...args, processCpuResult: { reality: {
+          position: camera.position,
+          intrinsics: camera.projectionMatrix.elements,
+          trackingStatus: normal ? 'NORMAL' : 'LIMITED',
+          trackingReason: normal ? 'UNSPECIFIED' : window.__tracking,
+          worldPoints: normal ? points.slice(batch * 3, batch * 3 + 3) : [],
+        } } });
+      };
+      addModules(modules);
+    };
+  }, { once: true });
+}
+
 try {
   // Binário oficial, câmera virtual do navegador, GLB e ciclo de vida reais do app.
   {
@@ -180,6 +228,60 @@ try {
     check('Motor e módulo SLAM vieram da origem do cardápio', ['xr.js', 'xr-slam.js'].every((file) =>
       requests.includes('/external/8thwall/1.0.0/' + file)));
     check('Android com o binário oficial sem erros JavaScript', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // Mesmo GLB e renderer oficiais, com lotes pequenos de pontos e cor de fundo controlados.
+  {
+    const { page, context, errors } = await newPage(ANDROID_UA, {
+      content: `(${captureFixture})(); (${renderingFixture})();`,
+    });
+    const camera = page.locator('.android-ar__camera');
+    const hint = page.locator('.android-ar__status');
+    await page.locator(cardAr).tap();
+    await state(page, 'scanning');
+    await camera.tap();
+    check('Em calibração, o app orienta o movimento em vez de posicionar sem rastreamento',
+      /Aproxime e afaste/.test(await hint.textContent()));
+    await page.evaluate(() => { window.__tracking = 'NOT_ENOUGH_TEXTURE'; });
+    await page.waitForFunction(() => document.querySelector('.android-ar__status').textContent.includes('guardanapo'));
+    check('O motivo do rastreamento limitado atualiza a orientação', /com textura/.test(await hint.textContent()));
+
+    await page.evaluate(() => { window.__tracking = 'NORMAL'; });
+    await state(page, 'ready');
+    await camera.tap();
+    await state(page, 'placed');
+    const burgerRendered = await page.evaluate(async () => {
+      const name = 'test-burger-render';
+      const gl = window.XR8.Threejs.xrScene().renderer.getContext();
+      const width = 60;
+      const height = 100;
+      const pixels = new Uint8Array(width * height * 4);
+      let timer;
+      try {
+        return await new Promise((resolve) => {
+          timer = setTimeout(() => resolve(false), 8000);
+          window.XR8.addCameraPipelineModule({
+            name,
+            onRender() {
+              gl.readPixels(Math.floor(gl.drawingBufferWidth / 2) - 30,
+                Math.floor(gl.drawingBufferHeight / 2), width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+              let burgerPixels = 0;
+              for (let i = 0; i < pixels.length; i += 4) {
+                if (pixels[i + 3] > 0 && pixels[i] > pixels[i + 1] + 20) burgerPixels++;
+              }
+              if (burgerPixels > 100) resolve(true);
+            },
+          });
+        });
+      } finally {
+        clearTimeout(timer);
+        window.XR8.removeCameraPipelineModule(name);
+      }
+    });
+    check('Pontos de quadros diferentes sustentam o toque e o GLB aparece no WebGL', burgerRendered);
+    await exit(page);
+    check('Fluxo com GLB renderizado sem erros JavaScript', errors.length === 0, errors.join(' | '));
     await context.close();
   }
 
@@ -263,12 +365,16 @@ try {
     });
     const arCamera = page.locator('.android-ar__camera');
     await page.locator(cardAr).tap();
-    await state(page, 'ready');
+    await state(page, 'mapping');
     await arCamera.tap();
-    await state(page, 'no-surface');
+    await state(page, 'mapping');
     check('Toque sem pontos de apoio mantém modelo invisível', await page.evaluate(() => !window.__fixture.inspect().visible));
 
     await page.evaluate(() => { window.__fixture.phase = 'surface'; });
+    await state(page, 'ready');
+    await arCamera.tap({ position: { x: 20, y: 250 } });
+    await state(page, 'no-surface');
+    check('Um toque fora da área medida informa a falta de apoio', await page.evaluate(() => !window.__fixture.inspect().visible));
     await arCamera.tap();
     await state(page, 'placed');
     const anchor = await page.evaluate(() => window.__fixture.inspect());

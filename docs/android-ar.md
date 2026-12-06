@@ -4,8 +4,8 @@
 
 ## Posicionamento e recuperação
 
-1. O XR Engine inicia o SLAM em escala absoluta, em metros. A pose e a matriz de projeção entregues pelo motor alinham a cena Three.js à imagem da câmera.
-2. O toque define um raio a partir da projeção da câmera. O cardápio estima a altura de uma região horizontal usando pontos 3D do SLAM próximos ao toque. A interseção precisa ficar dentro de uma área sustentada por ao menos seis pontos, sem indícios concorrentes de apoio ou de um ponto à frente.
+1. O XR Engine inicia o SLAM em escala absoluta, em metros. Para calibrar, a orientação pede que o cliente aproxime e afaste o celular devagar, com a câmera voltada para a mesa. A pose e a matriz de projeção do motor alinham a cena Three.js à imagem da câmera.
+2. Com rastreamento normal, o toque define um raio a partir da projeção da câmera. O cardápio estima a altura de uma região horizontal com pontos 3D próximos ao toque, reunidos a partir de quadros recentes do SLAM. A interseção precisa ficar dentro de uma área sustentada por ao menos seis pontos, sem indícios concorrentes de apoio ou de um ponto à frente.
 3. O produto conserva sua escala e a transformação no mapa local da sessão. A orientação inicial fica voltada para o cliente. Depois do primeiro posicionamento, novos toques não movem o produto.
 4. Com rastreamento limitado, o produto fica oculto. Ele reaparece na mesma transformação quando o motor volta ao rastreamento normal e pelo menos três pontos com os mesmos IDs mantêm coordenadas próximas no mapa. Quando isso não acontece, o aviso orienta a apontar novamente para a região original. Sair e abrir de novo inicia um mapa novo.
 
@@ -32,5 +32,5 @@ A distribuição mantém o aviso de autoria, o copyright e a licença originais 
 ## Testes
 
 - `npm test` valida a integração, a geometria do posicionamento, os arquivos oficiais servidos e os hashes do fluxo Quick Look.
-- `npm run build && npm run test:android:browser` cobre a experiência no Chromium com câmera virtual de teste, o carregamento do GLB real, o encerramento da câmera e a configuração do Quick Look. Os testes de posicionamento e recuperação usam poses e pontos de teste. O script usa Playwright quando disponível.
+- `npm run build && npm run test:android:browser` cobre a experiência no Chromium com câmera virtual de teste, o carregamento e o desenho do GLB real, o encerramento da câmera e a configuração do Quick Look. Os testes de posicionamento e recuperação usam poses e pontos de teste. O script usa Playwright quando disponível.
 - O [roteiro de teste em celular](teste-em-celular.md) cobre a câmera física, o SLAM e o Quick Look nativo.
