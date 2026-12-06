@@ -12,11 +12,9 @@ A calibração usa os quatro cantos da matriz ativa, não os 10 cm externos do c
 
 ## Experiência no Android
 
-O cliente abre **Ver na minha mesa** e enquadra o QR com o cartão apoiado na mesa. O leitor do navegador ou o jsQR usa a imagem renderizada pela câmera traseira. Os quatro cantos, os parâmetros ópticos e a pose da câmera desse mesmo quadro determinam o centro e a orientação do cartão no espaço. O centro do pão fica sobre o QR e a base do prato se apoia no plano do cartão.
+Ao abrir **Ver na minha mesa**, deslize o telefone lentamente para um lado, mostrando detalhes da mesa e do ambiente. Quando o 8th Wall confirmar que está medindo o deslocamento, enquadre o cartão deitado. A primeira leitura válida dos quatro cantos grava a posição e a orientação do prato nas coordenadas do ambiente. A captura guarda a pose e a projeção da câmera daquele quadro, mesmo se o telefone se mover durante a leitura.
 
-A primeira leitura válida posiciona o prato diretamente na altura da mesa assim que o modelo carrega. O leitor captura a imagem antes do desenho do prato e registra a posição do telefone naquele quadro.
-
-A cada quadro, o 8th Wall atualiza a perspectiva conforme o telefone se move. Enquanto o QR está visível, as leituras corrigem gradualmente a referência da mesa. Pequenas variações dos cantos são ignoradas, e um desvio grande precisa aparecer em duas leituras próximas para ser aceito. Se o cartão sair do enquadramento, o rastreamento do ambiente continua usando a referência da mesa. Se o aparelho perder a localização, o QR visível ainda fornece a perspectiva. Sem uma referência recente ou rastreamento utilizável, o prato fica oculto até a recuperação. O prato tem 23,98 cm de largura. Reflexos, pouca luz e superfícies sem textura podem afetar a precisão.
+O leitor do QR é desligado assim que a posição é salva. O prato tem 23,98 cm de largura e mantém a mesma transformação durante a sessão. Pode cobrir ou retirar o cartão e caminhar ao redor. Se o telefone perder o mapa, o prato fica temporariamente oculto. Mostre novamente a região da mesa para o motor recuperar a localização e exibir a mesma âncora. Luz e detalhes visíveis no ambiente ajudam o rastreamento.
 
 A Vercel serve o motor e a licença da Niantic Spatial na mesma origem. A licença permite distribuição comercial nos termos do XR Engine License Agreement e exige preservar os avisos de autoria e as condições de distribuição. O fluxo Android exige HTTPS e navegador compatível com o XR8, sensores, WebAssembly SIMD e WebGL. O rastreamento ocorre no aparelho, sem ARCore nem Google Play Services para RA.
 

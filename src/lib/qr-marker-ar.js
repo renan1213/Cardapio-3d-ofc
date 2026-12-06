@@ -96,7 +96,7 @@ export function openQrMarkerAr({ product, glbUrl, trigger, onUnavailable }) {
   document.body.append(dialog);
   dialog.showModal();
   document.body.classList.add('qr-ar-open');
-  update('searching', 'Aponte para o QR Code da mesa...');
+  update('mapping', 'Preparando a câmera…');
 
   import('./qr-marker-ar-session.js')
     .then(({ startQrMarkerAr }) => {

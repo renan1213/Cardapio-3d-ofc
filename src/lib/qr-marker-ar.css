@@ -66,7 +66,7 @@
   box-shadow: 0 8px 28px rgb(0 0 0 / 24%);
 }
 
-.qr-ar:is([data-ar-state="found"], [data-ar-state="anchored"]) .qr-ar__status {
+.qr-ar:is([data-ar-state="mapping"], [data-ar-state="loading"], [data-ar-state="recovering"], [data-ar-state="anchored"]) .qr-ar__status {
   border-color: rgb(232 107 44 / 72%);
   color: #ffd3bd;
 }
@@ -148,4 +148,4 @@
   .qr-ar__guide::after { animation: none; }
 }
 
-.qr-ar:is([data-ar-state="found"], [data-ar-state="anchored"]) :is(.qr-ar__guide, .qr-ar__bottom) { display: none; }
+.qr-ar:is([data-ar-state="mapping"], [data-ar-state="loading"], [data-ar-state="recovering"], [data-ar-state="anchored"]) :is(.qr-ar__guide, .qr-ar__bottom) { display: none; }

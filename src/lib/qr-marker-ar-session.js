@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { takeModel, disposeModel } from './model-assets.js';
 import { addModelLighting, createContactShadow } from './model-lighting.js';
-import { estimateMarkerPose, isMenuMarkerValue } from './qr-marker-pose.js';
+import { isMenuMarkerValue } from './qr-marker-pose.js';
 import { measureQrTable } from './qr-table-placement.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
-import { QrTableReference, QR_CAMERA_GRACE_MS } from './qr-camera-reference.js';
+import { QrWorldTracking } from './qr-world-tracking.js';
 
 async function createReader() {
   let native;
@@ -51,21 +51,10 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   const anchor = new THREE.Group();
   anchor.visible = false;
   let shadow;
-  // The table is the scene origin. Only the camera is registered to this frame.
-  const rawCamera = new THREE.Matrix4();
-  const stableCamera = new THREE.Matrix4();
-  const mapTable = new QrTableReference();
-  const opticalTable = new QrTableReference();
-  const unitScale = new THREE.Vector3(1, 1, 1);
-  const rawRotation = new THREE.Quaternion();
-  const currentRaw = new THREE.Matrix4();
-  const renderedCamera = new THREE.Matrix4();
-  const mapFromStart = new THREE.Matrix4();
+  const worldTracking = new QrWorldTracking();
   let xr, camera, renderer, stream, asset, read, lighting, previousThree;
-  let installed = false, placed = false, mapped = false, tracking = false, hasPose = false;
-  let scanning = false, nextScan = 0;
-  let cameraFrame = false, observable = false, lastSeen = -Infinity;
-  let opticalOnly = false, referenceEpoch = 0;
+  let installed = false, placed = false, tracking = false;
+  let scanning = false, nextScan = 0, cameraFrame = false;
   let observer;
 
   function cleanup() {
@@ -99,70 +88,44 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
     cleanup();
   }
 
-  const activeTable = () => opticalOnly ? opticalTable : mapTable;
-  const canShow = () => activeTable().ready &&
-    (tracking || (!mapped && observable) || performance.now() - lastSeen <= QR_CAMERA_GRACE_MS);
-
-  function showPlate() {
-    if (!placed) return;
-    if (!asset) return update('loading', 'QR reconhecido. Carregando o hambúrguer…');
-    anchor.visible = canShow();
-    if (!anchor.visible) return update('recovering', 'Enquadre o cartão para retomar o prato no mesmo lugar.');
-    update(mapped ? 'anchored' : 'found', 'Prato na mesa.');
-  }
-
-  function applyCamera(now) {
-    if (!placed || !canShow()) return;
-    renderedCamera.copy(activeTable().sample(now)).invert();
-    if (!opticalOnly) renderedCamera.multiply(stableCamera);
-    renderedCamera.decompose(camera.position, camera.quaternion, camera.scale);
-    camera.updateMatrixWorld();
+  function showPlacement() {
+    anchor.visible = placed && Boolean(asset) && tracking;
+    if (!placed) {
+      if (tracking) update('searching', 'Enquadre o QR do cartão deitado na mesa.');
+      else update('mapping', 'Deslize o celular devagar para o lado, mostrando a mesa e os objetos ao redor.');
+    } else if (!tracking) {
+      update('recovering', 'Mostre a mesa e os objetos ao redor para recuperar a posição do prato.');
+    } else if (!asset) {
+      update('loading', 'Posição salva. Carregando o prato…');
+    } else {
+      update('anchored', 'Prato fixado na mesa. Pode tirar o QR do enquadramento.');
+    }
   }
 
   async function scan() {
-    const capturedAt = performance.now();
-    const view = rawCamera.clone();
-    const stableFromMap = mapFromStart.clone().invert();
+    // The image, projection and world pose must all come from the capture frame,
+    // even if the phone moves or tracking pauses while the decoder is running.
+    camera.updateMatrixWorld();
+    const view = camera.matrixWorld.clone();
     const projection = camera.projectionMatrix.clone();
-    const mappedAtCapture = tracking;
-    const epoch = referenceEpoch;
     scanning = true;
     try {
       const code = await read(canvas);
-      if (lifetime.signal.aborted || epoch !== referenceEpoch) return;
-      if (!code || !isMenuMarkerValue(code.value)) {
-        activeTable().pending = null;
-        if (code && !placed) update('wrong', 'Aponte para o QR deste cardápio.');
+      if (!code || lifetime.signal.aborted) return;
+      if (!isMenuMarkerValue(code.value)) {
+        if (tracking) update('wrong', 'Aponte para o QR deste cardápio.');
         return;
       }
-      const measured = new THREE.Matrix4();
-      const table = mappedAtCapture && measureQrTable(code, view, projection);
-      if (table) {
-        measured.makeRotationY(table.heading).setPosition(table.position);
-      } else {
-        if (mappedAtCapture && placed) return;
-        const e = projection.elements;
-        const { width, height } = code;
-        const pose = estimateMarkerPose({ ...code, intrinsics: {
-          fx: e[0] * width / 2, fy: e[5] * height / 2,
-          cx: (1 - e[8]) * width / 2, cy: (1 + e[9]) * height / 2,
-        } });
-        if (!pose) return;
-        const cv = ([x, y, z]) => new THREE.Vector3(x, -y, -z);
-        measured.makeBasis(cv(pose.r1), cv(pose.r3), cv(pose.r2).negate())
-          .setPosition(cv(pose.positionCv)).premultiply(view);
+      const table = measureQrTable(code, view, projection);
+      if (!table) {
+        if (tracking) update('searching', 'Aproxime o celular e enquadre os quatro cantos do cartão deitado na mesa.');
+        return;
       }
-      if (opticalOnly) {
-        if (performance.now() - capturedAt > QR_CAMERA_GRACE_MS) return;
-        measured.premultiply(view.invert());
-      } else {
-        measured.premultiply(stableFromMap);
-      }
-      if (!activeTable().observe(measured, capturedAt)) return;
+      anchor.position.copy(table.position);
+      anchor.rotation.set(0, table.heading, 0);
       placed = true;
-      lastSeen = capturedAt;
-      applyCamera(performance.now());
-      showPlate();
+      read = null;
+      showPlacement();
     } finally { scanning = false; }
   }
 
@@ -194,10 +157,8 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
         // O leitor recebe somente a câmera, antes de o prato cobrir o QR no canvas.
         name: 'cardapio-qr-reader',
         onRender: () => {
-          // The Three.js startup camera has a placeholder origin and projection.
-          // Pair the first QR image with intrinsics and a pose from XR8 itself.
-          if (!hasPose || !cameraFrame || scanning || performance.now() < nextScan) return;
-          nextScan = performance.now() + (tracking && placed ? 200 : 90);
+          if (placed || !tracking || !cameraFrame || scanning || performance.now() < nextScan) return;
+          nextScan = performance.now() + 90;
           void scan().catch(fail);
         },
       },
@@ -223,53 +184,17 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
           renderer.toneMapping = THREE.NeutralToneMapping;
           lighting = addModelLighting(scene.scene);
           scene.scene.add(anchor);
-          update('searching', 'Enquadre o QR do cartão sobre a mesa.');
+          showPlacement();
         },
         onUpdate: ({ frameStartResult, processCpuResult }) => {
           if (!camera) return;
           cameraFrame = Boolean(frameStartResult?.cameraTexture && frameStartResult.textureWidth > 1);
           const reality = processCpuResult?.reality;
-          const p = reality?.position;
-          const q = reality?.rotation;
-          const valid = reality?.intrinsics && p && q &&
-            Number.isFinite(p.x + p.y + p.z + q.x + q.y + q.z + q.w) &&
-            reality.trackingStatus !== 'NOT_AVAILABLE';
-          const relocating = ['RELOCALIZING', 'INITIALIZING'].includes(reality?.trackingReason);
-          observable = Boolean(valid && !relocating && !['TOO_MUCH_MOTION', 'NOT_ENOUGH_TEXTURE'].includes(reality.trackingReason));
-          const reliable = observable && reality.trackingStatus === 'NORMAL';
-          if (valid && (!mapped || reliable)) {
-            // Read the XR8 pose itself. The scene camera already contains the QR
-            // correction from the previous frame and must never feed back into it.
-            rawRotation.set(q.x, q.y, q.z, q.w).normalize();
-            const current = currentRaw.compose(p, rawRotation, unitScale);
-            if (!mapped && reliable && hasPose) {
-              const previous = new THREE.Vector3().setFromMatrixPosition(rawCamera);
-              const facing = new THREE.Quaternion().setFromRotationMatrix(rawCamera);
-              if (previous.distanceTo(p) > 0.18 || facing.angleTo(rawRotation) > Math.PI / 8) {
-                mapFromStart.premultiply(current.clone().multiply(rawCamera.clone().invert()));
-              }
-            }
-            rawCamera.copy(current);
-            hasPose = true;
+          const located = worldTracking.update(reality);
+          if (located !== tracking) {
+            tracking = located;
+            showPlacement();
           }
-          tracking = reliable;
-          const firstMap = !mapped && reliable;
-          mapped ||= reliable;
-          stableCamera.copy(mapFromStart).invert().multiply(rawCamera);
-          const nextOpticalOnly = mapped && !reliable;
-          const now = performance.now();
-          if (nextOpticalOnly !== opticalOnly) {
-            opticalOnly = nextOpticalOnly;
-            referenceEpoch++;
-            if (opticalOnly) opticalTable.ready = false;
-            if (anchor.visible) {
-              const table = renderedCamera.clone().invert();
-              if (!opticalOnly) table.premultiply(stableCamera);
-              activeTable().startFrom(table, now, !opticalOnly);
-            }
-          }
-          applyCamera(now);
-          if (placed && asset && (anchor.visible !== canShow() || firstMap)) showPlate();
           lighting?.(reality?.lighting?.exposure);
         },
       },
@@ -291,7 +216,7 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
       shadow.position.set(center.x, 0.0002, center.z);
       anchor.add(shadow);
     }
-    showPlate();
+    if (placed) showPlacement();
   }).catch(error => fail(new Error('Não foi possível carregar o modelo 3D. Confira a conexão e tente novamente.', { cause: error })));
   void boot().catch(fail);
   return cleanup;
