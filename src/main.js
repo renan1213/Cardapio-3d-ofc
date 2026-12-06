@@ -297,7 +297,7 @@ function renderMenu() {
   markLoadedImages(menuBody);
   if (android) {
     const button = $('[data-qr-marker-ar]', menuBody);
-    const product = list.find((item) => item.id === button?.dataset.androidAr);
+    const product = list.find((item) => item.id === button?.dataset.qrMarkerAr);
     preloadVisibleQrMarkerAr(button, product && modelConfig(product).glb);
   }
 }
@@ -448,7 +448,7 @@ document.addEventListener('click', (event) => {
 
   const androidButton = android ? event.target.closest('[data-qr-marker-ar]') : null;
   if (androidButton) {
-    const product = items.find((entry) => entry.id === androidButton.dataset.androidAr);
+    const product = items.find((entry) => entry.id === androidButton.dataset.qrMarkerAr);
     if (hasModel(product)) openQrMarkerAr({ product, glbUrl: modelConfig(product).glb, trigger: androidButton, onUnavailable: toast });
     return;
   }

@@ -43,34 +43,16 @@ function solveLinearSystem(matrix, vector) {
   return rows.map((row) => row[n]);
 }
 
-function norm3(v) {
-  return Math.hypot(v[0], v[1], v[2]);
-}
-
-function dot2(a, b) {
-  return a[0] * b[0] + a[1] * b[1];
-}
-
-function dot3(a, b) {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-function scale3(v, k) {
-  return [v[0] * k, v[1] * k, v[2] * k];
-}
-
-function subtract3(a, b) {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
-
-function cross3(a, b) {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
-
+const norm3 = (v) => Math.hypot(v[0], v[1], v[2]);
+const dot2 = (a, b) => a[0] * b[0] + a[1] * b[1];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const scale3 = (v, k) => v.map((value) => value * k);
+const subtract3 = (a, b) => a.map((value, index) => value - b[index]);
+const cross3 = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
 function normalize3(v) {
   const length = norm3(v);
   return length > 1e-10 ? scale3(v, 1 / length) : null;
@@ -91,6 +73,15 @@ function edgeLengths(points) {
     const next = points[(index + 1) % points.length];
     return Math.hypot(next.x - point.x, next.y - point.y);
   });
+}
+
+function isConvexQuad(points) {
+  const signs = points.map((point, index) => {
+    const a = points[(index + 1) % 4];
+    const b = points[(index + 2) % 4];
+    return (a.x - point.x) * (b.y - a.y) - (a.y - point.y) * (b.x - a.x);
+  });
+  return signs.every((value) => value > 0) || signs.every((value) => value < 0);
 }
 
 function focalFromHomography(h, width, height) {
@@ -115,12 +106,19 @@ function focalFromHomography(h, width, height) {
   if (!valid.length) return fallback;
   if (valid.length === 1) return valid[0];
   const ratio = Math.max(...valid) / Math.min(...valid);
-  if (ratio > 1.5) return valid.reduce((best, value) =>
-    Math.abs(value - fallback) < Math.abs(best - fallback) ? value : best
-  );
+  if (ratio > 1.5) {
+    return valid.reduce((best, value) =>
+      Math.abs(value - fallback) < Math.abs(best - fallback) ? value : best
+    );
+  }
   return Math.sqrt(valid[0] * valid[1]);
 }
 
+/**
+ * Decomposes the QR plane homography into camera-space position and axes.
+ * Camera coordinates follow the computer-vision convention: +X right,
+ * +Y down, +Z forward. Input corners must be TL, TR, BR, BL.
+ */
 export function estimateMarkerPose({
   corners,
   width,
@@ -132,11 +130,9 @@ export function estimateMarkerPose({
       corners.some((point) => !Number.isFinite(point?.x) || !Number.isFinite(point?.y))) return null;
 
   const edges = edgeLengths(corners);
-  if (Math.min(...edges) < 24 || polygonArea(corners) < 650) return null;
+  if (Math.min(...edges) < 24 || polygonArea(corners) < 650 || !isConvexQuad(corners)) return null;
 
   const half = markerSizeM / 2;
-  // jsQR returns logical QR corners in this order: top-left, top-right,
-  // bottom-right, bottom-left. Marker +Y points toward the printed top edge.
   const object = [
     [-half, half],
     [half, half],
@@ -153,6 +149,7 @@ export function estimateMarkerPose({
     matrix.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
     vector.push(v);
   }
+
   const solved = solveLinearSystem(matrix, vector);
   if (!solved) return null;
   const h = [...solved, 1];
@@ -167,14 +164,17 @@ export function estimateMarkerPose({
   if (denominator < 1e-10) return null;
   const factor = 2 / denominator;
 
-  let r1 = normalize3(scale3(b1, factor));
+  const r1 = normalize3(scale3(b1, factor));
   let r2 = scale3(b2, factor);
   const translation = scale3(b3, factor);
-  if (!r1 || !translation || translation[2] <= 0) return null;
+  if (!r1 || translation[2] <= 0) return null;
   r2 = normalize3(subtract3(r2, scale3(r1, dot3(r1, r2))));
   if (!r2) return null;
   const r3 = normalize3(cross3(r1, r2));
-  if (!r3) return null;
+  if (!r3 || r3[2] > 0.08) return null;
+
+  const depths = object.map(([x, y]) => r1[2] * x + r2[2] * y + translation[2]);
+  if (depths.some((depth) => !Number.isFinite(depth) || depth <= 0.05)) return null;
 
   const reprojection = object.map(([x, y]) => {
     const denominatorZ = h[6] * x + h[7] * y + 1;

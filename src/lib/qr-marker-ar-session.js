@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import jsQR from 'jsqr';
 import { takeModel, disposeModel } from './model-assets.js';
 import { createContactShadow } from './model-lighting.js';
 import {
@@ -61,15 +60,13 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
   let shadow;
   let raf = 0;
   let resizeObserver;
-  let scanCanvas;
-  let scanContext;
-  let scanWidth = 0;
-  let scanHeight = 0;
+  let detector;
+  let scanInFlight = false;
   let lastScanAt = 0;
   let lastMarkerAt = 0;
   let markerVisible = false;
   let wrongQrAt = 0;
-  let lastSearchingAt = 0;
+  let lastSearchMessageAt = 0;
   let firstPose = true;
   let cameraReady = false;
   let focalLengthSmoothed = 0;
@@ -170,82 +167,30 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
   }
 
   function prepareScanCanvas() {
-    const width = video.videoWidth;
-    const height = video.videoHeight;
-    if (!width || !height) throw new Error('A câmera não forneceu uma imagem válida.');
-    const scale = Math.min(1, SCAN_MAX_WIDTH / width);
-    scanWidth = Math.max(1, Math.round(width * scale));
-    scanHeight = Math.max(1, Math.round(height * scale));
-    scanCanvas = document.createElement('canvas');
-    scanCanvas.width = scanWidth;
-    scanCanvas.height = scanHeight;
-    scanContext = scanCanvas.getContext('2d', { willReadFrequently: true });
-    if (!scanContext) throw new Error('Não foi possível preparar a leitura do QR Code.');
-  }
-
-  function setCameraProjection(focalLengthPx) {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const fov = cameraFovForViewport(video, canvas, focalLengthPx);
-    if (!fov || !Number.isFinite(fov)) return;
-    camera.aspect = rect.width / rect.height;
-    camera.fov = THREE.MathUtils.clamp(fov, CAMERA_FOV_MIN, CAMERA_FOV_MAX);
-    camera.updateProjectionMatrix();
-  }
-
-  function applyPose(pose, now) {
-    markerTransform(pose, offsetMeters, targetPosition, targetQuaternion);
-    if (!modelRoot) return;
-
-    if (focalLengthSmoothed === 0 || firstPose) focalLengthSmoothed = pose.focalLengthPx;
-    else focalLengthSmoothed = THREE.MathUtils.lerp(focalLengthSmoothed, pose.focalLengthPx, 0.28);
-    setCameraProjection(focalLengthSmoothed);
-
-    if (firstPose || !markerVisible) {
-      modelRoot.position.copy(targetPosition);
-      modelRoot.quaternion.copy(targetQuaternion);
-      firstPose = false;
-    } else {
-      modelRoot.position.lerp(targetPosition, 0.58);
-      modelRoot.quaternion.slerp(targetQuaternion, 0.58);
+    if (!('BarcodeDetector' in window)) {
+      throw new Error('Este Chrome não oferece leitura de QR pela câmera. Atualize o Chrome e tente novamente.');
     }
-    modelRoot.visible = true;
-    markerVisible = true;
-    lastMarkerAt = now;
-    update('found', 'QR encontrado! Hambúrguer posicionado ao lado do cartão. Mantenha o código visível ao movimentar o celular.');
+    detector = new window.BarcodeDetector({ formats: ['qr_code'] });
   }
-
-  function handleScan(now) {
-    if (!cameraReady || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+  async function handleScan(now) {
+    if (!cameraReady || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || scanInFlight) return;
     if (now - lastScanAt < SCAN_INTERVAL_MS) return;
     lastScanAt = now;
-
+    scanInFlight = true;
     try {
-      scanContext.drawImage(video, 0, 0, scanWidth, scanHeight);
-      const pixels = scanContext.getImageData(0, 0, scanWidth, scanHeight);
-      const code = jsQR(pixels.data, scanWidth, scanHeight, { inversionAttempts: 'dontInvert' });
+      const barcodes = await detector.detect(video);
+      if (disposed) return;
+      const code = barcodes.find((item) => item.format === 'qr_code');
       if (code) {
-        if (!isMenuMarkerValue(code.data)) {
+        if (!isMenuMarkerValue(code.rawValue)) {
           if (modelRoot) modelRoot.visible = false;
           markerVisible = false;
           wrongQrAt = now;
           update('wrong', 'QR diferente detectado. Aponte para o QR Code deste cardápio.');
           return;
         }
-        const location = code.location;
-        const sx = video.videoWidth / scanWidth;
-        const sy = video.videoHeight / scanHeight;
-        const corners = [
-          location.topLeftCorner,
-          location.topRightCorner,
-          location.bottomRightCorner,
-          location.bottomLeftCorner,
-        ].map((point) => ({ x: point.x * sx, y: point.y * sy }));
-        const pose = estimateMarkerPose({
-          corners,
-          width: video.videoWidth,
-          height: video.videoHeight,
-        });
+        const corners = (code.cornerPoints || []).map((point) => ({ x: point.x, y: point.y }));
+        const pose = estimateMarkerPose({ corners, width: video.videoWidth, height: video.videoHeight });
         if (pose) {
           applyPose(pose, now);
           return;
@@ -254,6 +199,8 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
       }
     } catch (error) {
       console.warn('[Cardapio QR AR] Falha ao analisar quadro da câmera:', error);
+    } finally {
+      scanInFlight = false;
     }
 
     if (markerVisible && now - lastMarkerAt > LOST_GRACE_MS) {
@@ -261,77 +208,9 @@ export function startQrMarkerAr({ video, canvas, glbUrl, burgerWidthCm, signal, 
       firstPose = true;
       if (modelRoot) modelRoot.visible = false;
       update('lost', 'QR saiu da câmera. Aponte novamente para o cartão para continuar vendo o hambúrguer.');
-    } else if (!markerVisible && now - wrongQrAt > 1800 && now - lastSearchingAt > 2200) {
-      lastSearchingAt = now;
+    } else if (!markerVisible && now - wrongQrAt > 1800 && now - lastSearchMessageAt > 2200) {
+      lastSearchMessageAt = now;
       update('searching', 'Procurando QR Code da mesa... Mantenha o código inteiro visível.');
     }
   }
 
-  function renderFrame(now) {
-    if (disposed) return;
-    raf = requestAnimationFrame(renderFrame);
-    handleScan(now);
-    if (renderer && scene && camera) renderer.render(scene, camera);
-  }
-
-  async function boot() {
-    if (disposed) return;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Este navegador não oferece acesso à câmera. Abra o cardápio no Chrome atualizado.');
-    }
-    update('searching', 'Solicitando acesso à câmera traseira...');
-    const cameraPromise = navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: { ideal: 'environment' },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-        frameRate: { ideal: 30, max: 30 },
-      },
-    });
-    const modelPromise = takeModel(glbUrl, localSignal);
-    const [cameraStream, asset] = await Promise.all([cameraPromise, modelPromise]);
-    if (disposed) {
-      cameraStream.getTracks().forEach((track) => track.stop());
-      disposeModel(asset);
-      return;
-    }
-    stream = cameraStream;
-    const track = stream.getVideoTracks()[0];
-    const settings = track?.getSettings?.() || {};
-    if (settings.facingMode === 'user') {
-      stream.getTracks().forEach((item) => item.stop());
-      stream = null;
-      disposeModel(asset);
-      throw new Error('Não foi possível selecionar a câmera traseira deste aparelho.');
-    }
-    track?.addEventListener('ended', () => {
-      if (!disposed) fail('A câmera foi encerrada pelo aparelho. Feche a experiência e tente novamente.');
-    }, { once: true });
-
-    video.srcObject = stream;
-    video.muted = true;
-    video.playsInline = true;
-    await video.play();
-    if (disposed) {
-      disposeModel(asset);
-      return;
-    }
-    setupRenderer();
-    prepareScanCanvas();
-    attachBurger(asset);
-    cameraReady = true;
-    update('searching', 'Aponte para o QR Code da mesa...');
-    raf = requestAnimationFrame(renderFrame);
-  }
-
-  boot().catch((error) => {
-    if (disposed) return;
-    const message = ['NotAllowedError', 'NotFoundError', 'NotReadableError', 'OverconstrainedError', 'SecurityError']
-      .includes(error?.name) ? messageForCameraError(error)
-      : (error?.message || 'Não foi possível iniciar a realidade aumentada.');
-    fail(message);
-  });
-
-  return cleanup;
-}

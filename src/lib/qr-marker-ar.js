@@ -6,7 +6,9 @@ let active = false;
 let preloadObserver;
 
 export function qrArButtonHtml(product) {
-  return `<button class="btn btn--primary btn--block ar-link" type="button" data-qr-marker-ar="${esc(product.id)}">${ICONS.ar}<span>Ver na minha mesa</span><span class="sr-only">: ${esc(product.name)} usando o QR Code da mesa</span></button>`;
+  return '<button class="btn btn--primary btn--block ar-link" type="button" data-qr-marker-ar="' +
+    esc(product.id) + '">' + ICONS.ar + '<span>Ver na minha mesa</span><span class="sr-only">: ' +
+    esc(product.name) + ' usando o QR Code da mesa</span></button>';
 }
 
 export function preloadQrMarkerModel(glbUrl) {
@@ -18,7 +20,7 @@ export function preloadQrMarkerModel(glbUrl) {
 
 export function preloadVisibleQrMarkerAr(button, glbUrl) {
   preloadObserver?.disconnect();
-  if (!button || !window.IntersectionObserver) return;
+  if (!button || !glbUrl || !window.IntersectionObserver) return;
   const observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
     observer.disconnect();
@@ -41,19 +43,19 @@ export function openQrMarkerAr({ product, glbUrl, trigger, onUnavailable }) {
   }
 
   dialog.className = 'qr-ar';
-  dialog.setAttribute('aria-label', `${product.name} em realidade aumentada`);
+  dialog.setAttribute('aria-label', product.name + ' em realidade aumentada');
   dialog.dataset.arState = 'searching';
-  dialog.innerHTML = `
-    <div class="qr-ar__view">
-      <video class="qr-ar__video" autoplay muted playsinline aria-label="Imagem da câmera traseira"></video>
-      <canvas class="qr-ar__canvas" aria-hidden="true"></canvas>
-      <div class="qr-ar__guide" aria-hidden="true"></div>
-      <div class="qr-ar__top">
-        <p class="qr-ar__status" role="status" aria-live="polite">Preparando a câmera...</p>
-        <button class="qr-ar__exit" type="button" data-qr-ar-exit>${ICONS.close}<span>Sair</span></button>
-      </div>
-      <p class="qr-ar__bottom">Aponte para o QR Code do cartão de mesa de 10 × 10 cm. Mantenha o código inteiro visível.</p>
-    </div>`;
+  dialog.innerHTML =
+    '<div class="qr-ar__view">' +
+      '<video class="qr-ar__video" autoplay muted playsinline aria-label="Imagem da câmera traseira"></video>' +
+      '<canvas class="qr-ar__canvas" aria-hidden="true"></canvas>' +
+      '<div class="qr-ar__guide" aria-hidden="true"></div>' +
+      '<div class="qr-ar__top">' +
+        '<p class="qr-ar__status" role="status" aria-live="polite">Preparando a câmera...</p>' +
+        '<button class="qr-ar__exit" type="button" data-qr-ar-exit>' + ICONS.close + '<span>Sair</span></button>' +
+      '</div>' +
+      '<p class="qr-ar__bottom">Aponte para o QR Code do cartão de mesa de 10 × 10 cm. Mantenha o código inteiro visível.</p>' +
+    '</div>';
 
   const video = dialog.querySelector('video');
   const canvas = dialog.querySelector('canvas');
@@ -103,7 +105,8 @@ export function openQrMarkerAr({ product, glbUrl, trigger, onUnavailable }) {
     .then(({ startQrMarkerAr }) => {
       if (controller.signal.aborted) return null;
       return startQrMarkerAr({
-        video, canvas, glbUrl, burgerWidthCm: product.model3d?.androidWidthCm ?? product.model3d?.realSizeCm?.width ?? 13,
+        video, canvas, glbUrl,
+        burgerWidthCm: product.model3d?.androidWidthCm ?? product.model3d?.realSizeCm?.width ?? 13,
         signal: controller.signal, update,
       });
     })

@@ -22,9 +22,7 @@
   color: #fff;
 }
 
-.qr-ar::backdrop {
-  background: #000;
-}
+.qr-ar::backdrop { background: #000; }
 
 .qr-ar__view {
   position: relative;
@@ -86,6 +84,7 @@
   color: #ffd3bd;
 }
 
+.qr-ar[data-ar-state="wrong"] .qr-ar__status,
 .qr-ar[data-ar-state="error"] .qr-ar__status {
   border-color: rgb(255 100 100 / 65%);
 }
@@ -109,10 +108,7 @@
   cursor: pointer;
 }
 
-.qr-ar__exit .icon {
-  width: 1rem;
-  height: 1rem;
-}
+.qr-ar__exit .icon { width: 1rem; height: 1rem; }
 
 .qr-ar__guide {
   position: absolute;
@@ -137,15 +133,11 @@
   border: 3px solid transparent;
 }
 
-.qr-ar__guide::before {
-  border-top-color: #e86b2c;
-  border-left-color: #e86b2c;
-}
+.qr-ar__guide::before { border-top-color: #e86b2c; border-left-color: #e86b2c; }
+.qr-ar__guide::after { border-right-color: #e86b2c; border-bottom-color: #e86b2c; }
 
-.qr-ar__guide::after {
-  border-right-color: #e86b2c;
-  border-bottom-color: #e86b2c;
-}
+.qr-ar[data-ar-state="found"] .qr-ar__guide { border-color: #e86b2c; }
+.qr-ar[data-ar-state="error"] .qr-ar__guide { display: none; }
 
 .qr-ar__bottom {
   position: absolute;
@@ -165,17 +157,7 @@
   pointer-events: none;
 }
 
-.qr-ar[data-ar-state="found"] .qr-ar__guide {
-  border-color: #e86b2c;
-}
-
-.qr-ar[data-ar-state="error"] .qr-ar__guide {
-  display: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .qr-ar__guide::before,
-  .qr-ar__guide::after {
-    animation: none;
-  }
+  .qr-ar__guide::after { animation: none; }
 }
