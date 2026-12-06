@@ -173,7 +173,10 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     installed = true;
     stage = 'preparando pipeline';
     resize();
-    xr.XrController.configure({ disableWorldTracking: false, enableWorldPoints: false, enableLighting: true, scale: 'absolute' });
+    // Sem SLAM: só o giroscópio gira a câmera. A posição dela fica fixa em (0, 1, 0), então o prato
+    // não desliza nem dá saltos por causa de correções do rastreamento. O motor recusa a escala
+    // 'absolute' com o rastreamento do ambiente desligado, por isso a escala é 'responsive'.
+    xr.XrController.configure({ disableWorldTracking: true, enableWorldPoints: false, enableLighting: true, scale: 'responsive' });
     xr.addCameraPipelineModules([
       xr.GlTextureRenderer.pipelineModule(),
       xr.Threejs.pipelineModule(),

@@ -313,7 +313,7 @@ const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf
 const session = fs.readFileSync(path.join(root, 'src', 'lib', 'android-8thwall-session.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 ok(mainJs.includes('openAndroidAr') && mainJs.includes('dataset.androidAr'), 'Android: botão de RA manual não conectado');
-ok(session.includes('xr.XrConfig.camera().BACK') && session.includes('disableWorldTracking: false'), 'Android: câmera traseira e rastreamento do ambiente');
+ok(session.includes('xr.XrConfig.camera().BACK') && session.includes('disableWorldTracking: true') && session.includes("scale: 'responsive'"), 'Android: câmera traseira e prato fixo (sem SLAM)');
 ok(arJs.includes("import('@google/model-viewer')") && /ar-modes',\s*'quick-look'/.test(arJs), 'iPhone: Quick Look não configurado');
 ok(css.includes('prefers-reduced-motion'), 'style.css: prefers-reduced-motion ausente');
 const qrManifest = readJson(path.join(pub, 'qr', 'qr-manifest.json'));
