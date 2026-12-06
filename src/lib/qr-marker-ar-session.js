@@ -4,6 +4,7 @@ import { addModelLighting, createContactShadow } from './model-lighting.js';
 import { estimateMarkerPose, isMenuMarkerValue } from './qr-marker-pose.js';
 import { measureQrTable } from './qr-table-placement.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
+import { selectCameraReference, QR_CAMERA_GRACE_MS } from './qr-camera-reference.js';
 
 async function createReader() {
   let native;
@@ -100,7 +101,8 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
     cleanup();
   }
 
-  const canShow = () => observable || performance.now() - lastSeen < 650;
+  const qrAge = () => performance.now() - lastSeen;
+  const canShow = () => tracking || (qrAge() >= 0 && qrAge() <= QR_CAMERA_GRACE_MS);
 
   function showPlate() {
     if (!placed) return;
@@ -116,10 +118,24 @@ export function startQrMarkerAr({ canvas, glbUrl, signal, update }) {
   }
 
   function applyCamera() {
-    if (mapped && !observable && placed) renderedCamera.copy(opticalCamera);
-    else renderedCamera.multiplyMatrices(tableFromStable, stableCamera);
-    renderedCamera.decompose(camera.position, camera.quaternion, camera.scale);
+    const stableView = renderedCamera.multiplyMatrices(tableFromStable, stableCamera);
+    const selected = selectCameraReference({
+      qrCamera: opticalCamera,
+      qrAgeMs: qrAge(),
+      tracking,
+      stableCamera: stableView,
+      output: renderedCamera,
+    });
+    if (!selected) {
+      if (placed) {
+        anchor.visible = false;
+        update('recovering', 'Rastreamento recuperando. Reenquadre o cartão para confirmar a posição.');
+      }
+      return false;
+    }
+    selected.decompose(camera.position, camera.quaternion, camera.scale);
     camera.updateMatrixWorld();
+    return true;
   }
 
   async function scan() {
