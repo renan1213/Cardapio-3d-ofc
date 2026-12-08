@@ -1,20 +1,11 @@
 'use client'
 
-import { useState, useTransition, type FormEvent } from 'react'
-import { toast } from 'sonner'
+import { useState } from 'react'
 
 import { correctPayment, recordPayment, removePayment } from '@/app/admin/actions'
+import { FinanceEntryDialog } from '@/components/admin/finance-entry-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { formatCents, formatFinanceMonth, type RecordedPayment } from '@/lib/finance'
 import { formatPaymentDate } from '@/lib/restaurants/payment'
 
@@ -38,6 +29,7 @@ type PaymentFilter = 'all' | 'paid' | 'pending'
 export function PaymentList({ rows, month, today }: PaymentListProps) {
   const [filter, setFilter] = useState<PaymentFilter>('all')
   const [selected, setSelected] = useState<PaymentRow | null>(null)
+  const selectedPayment = selected?.payment
   const paidCount = rows.filter((row) => row.payment).length
   const visibleRows = rows.filter((row) => filter === 'all' || Boolean(row.payment) === (filter === 'paid'))
 
@@ -108,120 +100,19 @@ export function PaymentList({ rows, month, today }: PaymentListProps) {
         </ul>
       )}
 
-      {selected && <PaymentDialog row={selected} month={month} today={today} close={() => setSelected(null)} />}
+      {selected && (
+        <FinanceEntryDialog
+          kind="payment"
+          entry={selectedPayment ?? null}
+          subtitle={`${selected.name} · Referente a ${formatFinanceMonth(month)}`}
+          today={today}
+          close={() => setSelected(null)}
+          onSave={(formData) => selectedPayment
+            ? correctPayment(selectedPayment.id, selectedPayment.revision, formData)
+            : recordPayment(selected.id, month, formData)}
+          onRemove={selectedPayment ? () => removePayment(selectedPayment.id, selectedPayment.revision) : undefined}
+        />
+      )}
     </section>
-  )
-}
-
-function PaymentDialog({ row, month, today, close }: { row: PaymentRow; month: string; today: string; close: () => void }) {
-  const [pending, startTransition] = useTransition()
-  const [confirmRemoval, setConfirmRemoval] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { payment } = row
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (confirmRemoval || pending) return
-    const formData = new FormData(event.currentTarget)
-    setError(null)
-    startTransition(async () => {
-      try {
-        const result = row.payment === null
-          ? await recordPayment(row.id, month, formData)
-          : await correctPayment(row.payment.id, row.payment.revision, formData)
-        if (!result.ok) {
-          setError(result.error ?? 'Não foi possível salvar o pagamento.')
-          return
-        }
-        toast.success('Pagamento salvo')
-        close()
-      } catch {
-        setError('Não foi possível confirmar o pagamento. Atualize a página e confira antes de tentar novamente.')
-      }
-    })
-  }
-
-  function remove() {
-    if (!payment) return
-    setError(null)
-    startTransition(async () => {
-      try {
-        const result = await removePayment(payment.id, payment.revision)
-        if (!result.ok) {
-          setError(result.error ?? 'Não foi possível remover o registro.')
-          return
-        }
-        toast.success('Registro removido')
-        close()
-      } catch {
-        setError('Não foi possível confirmar a remoção. Atualize a página para conferir o registro.')
-      }
-    })
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open && !pending) close() }}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>{confirmRemoval ? 'Remover registro?' : payment ? 'Editar pagamento' : 'Registrar pagamento'}</DialogTitle>
-          <DialogDescription>{row.name} · Referente a {formatFinanceMonth(month)}</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
-          {confirmRemoval && (
-            <p className="text-sm">O pagamento será retirado do histórico e do rateio.</p>
-          )}
-          <div hidden={confirmRemoval} className="space-y-3">
-            <div className="space-y-1.5">
-              <label htmlFor="payment-amount" className="font-medium">Valor recebido (R$)</label>
-              <Input
-                id="payment-amount"
-                name="amount"
-                inputMode="decimal"
-                placeholder="150,00"
-                defaultValue={payment ? (payment.amountCents / 100).toFixed(2).replace('.', ',') : undefined}
-                maxLength={16}
-                disabled={pending || confirmRemoval}
-                required
-                className="h-10"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="payment-date" className="font-medium">Data do recebimento</label>
-              <Input
-                id="payment-date"
-                name="paidOn"
-                type="date"
-                defaultValue={payment?.paidOn ?? today}
-                max={today}
-                disabled={pending || confirmRemoval}
-                required
-                className="h-10"
-              />
-            </div>
-          </div>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <DialogFooter>
-            {confirmRemoval ? (
-              <>
-                <Button type="button" variant="outline" disabled={pending} onClick={() => { setError(null); setConfirmRemoval(false) }}>
-                  Voltar
-                </Button>
-                <Button type="button" variant="destructive" disabled={pending} onClick={remove}>Confirmar remoção</Button>
-              </>
-            ) : (
-              <>
-                {payment && (
-                  <Button type="button" variant="ghost" disabled={pending} onClick={() => { setError(null); setConfirmRemoval(true) }}>
-                    Remover registro
-                  </Button>
-                )}
-                <Button type="button" variant="outline" disabled={pending} onClick={close}>Cancelar</Button>
-                <Button type="submit" disabled={pending}>{pending ? 'Salvando…' : 'Salvar pagamento'}</Button>
-              </>
-            )}
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

@@ -20,4 +20,16 @@ CREATE TABLE IF NOT EXISTS restaurant_payments (
 CREATE INDEX IF NOT EXISTS restaurant_payments_reference_month_idx ON restaurant_payments (reference_month);
 CREATE INDEX IF NOT EXISTS restaurant_payments_paid_on_idx ON restaurant_payments (paid_on);
 
+CREATE TABLE IF NOT EXISTS finance_expenses (
+  id uuid PRIMARY KEY,
+  description text NOT NULL,
+  paid_on date NOT NULL,
+  amount_cents integer NOT NULL,
+  revision integer NOT NULL DEFAULT 1,
+  CONSTRAINT finance_expenses_positive_amount CHECK (amount_cents > 0),
+  CONSTRAINT finance_expenses_description_length CHECK (char_length(trim(description)) BETWEEN 1 AND 120)
+);
+
+CREATE INDEX IF NOT EXISTS finance_expenses_paid_on_idx ON finance_expenses (paid_on);
+
 COMMIT;

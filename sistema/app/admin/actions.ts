@@ -6,7 +6,7 @@ import { redirect, unstable_rethrow } from 'next/navigation'
 
 import { endSession, isSameOriginAdminAction, requireAdmin } from '@/lib/auth/session'
 import { db } from '@/lib/db'
-import { restaurantPayments, restaurants } from '@/lib/db/schema'
+import { financeExpenses, restaurantPayments, restaurants } from '@/lib/db/schema'
 import { isFinanceMonth, parseAmountCents } from '@/lib/finance'
 import { getProductionUrl } from '@/lib/public-url'
 import { getPaymentDay, isValidPaymentDate } from '@/lib/restaurants/payment'
@@ -134,7 +134,7 @@ const PAYMENT_CHANGED: ActionResult = {
   error: 'O registro mudou desde que você abriu o formulário. Atualize a página e confira o pagamento.',
 }
 
-function readPaymentDetails(formData: FormData) {
+function readPaidEntry(formData: FormData, dateLabel: string) {
   const amountCents = parseAmountCents(formData.get('amount'))
   if (amountCents === null) {
     return { ok: false, error: 'Informe um valor maior que zero em reais. Exemplo: 150,00.' } as const
@@ -142,7 +142,7 @@ function readPaymentDetails(formData: FormData) {
 
   const paidOn = formData.get('paidOn')
   if (typeof paidOn !== 'string' || !isValidPaymentDate(paidOn) || paidOn > getPaymentDay()) {
-    return { ok: false, error: 'Informe uma data de recebimento válida, até hoje.' } as const
+    return { ok: false, error: `Informe uma data ${dateLabel} válida, até hoje.` } as const
   }
 
   return { ok: true, details: { amountCents, paidOn } } as const
@@ -156,7 +156,7 @@ export async function recordPayment(id: string | null, month: string, formData: 
   return saveChange(async () => {
     if (!isValidId(id) || !isFinanceMonth(month)) return NOT_FOUND
 
-    const payment = readPaymentDetails(formData)
+    const payment = readPaidEntry(formData, 'de recebimento')
     if (!payment.ok) return payment
 
     return db.transaction(async (tx) => {
@@ -185,7 +185,7 @@ export async function correctPayment(id: string, revision: number, formData: For
   return saveChange(async () => {
     if (!isValidId(id) || !isValidRevision(revision)) return PAYMENT_CHANGED
 
-    const payment = readPaymentDetails(formData)
+    const payment = readPaidEntry(formData, 'de recebimento')
     if (!payment.ok) return payment
 
     const [updated] = await db.update(restaurantPayments)
@@ -206,6 +206,66 @@ export async function removePayment(id: string, revision: number): Promise<Actio
       .returning({ id: restaurantPayments.id })
 
     return removed ? { ok: true } : PAYMENT_CHANGED
+  })
+}
+
+const EXPENSE_CHANGED: ActionResult = {
+  ok: false,
+  error: 'Atualize a página e confira se a despesa já foi registrada, alterada ou removida.',
+}
+
+function readExpenseDetails(formData: FormData) {
+  const description = formData.get('description')
+  const trimmed = typeof description === 'string' ? description.trim() : ''
+  if (!trimmed || trimmed.length > 120) {
+    return { ok: false, error: 'Informe uma descrição da despesa com até 120 caracteres.' } as const
+  }
+
+  const expense = readPaidEntry(formData, 'de pagamento')
+  if (!expense.ok) return expense
+
+  return { ok: true, details: { ...expense.details, description: trimmed } } as const
+}
+
+export async function recordExpense(id: string, formData: FormData): Promise<ActionResult> {
+  return saveChange(async () => {
+    if (!isValidId(id)) return EXPENSE_CHANGED
+    const expense = readExpenseDetails(formData)
+    if (!expense.ok) return expense
+
+    const [inserted] = await db.insert(financeExpenses)
+      .values({ id, ...expense.details })
+      .onConflictDoNothing({ target: financeExpenses.id })
+      .returning({ id: financeExpenses.id })
+
+    return inserted ? { ok: true } : EXPENSE_CHANGED
+  })
+}
+
+export async function correctExpense(id: string, revision: number, formData: FormData): Promise<ActionResult> {
+  return saveChange(async () => {
+    if (!isValidId(id) || !isValidRevision(revision)) return EXPENSE_CHANGED
+    const expense = readExpenseDetails(formData)
+    if (!expense.ok) return expense
+
+    const [updated] = await db.update(financeExpenses)
+      .set({ ...expense.details, revision: sql`${financeExpenses.revision} + 1` })
+      .where(and(eq(financeExpenses.id, id), eq(financeExpenses.revision, revision)))
+      .returning({ id: financeExpenses.id })
+
+    return updated ? { ok: true } : EXPENSE_CHANGED
+  })
+}
+
+export async function removeExpense(id: string, revision: number): Promise<ActionResult> {
+  return saveChange(async () => {
+    if (!isValidId(id) || !isValidRevision(revision)) return EXPENSE_CHANGED
+
+    const [removed] = await db.delete(financeExpenses)
+      .where(and(eq(financeExpenses.id, id), eq(financeExpenses.revision, revision)))
+      .returning({ id: financeExpenses.id })
+
+    return removed ? { ok: true } : EXPENSE_CHANGED
   })
 }
 

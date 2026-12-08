@@ -1,13 +1,15 @@
 import type { Metadata } from 'next'
 
 import { AdminHeader } from '@/components/admin/admin-header'
+import { ExpenseList } from '@/components/admin/expense-list'
 import { PaymentList } from '@/components/admin/payment-list'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { requireAdmin } from '@/lib/auth/session'
-import { formatCents, formatFinanceMonth, isFinanceMonth, splitReceipts } from '@/lib/finance'
+import { formatCents, formatFinanceMonth, isFinanceMonth, splitAvailableBalance } from '@/lib/finance'
 import { getFinanceMonth } from '@/lib/finance-queries'
 import { formatPaymentDate, getPaymentDay } from '@/lib/restaurants/payment'
+import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Financeiro' }
 
@@ -17,7 +19,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const today = getPaymentDay()
   const { mes } = await searchParams
   const month = isFinanceMonth(mes) ? mes : today.slice(0, 7)
-  const { customers, payments } = await getFinanceMonth(month)
+  const { customers, payments, expenses } = await getFinanceMonth(month)
   const monthlyPayments = payments.filter((payment) => payment.referenceMonth === `${month}-01`)
   const paymentsByRestaurant = new Map(monthlyPayments.map((payment) => [payment.restaurantId, payment]))
   const rows = [
@@ -36,7 +38,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
   const receipts = payments.filter((payment) => payment.paidOn.startsWith(`${month}-`))
   const received = receipts.reduce((total, payment) => total + payment.amountCents, 0)
-  const shares = splitReceipts(received)
+  const spent = expenses.reduce((total, expense) => total + expense.amountCents, 0)
+  const balance = received - spent
+  const shares = splitAvailableBalance(balance)
 
   return (
     <div className="min-h-dvh">
@@ -60,18 +64,27 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <Button type="submit" size="lg" className="h-10">Ver mês</Button>
         </form>
 
-        <section aria-labelledby="distribution-heading" className="rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        <section aria-labelledby="balance-heading" className="rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
+          <h2 id="balance-heading" className="font-semibold">Saldo e divisão do mês</h2>
+          <p className="text-sm text-muted-foreground">{formatFinanceMonth(month)}</p>
+          <dl className="mt-3 grid gap-2 rounded-xl border p-3 min-[420px]:grid-cols-3 min-[420px]:gap-3">
             <div>
-              <h2 id="distribution-heading" className="font-semibold">Divisão dos recebimentos</h2>
-              <p className="text-sm text-muted-foreground">{formatFinanceMonth(month)}</p>
+              <dt className="text-xs font-medium text-muted-foreground">Total recebido</dt>
+              <dd className="break-words font-semibold tabular-nums">{formatCents(received)}</dd>
             </div>
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Total recebido</p>
-              <p className="text-xl font-semibold tracking-tight tabular-nums">{formatCents(received)}</p>
+              <dt className="text-xs font-medium text-muted-foreground">Total de despesas</dt>
+              <dd className="break-words font-semibold tabular-nums">{formatCents(spent)}</dd>
             </div>
-          </div>
-          <dl className="mt-4 grid grid-cols-1 gap-2 min-[380px]:grid-cols-3">
+            <div>
+              <dt className="text-xs font-medium text-muted-foreground">Saldo após despesas</dt>
+              <dd className={cn('break-words font-semibold tabular-nums', balance < 0 && 'text-destructive')}>
+                {formatCents(balance)}
+              </dd>
+            </div>
+          </dl>
+          <h3 className="mt-4 text-sm font-semibold">Valor por pessoa</h3>
+          <dl aria-label="Valor por pessoa" className="mt-2 grid gap-2 min-[420px]:grid-cols-3">
             {shares.map((share, index) => (
               <div key={index} className="min-w-0 rounded-xl bg-secondary px-3 py-2.5">
                 <dt className="text-xs font-medium text-secondary-foreground">Pessoa {index + 1}</dt>
@@ -80,7 +93,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             ))}
           </dl>
           <p className="mt-3 text-xs text-muted-foreground">
-            O rateio segue a data do recebimento. Quando sobram centavos, eles são distribuídos de um em um na ordem das pessoas.
+            {balance < 0
+              ? 'As despesas superaram os recebimentos. O valor a distribuir neste mês é zero.'
+              : 'O saldo é dividido em três partes iguais. Centavos restantes são distribuídos na ordem das pessoas.'}
           </p>
           {receipts.length > 0 && (
             <details className="mt-4 border-t pt-3 text-sm">
@@ -102,6 +117,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           )}
         </section>
 
+        <ExpenseList key={`expenses-${month}`} expenses={expenses} month={month} today={today} />
         <PaymentList key={month} rows={rows} month={month} today={today} />
       </main>
     </div>

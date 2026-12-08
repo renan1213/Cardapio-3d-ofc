@@ -17,6 +17,14 @@ export type RecordedPayment = {
   revision: number
 }
 
+export type RecordedExpense = {
+  id: string
+  description: string
+  paidOn: string
+  amountCents: number
+  revision: number
+}
+
 export function isFinanceMonth(month: unknown): month is string {
   return typeof month === 'string' && isValidPaymentDate(`${month}-01`)
 }
@@ -44,7 +52,8 @@ export function parseAmountCents(value: FormDataEntryValue | null) {
   return cents > 0 && cents <= 2_147_483_647 ? cents : null
 }
 
-export function splitReceipts(cents: number) {
+export function splitAvailableBalance(balanceCents: number) {
+  const cents = Math.max(0, balanceCents)
   const share = Math.floor(cents / 3)
   const remainingCents = cents % 3
   return [0, 1, 2].map((slot) => share + Number(slot < remainingCents))

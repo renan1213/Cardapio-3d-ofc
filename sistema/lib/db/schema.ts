@@ -33,6 +33,18 @@ export const restaurantPayments = pgTable('restaurant_payments', {
   index('restaurant_payments_paid_on_idx').on(table.paidOn),
 ])
 
+export const financeExpenses = pgTable('finance_expenses', {
+  id: uuid('id').primaryKey(),
+  description: text('description').notNull(),
+  paidOn: date('paid_on', { mode: 'string' }).notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  revision: integer('revision').notNull().default(1),
+}, (table) => [
+  check('finance_expenses_positive_amount', sql`${table.amountCents} > 0`),
+  check('finance_expenses_description_length', sql`char_length(trim(${table.description})) BETWEEN 1 AND 120`),
+  index('finance_expenses_paid_on_idx').on(table.paidOn),
+])
+
 export const adminSessions = pgTable('admin_sessions', {
   tokenHash: text('token_hash').primaryKey(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),

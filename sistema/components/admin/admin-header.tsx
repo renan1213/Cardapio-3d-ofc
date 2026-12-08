@@ -63,7 +63,7 @@ export function AdminHeader(props: AdminHeaderProps) {
           </h1>
           <p className="text-primary-foreground/80">
             {isFinance
-              ? 'Pagamentos dos restaurantes e divisão dos recebimentos'
+              ? 'Recebimentos, despesas e divisão do saldo'
               : describeCounts(props.totalCount, props.activeCount)}
           </p>
         </div>
