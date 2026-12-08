@@ -1,13 +1,15 @@
 'use server'
 
-import { eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect, unstable_rethrow } from 'next/navigation'
 
 import { endSession, isSameOriginAdminAction, requireAdmin } from '@/lib/auth/session'
 import { db } from '@/lib/db'
-import { restaurants } from '@/lib/db/schema'
+import { restaurantPayments, restaurants } from '@/lib/db/schema'
+import { isFinanceMonth, parseAmountCents } from '@/lib/finance'
 import { getProductionUrl } from '@/lib/public-url'
+import { getPaymentDay, isValidPaymentDate } from '@/lib/restaurants/payment'
 import { parseRestaurantForm, type RestaurantFieldErrors } from '@/lib/restaurants/validation'
 
 export type ActionResult =
@@ -54,7 +56,10 @@ async function saveChange(change: () => Promise<ActionResult>): Promise<ActionRe
     }
     await requireAdmin()
     const result = await change()
-    if (result.ok) revalidatePath('/admin')
+    if (result.ok) {
+      revalidatePath('/admin')
+      revalidatePath('/admin/financeiro')
+    }
     return result
   } catch (error) {
     unstable_rethrow(error)
@@ -121,6 +126,86 @@ export async function deleteRestaurant(id: string): Promise<ActionResult> {
       .where(eq(restaurants.id, id))
       .returning({ id: restaurants.id })
     return deleted ? { ok: true } : NOT_FOUND
+  })
+}
+
+const PAYMENT_CHANGED: ActionResult = {
+  ok: false,
+  error: 'O registro mudou desde que você abriu o formulário. Atualize a página e confira o pagamento.',
+}
+
+function readPaymentDetails(formData: FormData) {
+  const amountCents = parseAmountCents(formData.get('amount'))
+  if (amountCents === null) {
+    return { ok: false, error: 'Informe um valor maior que zero em reais. Exemplo: 150,00.' } as const
+  }
+
+  const paidOn = formData.get('paidOn')
+  if (typeof paidOn !== 'string' || !isValidPaymentDate(paidOn) || paidOn > getPaymentDay()) {
+    return { ok: false, error: 'Informe uma data de recebimento válida, até hoje.' } as const
+  }
+
+  return { ok: true, details: { amountCents, paidOn } } as const
+}
+
+function isValidRevision(revision: number) {
+  return Number.isInteger(revision) && revision > 0 && revision < 2_147_483_647
+}
+
+export async function recordPayment(id: string | null, month: string, formData: FormData): Promise<ActionResult> {
+  return saveChange(async () => {
+    if (!isValidId(id) || !isFinanceMonth(month)) return NOT_FOUND
+
+    const payment = readPaymentDetails(formData)
+    if (!payment.ok) return payment
+
+    return db.transaction(async (tx) => {
+      const [restaurant] = await tx.select({ name: restaurants.name })
+        .from(restaurants)
+        .where(eq(restaurants.id, id))
+        .for('key share')
+      if (!restaurant) return NOT_FOUND
+
+      const [inserted] = await tx.insert(restaurantPayments)
+        .values({
+          restaurantId: id,
+          restaurantName: restaurant.name,
+          referenceMonth: `${month}-01`,
+          ...payment.details,
+        })
+        .onConflictDoNothing({ target: [restaurantPayments.restaurantId, restaurantPayments.referenceMonth] })
+        .returning({ id: restaurantPayments.id })
+
+      return inserted ? { ok: true } : PAYMENT_CHANGED
+    })
+  })
+}
+
+export async function correctPayment(id: string, revision: number, formData: FormData): Promise<ActionResult> {
+  return saveChange(async () => {
+    if (!isValidId(id) || !isValidRevision(revision)) return PAYMENT_CHANGED
+
+    const payment = readPaymentDetails(formData)
+    if (!payment.ok) return payment
+
+    const [updated] = await db.update(restaurantPayments)
+      .set({ ...payment.details, revision: sql`${restaurantPayments.revision} + 1` })
+      .where(and(eq(restaurantPayments.id, id), eq(restaurantPayments.revision, revision)))
+      .returning({ id: restaurantPayments.id })
+
+    return updated ? { ok: true } : PAYMENT_CHANGED
+  })
+}
+
+export async function removePayment(id: string, revision: number): Promise<ActionResult> {
+  return saveChange(async () => {
+    if (!isValidId(id) || !isValidRevision(revision)) return PAYMENT_CHANGED
+
+    const [removed] = await db.delete(restaurantPayments)
+      .where(and(eq(restaurantPayments.id, id), eq(restaurantPayments.revision, revision)))
+      .returning({ id: restaurantPayments.id })
+
+    return removed ? { ok: true } : PAYMENT_CHANGED
   })
 }
 
