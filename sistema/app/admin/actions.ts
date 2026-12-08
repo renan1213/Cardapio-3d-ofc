@@ -85,7 +85,11 @@ export async function updateRestaurant(id: string, formData: FormData): Promise<
 
     const [updated] = await db
       .update(restaurants)
-      .set({ ...parsed.data, updatedAt: new Date() })
+      .set({
+        ...parsed.data,
+        paymentDueDate: formData.has('paymentDueDate') ? parsed.data.paymentDueDate : undefined,
+        updatedAt: new Date(),
+      })
       .where(eq(restaurants.id, id))
       .returning({ id: restaurants.id })
     return updated ? { ok: true } : NOT_FOUND

@@ -12,6 +12,7 @@ import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { getMenuPath, getMenuUrl } from '@/lib/restaurants/links'
+import { formatPaymentDate, paymentStatusLabels, type PaymentStatus } from '@/lib/restaurants/payment'
 import type { Restaurant } from '@/lib/restaurants/types'
 import { cn } from '@/lib/utils'
 
@@ -20,13 +21,14 @@ const actionClassName =
 
 type RestaurantCardProps = {
   restaurant: Restaurant
+  paymentStatus: PaymentStatus
   baseUrl: string | null
   onEdit: () => void
   onShowQrCode: () => void
 }
 
-export function RestaurantCard({ restaurant, baseUrl, onEdit, onShowQrCode }: RestaurantCardProps) {
-  const { isActive } = restaurant
+export function RestaurantCard({ restaurant, paymentStatus, baseUrl, onEdit, onShowQrCode }: RestaurantCardProps) {
+  const { isActive, paymentDueDate } = restaurant
   const [isPending, startTransition] = useTransition()
   const menuPath = getMenuPath(restaurant.slug)
   const menuUrl = baseUrl ? getMenuUrl(baseUrl, restaurant.slug) : menuPath
@@ -81,6 +83,19 @@ export function RestaurantCard({ restaurant, baseUrl, onEdit, onShowQrCode }: Re
           <Badge variant={restaurant.hasMenu ? 'secondary' : 'outline'} className="mt-1">
             {restaurant.hasMenu ? 'Cardápio publicado' : 'Cardápio em preparação'}
           </Badge>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <Badge
+              variant={paymentStatus === 'overdue' ? 'destructive' : 'outline'}
+              className={cn(paymentStatus === 'dueSoon' && 'border-amber-200 bg-amber-50 text-amber-900')}
+            >
+              {paymentStatusLabels[paymentStatus]}
+            </Badge>
+            {paymentDueDate && (
+              <time dateTime={paymentDueDate} className="text-xs text-muted-foreground">
+                Vencimento {formatPaymentDate(paymentDueDate)}
+              </time>
+            )}
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <label htmlFor={switchId} className="cursor-pointer text-xs font-medium text-muted-foreground">

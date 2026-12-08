@@ -35,6 +35,14 @@ Cada restaurante pode ser cadastrado antes de ter um cardápio pronto. Os itens,
 
 Em **Cardápio vinculado**, escolha **Usar link de cardápio** e cole o endereço em **Link do cardápio**. Compartilhe com o restaurante o **Endereço público** do cadastro ou o QR Code. Quando o link estiver ativo, a página pública mostra o botão **Abrir cardápio**. Pausar o cadastro bloqueia o acesso pelo link e pelo QR gerados pela central. O endereço do outro site é controlado por quem publicou aquele cardápio.
 
+## Acompanhar vencimentos
+
+Preencha **Próximo vencimento** ao cadastrar ou editar um restaurante. Use o filtro
+**Filtrar por vencimento** para ver os pagamentos em dia, perto de vencer, atrasados
+ou com a data ainda em aberto. **Perto de vencer** inclui hoje e os próximos 7 dias,
+pelo horário de São Paulo. Atualize a data após confirmar o pagamento. A equipe
+continua decidindo quando pausar ou reativar o cardápio.
+
 ## Publicar na Vercel
 
 Use `sistema` como **Root Directory** do projeto Next.js e habilite a inclusão dos arquivos fora da pasta raiz durante o build. A central usa o código Vite na raiz do mesmo repositório. Configure as variáveis de produção e execute a migração no banco correspondente antes de liberar o painel. Sirva a central em HTTPS para a câmera funcionar em celulares compatíveis.

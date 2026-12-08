@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
 
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS menu_key text;
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS external_menu_url text;
+ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS payment_due_date date;
 CREATE UNIQUE INDEX IF NOT EXISTS restaurants_menu_key_unique ON restaurants (menu_key);
 
 CREATE TABLE IF NOT EXISTS admin_sessions (

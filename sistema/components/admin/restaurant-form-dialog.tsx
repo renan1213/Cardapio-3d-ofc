@@ -231,6 +231,28 @@ function RestaurantForm({ restaurant, baseUrl, onSaved, onRequestDelete }: Resta
           </Field>
         )}
 
+        <Field data-invalid={errors.paymentDueDate ? true : undefined}>
+          <FieldLabel htmlFor="restaurant-payment-due-date">
+            Próximo vencimento
+            <span className="font-normal text-muted-foreground">(opcional)</span>
+          </FieldLabel>
+          <Input
+            id="restaurant-payment-due-date"
+            name="paymentDueDate"
+            type="date"
+            min="0001-01-01"
+            max="9999-12-31"
+            defaultValue={restaurant?.paymentDueDate ?? ''}
+            className="min-w-0"
+            aria-invalid={errors.paymentDueDate ? true : undefined}
+            aria-describedby="restaurant-payment-due-date-description"
+          />
+          <FieldDescription id="restaurant-payment-due-date-description">
+            Use a data do próximo pagamento combinado.
+          </FieldDescription>
+          <FieldError>{errors.paymentDueDate}</FieldError>
+        </Field>
+
         <Field data-invalid={errors.description ? true : undefined}>
           <FieldLabel htmlFor="restaurant-description">
             Descrição curta

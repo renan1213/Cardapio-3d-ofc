@@ -2,6 +2,7 @@ import { isMenuExperience } from '@/menus/experiences'
 
 import { isHexColor } from './brand'
 import { EXTERNAL_MENU, parseExternalMenuUrl } from './links'
+import { isValidPaymentDate } from './payment'
 import { isValidSlug, slugify } from './slug'
 
 export const NAME_MAX_LENGTH = 80
@@ -13,6 +14,7 @@ export type RestaurantInput = {
   menuKey: string | null
   externalMenuUrl: string | null
   description: string | null
+  paymentDueDate: string | null
   brandColor: string
 }
 
@@ -35,6 +37,8 @@ export function parseRestaurantForm(formData: FormData, publicBaseUrl: string | 
   const menuKey = external ? null : menuSource || null
   const externalMenuUrl = external ? parseExternalMenuUrl(readText(formData, 'externalMenuUrl')) : null
   const description = readText(formData, 'description').trim()
+  const paymentDueDateValue = formData.get('paymentDueDate')
+  const paymentDueDate = typeof paymentDueDateValue === 'string' ? paymentDueDateValue.trim() || null : null
   const brandColor = readText(formData, 'brandColor').trim().toLowerCase()
 
   const fieldErrors: RestaurantFieldErrors = {}
@@ -63,6 +67,13 @@ export function parseRestaurantForm(formData: FormData, publicBaseUrl: string | 
     fieldErrors.description = `Use no máximo ${DESCRIPTION_MAX_LENGTH} caracteres.`
   }
 
+  if (
+    (paymentDueDateValue !== null && typeof paymentDueDateValue !== 'string') ||
+    (paymentDueDate !== null && !isValidPaymentDate(paymentDueDate))
+  ) {
+    fieldErrors.paymentDueDate = 'Informe uma data de vencimento válida.'
+  }
+
   if (!isHexColor(brandColor)) {
     fieldErrors.brandColor = 'Escolha uma cor para a marca.'
   }
@@ -73,6 +84,9 @@ export function parseRestaurantForm(formData: FormData, publicBaseUrl: string | 
 
   return {
     ok: true,
-    data: { name, slug, menuKey, externalMenuUrl: externalMenuUrl?.href ?? null, description: description || null, brandColor },
+    data: {
+      name, slug, menuKey, externalMenuUrl: externalMenuUrl?.href ?? null,
+      description: description || null, paymentDueDate, brandColor,
+    },
   }
 }

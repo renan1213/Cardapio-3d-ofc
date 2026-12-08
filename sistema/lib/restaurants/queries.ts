@@ -21,6 +21,7 @@ export async function listRestaurants(): Promise<Restaurant[]> {
       menuKey: restaurants.menuKey,
       externalMenuUrl: restaurants.externalMenuUrl,
       description: restaurants.description,
+      paymentDueDate: restaurants.paymentDueDate,
       brandColor: restaurants.brandColor,
       isActive: restaurants.isActive,
     })

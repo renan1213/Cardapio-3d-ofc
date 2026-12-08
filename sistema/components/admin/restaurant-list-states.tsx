@@ -24,7 +24,7 @@ export function NoRestaurants() {
   )
 }
 
-export function NoSearchResults({ query }: { query: string }) {
+export function NoSearchResults({ query, hasPaymentFilter }: { query: string; hasPaymentFilter: boolean }) {
   return (
     <Empty className="flex-none border bg-card py-10">
       <EmptyHeader>
@@ -33,7 +33,9 @@ export function NoSearchResults({ query }: { query: string }) {
         </EmptyMedia>
         <EmptyTitle className="text-base">Nenhum resultado</EmptyTitle>
         <EmptyDescription>
-          Nenhum restaurante corresponde a “{query}”. Confira a grafia ou busque pelo link.
+          {hasPaymentFilter
+            ? 'Nenhum restaurante corresponde aos filtros selecionados.'
+            : `Nenhum restaurante corresponde a “${query}”. Confira a grafia ou busque pelo link.`}
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

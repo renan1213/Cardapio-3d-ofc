@@ -1,4 +1,4 @@
-import { bigint, boolean, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, date, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 // Keep this schema aligned with db/schema.sql.
 
@@ -9,6 +9,7 @@ export const restaurants = pgTable('restaurants', {
   menuKey: text('menu_key').unique('restaurants_menu_key_unique'),
   externalMenuUrl: text('external_menu_url'),
   description: text('description'),
+  paymentDueDate: date('payment_due_date', { mode: 'string' }),
   brandColor: text('brand_color').notNull().default('#1f3fae'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
