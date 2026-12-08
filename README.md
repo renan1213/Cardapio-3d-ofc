@@ -1,12 +1,17 @@
 # BRASA BURGER — Cardápio digital com 3D e Realidade Aumentada
 
-Cardápio digital de **uma única hamburgueria**. Ao abrir o endereço, o cliente cai
-direto no cardápio — não existe home institucional, seleção de restaurantes, login,
-carrinho, checkout ou painel administrativo.
+Cardápio digital da **Brasa Burger** com fotos, busca e realidade aumentada. A
+central de cardápios reúne o cadastro dos restaurantes e o controle dos links e
+QR Codes da equipe.
 
 Os hambúrgueres com modelo 3D publicado disponibilizam **VER NA MINHA MESA**: a câmera do celular abre para posicionar o modelo no ambiente.
 
 ---
+
+## Links oficiais
+
+- [Cardápio público da Brasa Burger](https://cardapio-3d-sable.vercel.app/) para clientes.
+- [Painel da central de cardápios](https://cardapio-3d-sable.vercel.app/admin) para a equipe, com login.
 
 ## Rodar
 
