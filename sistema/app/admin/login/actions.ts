@@ -2,11 +2,15 @@
 
 import { redirect } from 'next/navigation'
 
-import { authenticateAdmin } from '@/lib/auth/session'
+import { authenticateAdmin, isSameOriginAdminAction } from '@/lib/auth/session'
 
 export type LoginState = { error: string | null }
 
 export async function login(_previousState: LoginState, formData: FormData): Promise<LoginState> {
+  if (!(await isSameOriginAdminAction())) {
+    return { error: 'Abra o painel diretamente para entrar.' }
+  }
+
   const password = formData.get('password')
   if (typeof password !== 'string' || password.length === 0) {
     return { error: 'Digite a senha de acesso.' }

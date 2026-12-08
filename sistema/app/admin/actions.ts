@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect, unstable_rethrow } from 'next/navigation'
 
-import { endSession, requireAdmin } from '@/lib/auth/session'
+import { endSession, isSameOriginAdminAction, requireAdmin } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import { restaurants } from '@/lib/db/schema'
 import { getProductionUrl } from '@/lib/public-url'
@@ -49,6 +49,9 @@ function uniqueViolationResult(error: unknown): ActionResult | undefined {
 
 async function saveChange(change: () => Promise<ActionResult>): Promise<ActionResult> {
   try {
+    if (!(await isSameOriginAdminAction())) {
+      return { ok: false, error: 'Abra o painel diretamente para salvar alterações.' }
+    }
     await requireAdmin()
     const result = await change()
     if (result.ok) revalidatePath('/admin')
@@ -122,6 +125,7 @@ export async function deleteRestaurant(id: string): Promise<ActionResult> {
 }
 
 export async function logout() {
+  if (!(await isSameOriginAdminAction())) redirect('/admin')
   await endSession()
   redirect('/admin/login')
 }

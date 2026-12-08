@@ -9,7 +9,9 @@ import { cache } from 'react'
 import { db } from '@/lib/db'
 import { adminLoginAttempts, adminSessions } from '@/lib/db/schema'
 
-const SESSION_COOKIE = 'admin_session'
+const SESSION_COOKIE = '__Secure-cardapio-admin'
+const LEGACY_SESSION_COOKIE = 'admin_session'
+const SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_FAILED_ATTEMPTS = 5
 const FAILED_ATTEMPTS_WINDOW_MS = 15 * 60 * 1000
@@ -23,7 +25,7 @@ const sessionCookieOptions = {
   secure: true,
   sameSite: isDevelopment ? 'none' : 'lax',
   partitioned: isDevelopment,
-  path: '/',
+  path: '/admin',
 } as const
 
 function getAdminPassword() {
@@ -36,7 +38,7 @@ function getAdminPassword() {
 
 // Keyed with the admin password, so changing ADMIN_PASSWORD invalidates every open session.
 function hashSessionToken(token: string) {
-  return createHmac('sha256', getAdminPassword()).update(token).digest('hex')
+  return createHmac('sha256', getAdminPassword()).update(`admin-session-v2:${token}`).digest('hex')
 }
 
 function verifyAdminPassword(candidate: string) {
@@ -52,6 +54,11 @@ async function getClientIp() {
     : headerList.get('x-real-ip') ?? headerList.get('x-forwarded-for')
 
   return forwarded?.split(',')[0]?.trim() || 'unknown'
+}
+
+export async function isSameOriginAdminAction() {
+  const source = (await headers()).get('sec-fetch-site')
+  return source === null || source === 'same-origin'
 }
 
 export async function authenticateAdmin(password: string) {
@@ -88,6 +95,7 @@ export async function authenticateAdmin(password: string) {
   if (result === 'signed-in') {
     const cookieStore = await cookies()
     cookieStore.set(SESSION_COOKIE, token, { ...sessionCookieOptions, expires: expiresAt })
+    cookieStore.set(LEGACY_SESSION_COOKIE, '', { ...sessionCookieOptions, path: '/', maxAge: 0 })
   }
   return result
 }
@@ -95,7 +103,7 @@ export async function authenticateAdmin(password: string) {
 export const getAdminSession = cache(async () => {
   const cookieStore = await cookies()
   const token = cookieStore.get(SESSION_COOKIE)?.value
-  if (!token) return null
+  if (!token || !SESSION_TOKEN_PATTERN.test(token)) return null
 
   const [session] = await db
     .select({ expiresAt: adminSessions.expiresAt })
@@ -121,7 +129,7 @@ export async function endSession() {
   const cookieStore = await cookies()
   const token = cookieStore.get(SESSION_COOKIE)?.value
 
-  if (token) {
+  if (token && SESSION_TOKEN_PATTERN.test(token)) {
     await db.delete(adminSessions).where(eq(adminSessions.tokenHash, hashSessionToken(token)))
   }
 
