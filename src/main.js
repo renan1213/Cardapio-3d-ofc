@@ -1,6 +1,6 @@
 import './style.css';
 import menu from './data/menu.json';
-import { $, $$, esc, normalize, webpOf, trapTab, announce, isAndroid } from './lib/dom.js';
+import { $, $$, esc, normalize, assetUrl, webpOf, trapTab, announce, isAndroid } from './lib/dom.js';
 import { ICONS } from './lib/icons.js';
 import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
@@ -24,6 +24,8 @@ const money = (value) => priceFormatter.format(Number(value) || 0);
 const categoryById = new Map(menu.categories.map((c) => [c.id, c]));
 const items = menu.items.map((item) => ({
   ...item,
+  photo: assetUrl(item.photo),
+  ...(item.model3d && { model3d: { ...item.model3d, glb: assetUrl(item.model3d.glb) } }),
   categoryLabel: categoryById.get(item.category)?.label || item.category,
   search: normalize([item.name, item.description, ...(item.ingredients || [])].join(' ')),
 }));
@@ -441,7 +443,7 @@ searchClear.addEventListener('click', () => {
 
 // O Quick Look usa o GLB via model-viewer. Sirva o decodificador Draco na mesma origem.
 window.ModelViewerElement ??= {};
-window.ModelViewerElement.dracoDecoderLocation = '/external/draco/';
+window.ModelViewerElement.dracoDecoderLocation = assetUrl('/external/draco/');
 const arViewer = initArViewer();
 
 document.addEventListener('click', (event) => {

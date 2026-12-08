@@ -4,3 +4,10 @@ dist
 tmp/
 .env.local
 .DS_Store
+
+.env
+.env.*.local
+.next/
+*.tsbuildinfo
+/sistema/generated/menus/
+/sistema/public/experiencias/

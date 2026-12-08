@@ -162,6 +162,13 @@ tests/smoke.mjs
 docs/
 ```
 
+## Central de cardápios
+
+A aplicação Next.js em [sistema/](sistema/README.md) permite à equipe cadastrar
+restaurantes, vincular o cardápio da Brasa Burger, gerar QR Codes e pausar ou
+reativar o acesso público. O cardápio continua disponível também como build
+Vite independente para desenvolvimento.
+
 ## Documentação
 
 - `docs/adding-3d-models.md` — como publicar GLB/USDZ e ativar 3D/AR por item.

@@ -14,6 +14,11 @@ export const normalize = (value = '') =>
 /** Caminho do par WebP gerado por scripts/optimize-photos.mjs */
 export const webpOf = (url = '') => String(url).replace(/\.(jpe?g|png)$/i, '.webp');
 
+export function assetUrl(path) {
+  if (!path?.startsWith('/') || path.startsWith('//')) return path;
+  return `${import.meta.env?.BASE_URL ?? '/'}${path.slice(1)}`;
+}
+
 export const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
