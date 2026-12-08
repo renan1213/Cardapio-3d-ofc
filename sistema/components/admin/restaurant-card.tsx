@@ -1,7 +1,7 @@
 'use client'
 
 import { Copy, ExternalLink, Pencil, QrCode } from 'lucide-react'
-import { useOptimistic, useTransition } from 'react'
+import { useTransition } from 'react'
 import { toast } from 'sonner'
 
 import { setRestaurantActive } from '@/app/admin/actions'
@@ -26,13 +26,12 @@ type RestaurantCardProps = {
 }
 
 export function RestaurantCard({ restaurant, baseUrl, onEdit, onShowQrCode }: RestaurantCardProps) {
-  const [isActive, setOptimisticActive] = useOptimistic(restaurant.isActive)
+  const { isActive } = restaurant
   const [isPending, startTransition] = useTransition()
   const menuPath = getMenuPath(restaurant.slug)
 
   function handleActiveChange(nextActive: boolean) {
     startTransition(async () => {
-      setOptimisticActive(nextActive)
       const result = await setRestaurantActive(restaurant.id, nextActive)
       if (!result) return
       if (result.ok) {
@@ -79,7 +78,7 @@ export function RestaurantCard({ restaurant, baseUrl, onEdit, onShowQrCode }: Re
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
-            {isActive ? 'Ativo' : 'Inativo'}
+            {isPending ? 'Salvando…' : isActive ? 'Ativo' : 'Inativo'}
           </span>
           <Switch
             checked={isActive}

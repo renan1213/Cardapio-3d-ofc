@@ -2,14 +2,7 @@
 
 import { redirect } from 'next/navigation'
 
-import {
-  clearFailedAttempts,
-  getClientIp,
-  hasTooManyFailedAttempts,
-  recordFailedAttempt,
-  startSession,
-  verifyAdminPassword,
-} from '@/lib/auth/session'
+import { authenticateAdmin } from '@/lib/auth/session'
 
 export type LoginState = { error: string | null }
 
@@ -19,17 +12,16 @@ export async function login(_previousState: LoginState, formData: FormData): Pro
     return { error: 'Digite a senha de acesso.' }
   }
 
-  const ip = await getClientIp()
-  if (await hasTooManyFailedAttempts(ip)) {
-    return { error: 'Muitas tentativas seguidas. Aguarde 15 minutos e tente novamente.' }
+  try {
+    const result = await authenticateAdmin(password)
+    if (result === 'rate-limited') {
+      return { error: 'Muitas tentativas seguidas. Aguarde 15 minutos e tente novamente.' }
+    }
+    if (result === 'invalid-password') return { error: 'Senha incorreta.' }
+  } catch (error) {
+    console.error('Falha ao iniciar uma sessão administrativa.', error instanceof Error ? error.name : '')
+    return { error: 'O painel está temporariamente indisponível. Tente entrar daqui a pouco.' }
   }
 
-  if (!verifyAdminPassword(password)) {
-    await recordFailedAttempt(ip)
-    return { error: 'Senha incorreta.' }
-  }
-
-  await clearFailedAttempts(ip)
-  await startSession()
   redirect('/admin')
 }

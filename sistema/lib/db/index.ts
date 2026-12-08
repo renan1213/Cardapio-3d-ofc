@@ -8,7 +8,17 @@ import * as schema from './schema'
 // Reuse a single pool across hot reloads in development.
 const globalForDb = globalThis as typeof globalThis & { pgPool?: Pool }
 
-export const pool = globalForDb.pgPool ?? new Pool({ connectionString: process.env.DATABASE_URL })
+function createPool() {
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    connectionTimeoutMillis: 5000,
+    query_timeout: 8000,
+  })
+  pool.on('error', (error) => console.error('Conexão ociosa com o PostgreSQL interrompida.', error.message))
+  return pool
+}
+
+export const pool = globalForDb.pgPool ?? createPool()
 
 if (process.env.NODE_ENV !== 'production') {
   globalForDb.pgPool = pool

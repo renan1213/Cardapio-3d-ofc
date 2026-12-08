@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { and, count, eq, gt, lt } from 'drizzle-orm'
+import { and, count, eq, gt, lt, sql } from 'drizzle-orm'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { cache } from 'react'
@@ -39,51 +39,57 @@ function hashSessionToken(token: string) {
   return createHmac('sha256', getAdminPassword()).update(token).digest('hex')
 }
 
-export function verifyAdminPassword(candidate: string) {
+function verifyAdminPassword(candidate: string) {
   const expected = createHash('sha256').update(getAdminPassword()).digest()
   const received = createHash('sha256').update(candidate).digest()
   return timingSafeEqual(expected, received)
 }
 
-export async function getClientIp() {
+async function getClientIp() {
   const headerList = await headers()
-  return (
-    headerList.get('x-real-ip') ??
-    headerList.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    'unknown'
-  )
+  const forwarded = process.env.VERCEL === '1'
+    ? headerList.get('x-vercel-forwarded-for')
+    : headerList.get('x-real-ip') ?? headerList.get('x-forwarded-for')
+
+  return forwarded?.split(',')[0]?.trim() || 'unknown'
 }
 
-export async function hasTooManyFailedAttempts(ip: string) {
-  const windowStart = new Date(Date.now() - FAILED_ATTEMPTS_WINDOW_MS)
-  const [result] = await db
-    .select({ total: count() })
-    .from(adminLoginAttempts)
-    .where(and(eq(adminLoginAttempts.ip, ip), gt(adminLoginAttempts.attemptedAt, windowStart)))
-
-  return (result?.total ?? 0) >= MAX_FAILED_ATTEMPTS
-}
-
-export async function recordFailedAttempt(ip: string) {
-  await db.insert(adminLoginAttempts).values({ ip })
-  await db
-    .delete(adminLoginAttempts)
-    .where(lt(adminLoginAttempts.attemptedAt, new Date(Date.now() - FAILED_ATTEMPTS_RETENTION_MS)))
-}
-
-export async function clearFailedAttempts(ip: string) {
-  await db.delete(adminLoginAttempts).where(eq(adminLoginAttempts.ip, ip))
-}
-
-export async function startSession() {
+export async function authenticateAdmin(password: string) {
+  const ip = await getClientIp()
   const token = randomBytes(32).toString('base64url')
   const expiresAt = new Date(Date.now() + SESSION_DURATION_MS)
 
-  await db.insert(adminSessions).values({ tokenHash: hashSessionToken(token), expiresAt })
-  await db.delete(adminSessions).where(lt(adminSessions.expiresAt, new Date()))
+  const result = await db.transaction(async (transaction) => {
+    // Serialize checks and writes from the same address across server instances.
+    await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ip}, 0))`)
+    const now = new Date()
+    const windowStart = new Date(now.getTime() - FAILED_ATTEMPTS_WINDOW_MS)
+    const [attempts] = await transaction
+      .select({ total: count() })
+      .from(adminLoginAttempts)
+      .where(and(eq(adminLoginAttempts.ip, ip), gt(adminLoginAttempts.attemptedAt, windowStart)))
 
-  const cookieStore = await cookies()
-  cookieStore.set(SESSION_COOKIE, token, { ...sessionCookieOptions, expires: expiresAt })
+    if ((attempts?.total ?? 0) >= MAX_FAILED_ATTEMPTS) return 'rate-limited'
+
+    if (!verifyAdminPassword(password)) {
+      await transaction.insert(adminLoginAttempts).values({ ip, attemptedAt: now })
+      await transaction.delete(adminLoginAttempts).where(
+        lt(adminLoginAttempts.attemptedAt, new Date(now.getTime() - FAILED_ATTEMPTS_RETENTION_MS)),
+      )
+      return 'invalid-password'
+    }
+
+    await transaction.delete(adminLoginAttempts).where(eq(adminLoginAttempts.ip, ip))
+    await transaction.delete(adminSessions).where(lt(adminSessions.expiresAt, now))
+    await transaction.insert(adminSessions).values({ tokenHash: hashSessionToken(token), expiresAt })
+    return 'signed-in'
+  })
+
+  if (result === 'signed-in') {
+    const cookieStore = await cookies()
+    cookieStore.set(SESSION_COOKIE, token, { ...sessionCookieOptions, expires: expiresAt })
+  }
+  return result
 }
 
 export const getAdminSession = cache(async () => {

@@ -9,13 +9,7 @@ import { isValidSlug } from '@/lib/restaurants/slug'
 import { isMenuExperience } from '@/menus/experiences'
 import { loadMenu } from '@/menus/registry'
 
-// Pages are served from cache. Admin actions refresh them immediately via revalidatePath;
-// this interval is only a safety net.
-export const revalidate = 60
-
-export function generateStaticParams() {
-  return []
-}
+export const dynamic = 'force-dynamic'
 
 type MenuPageProps = {
   params: Promise<{ slug: string }>

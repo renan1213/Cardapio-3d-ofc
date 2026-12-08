@@ -2,12 +2,11 @@
 
 import { eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { redirect, unstable_rethrow } from 'next/navigation'
 
 import { endSession, requireAdmin } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import { restaurants } from '@/lib/db/schema'
-import { getMenuPath } from '@/lib/restaurants/links'
 import { parseRestaurantForm, type RestaurantFieldErrors } from '@/lib/restaurants/validation'
 
 export type ActionResult =
@@ -47,89 +46,74 @@ function uniqueViolationResult(error: unknown): ActionResult | undefined {
   }
 }
 
-function revalidateRestaurantPages(...slugs: string[]) {
-  revalidatePath('/admin')
-  for (const slug of new Set(slugs)) {
-    revalidatePath(getMenuPath(slug))
+async function saveChange(change: () => Promise<ActionResult>): Promise<ActionResult> {
+  try {
+    await requireAdmin()
+    const result = await change()
+    if (result.ok) revalidatePath('/admin')
+    return result
+  } catch (error) {
+    unstable_rethrow(error)
+    const conflict = uniqueViolationResult(error)
+    if (conflict) return conflict
+
+    console.error('Falha ao salvar uma alteração no painel.', error instanceof Error ? error.name : '')
+    return {
+      ok: false,
+      error: 'Não foi possível confirmar a alteração. Atualize o painel antes de tentar de novo.',
+    }
   }
 }
 
 export async function createRestaurant(formData: FormData): Promise<ActionResult> {
-  await requireAdmin()
+  return saveChange(async () => {
+    const parsed = parseRestaurantForm(formData)
+    if (!parsed.ok) return { ok: false, fieldErrors: parsed.fieldErrors }
 
-  const parsed = parseRestaurantForm(formData)
-  if (!parsed.ok) return { ok: false, fieldErrors: parsed.fieldErrors }
-
-  try {
     await db.insert(restaurants).values(parsed.data)
-  } catch (error) {
-    const conflict = uniqueViolationResult(error)
-    if (conflict) return conflict
-    throw error
-  }
-
-  revalidateRestaurantPages(parsed.data.slug)
-  return { ok: true }
+    return { ok: true }
+  })
 }
 
 export async function updateRestaurant(id: string, formData: FormData): Promise<ActionResult> {
-  await requireAdmin()
-  if (!isValidId(id)) return NOT_FOUND
+  return saveChange(async () => {
+    if (!isValidId(id)) return NOT_FOUND
 
-  const parsed = parseRestaurantForm(formData)
-  if (!parsed.ok) return { ok: false, fieldErrors: parsed.fieldErrors }
+    const parsed = parseRestaurantForm(formData)
+    if (!parsed.ok) return { ok: false, fieldErrors: parsed.fieldErrors }
 
-  const [current] = await db
-    .select({ slug: restaurants.slug })
-    .from(restaurants)
-    .where(eq(restaurants.id, id))
-    .limit(1)
-  if (!current) return NOT_FOUND
-
-  try {
     const [updated] = await db
       .update(restaurants)
       .set({ ...parsed.data, updatedAt: new Date() })
       .where(eq(restaurants.id, id))
       .returning({ id: restaurants.id })
-    if (!updated) return NOT_FOUND
-  } catch (error) {
-    const conflict = uniqueViolationResult(error)
-    if (conflict) return conflict
-    throw error
-  }
-
-  revalidateRestaurantPages(current.slug, parsed.data.slug)
-  return { ok: true }
+    return updated ? { ok: true } : NOT_FOUND
+  })
 }
 
 export async function setRestaurantActive(id: string, isActive: boolean): Promise<ActionResult> {
-  await requireAdmin()
-  if (!isValidId(id) || typeof isActive !== 'boolean') return NOT_FOUND
+  return saveChange(async () => {
+    if (!isValidId(id) || typeof isActive !== 'boolean') return NOT_FOUND
 
-  const [updated] = await db
-    .update(restaurants)
-    .set({ isActive, updatedAt: new Date() })
-    .where(eq(restaurants.id, id))
-    .returning({ slug: restaurants.slug })
-  if (!updated) return NOT_FOUND
-
-  revalidateRestaurantPages(updated.slug)
-  return { ok: true }
+    const [updated] = await db
+      .update(restaurants)
+      .set({ isActive, updatedAt: new Date() })
+      .where(eq(restaurants.id, id))
+      .returning({ id: restaurants.id })
+    return updated ? { ok: true } : NOT_FOUND
+  })
 }
 
 export async function deleteRestaurant(id: string): Promise<ActionResult> {
-  await requireAdmin()
-  if (!isValidId(id)) return NOT_FOUND
+  return saveChange(async () => {
+    if (!isValidId(id)) return NOT_FOUND
 
-  const [deleted] = await db
-    .delete(restaurants)
-    .where(eq(restaurants.id, id))
-    .returning({ slug: restaurants.slug })
-  if (!deleted) return NOT_FOUND
-
-  revalidateRestaurantPages(deleted.slug)
-  return { ok: true }
+    const [deleted] = await db
+      .delete(restaurants)
+      .where(eq(restaurants.id, id))
+      .returning({ id: restaurants.id })
+    return deleted ? { ok: true } : NOT_FOUND
+  })
 }
 
 export async function logout() {
