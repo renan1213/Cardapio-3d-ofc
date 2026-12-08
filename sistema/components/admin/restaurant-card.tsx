@@ -11,6 +11,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import { notifyMenuAvailability } from '@/lib/restaurants/availability-client'
 import { getMenuPath, getMenuUrl } from '@/lib/restaurants/links'
 import { formatPaymentDate, paymentStatusLabels, type PaymentStatus } from '@/lib/restaurants/payment'
 import type { Restaurant } from '@/lib/restaurants/types'
@@ -39,11 +40,7 @@ export function RestaurantCard({ restaurant, paymentStatus, baseUrl, onEdit, onS
       const result = await setRestaurantActive(restaurant.id, nextActive)
       if (!result) return
       if (result.ok) {
-        if (typeof BroadcastChannel !== 'undefined') {
-          const channel = new BroadcastChannel(`cardapio:${menuPath}`)
-          channel.postMessage(nextActive)
-          channel.close()
-        }
+        notifyMenuAvailability(menuPath, nextActive)
         toast.success(nextActive ? 'Link ativado' : 'Link desativado', {
           description: restaurant.name,
         })

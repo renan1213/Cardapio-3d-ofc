@@ -1,6 +1,6 @@
 # Central de cardápios
 
-A equipe entra em `/admin` com a senha da central. Cada restaurante tem um link público e um QR Code em PNG ou SVG. Na Brasa Burger, o cliente abre o cardápio original com fotos, busca e realidade aumentada. Ao desativar o link no painel, a página pública mostra que o cardápio está indisponível. O link direto da experiência também consulta o status do restaurante.
+A equipe entra em `/admin` com a senha da central. Cada restaurante tem um link público e um QR Code em PNG ou SVG. Na Brasa Burger, o cliente abre o cardápio original com fotos, busca e realidade aumentada. Ao desativar o link no painel, a página pública mostra automaticamente que o cardápio está indisponível, inclusive quando já está aberta. O link direto da experiência também consulta o status do restaurante.
 
 ## Configuração local
 

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { notFound, permanentRedirect, redirect } from 'next/navigation'
 
+import { MenuAvailability } from '@/components/menu/menu-availability'
 import { MenuComingSoon, MenuUnavailable } from '@/components/menu/menu-status'
 import { RestaurantHero } from '@/components/menu/restaurant-hero'
 import { buttonVariants } from '@/components/ui/button'
@@ -63,6 +64,7 @@ export default async function MenuPage({ params }: MenuPageProps) {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      {restaurant.isActive && <MenuAvailability menuPath={getMenuPath(restaurant.slug)} />}
       <RestaurantHero restaurant={restaurant} />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-8 pb-12">
         {!restaurant.isActive ? (
