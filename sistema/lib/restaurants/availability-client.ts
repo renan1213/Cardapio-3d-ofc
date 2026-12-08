@@ -21,7 +21,12 @@ export function notifyMenuAvailability(menuPath: string, active: boolean) {
   }
 }
 
-export function watchMenuAvailability(menuPath: string, showingExperience = false) {
+type MenuView = {
+  isActive: boolean
+  showingExperience?: boolean
+}
+
+export function watchMenuAvailability(menuPath: string, view: MenuView) {
   const key = notificationKey(menuPath)
   let pending: AbortController | undefined
   let channel: BroadcastChannel | undefined
@@ -41,15 +46,15 @@ export function watchMenuAvailability(menuPath: string, showingExperience = fals
         signal: controller.signal,
       })
       const status = response.ok ? await response.json() : null
-      const unavailable = response.status === 404 || status?.isActive === false
-      const experienceRemoved = showingExperience && status?.hasExperience === false
+      const availabilityChanged = typeof status?.isActive === 'boolean' && status.isActive !== view.isActive
+      const experienceRemoved = view.showingExperience && status?.hasExperience === false
 
-      if (!controller.signal.aborted && (unavailable || experienceRemoved)) {
+      if (!controller.signal.aborted && (response.status === 404 || availabilityChanged || experienceRemoved)) {
         stopWatching()
         window.location.replace(menuPath)
       }
     } catch {
-      // A failed request does not mean the team paused the menu. Retry on the next check.
+      // Retry a failed request on the next check.
     } finally {
       window.clearTimeout(timeout)
       if (pending === controller) pending = undefined

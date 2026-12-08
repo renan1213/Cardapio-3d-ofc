@@ -64,7 +64,7 @@ export default async function MenuPage({ params }: MenuPageProps) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      {restaurant.isActive && <MenuAvailability menuPath={getMenuPath(restaurant.slug)} />}
+      <MenuAvailability menuPath={getMenuPath(restaurant.slug)} isActive={restaurant.isActive} />
       <RestaurantHero restaurant={restaurant} />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-8 pb-12">
         {!restaurant.isActive ? (
