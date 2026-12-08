@@ -3,6 +3,7 @@ export type Restaurant = {
   name: string
   slug: string
   menuKey: string | null
+  externalMenuUrl: string | null
   description: string | null
   brandColor: string
   isActive: boolean

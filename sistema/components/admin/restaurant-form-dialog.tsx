@@ -29,7 +29,7 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { DEFAULT_BRAND_COLOR } from '@/lib/restaurants/brand'
-import { getMenuPath } from '@/lib/restaurants/links'
+import { EXTERNAL_MENU, getMenuPath } from '@/lib/restaurants/links'
 import { SLUG_MAX_LENGTH, sanitizeSlugInput, slugify } from '@/lib/restaurants/slug'
 import type { Restaurant } from '@/lib/restaurants/types'
 import {
@@ -80,6 +80,10 @@ function RestaurantForm({ restaurant, baseUrl, onSaved, onRequestDelete }: Resta
   const [name, setName] = useState(restaurant?.name ?? '')
   // While creating, the link follows the name until the user edits it directly.
   const [customSlug, setCustomSlug] = useState<string | null>(restaurant?.slug ?? null)
+  const [menuSource, setMenuSource] = useState(
+    restaurant?.externalMenuUrl ? EXTERNAL_MENU : restaurant?.menuKey ?? '',
+  )
+  const [externalMenuUrl, setExternalMenuUrl] = useState(restaurant?.externalMenuUrl ?? '')
   const [description, setDescription] = useState(restaurant?.description ?? '')
   const [brandColor, setBrandColor] = useState(restaurant?.brandColor ?? DEFAULT_BRAND_COLOR)
   const [errors, setErrors] = useState<RestaurantFieldErrors>({})
@@ -142,7 +146,7 @@ function RestaurantForm({ restaurant, baseUrl, onSaved, onRequestDelete }: Resta
         </Field>
 
         <Field data-invalid={errors.slug ? true : undefined}>
-          <FieldLabel htmlFor="restaurant-slug">Link do cardápio</FieldLabel>
+          <FieldLabel htmlFor="restaurant-slug">Endereço público</FieldLabel>
           <InputGroup>
             <InputGroupAddon>
               <InputGroupText className="font-mono">/cardapio/</InputGroupText>
@@ -188,12 +192,14 @@ function RestaurantForm({ restaurant, baseUrl, onSaved, onRequestDelete }: Resta
           <select
             id="restaurant-menu"
             name="menuKey"
-            defaultValue={restaurant?.menuKey ?? ''}
+            value={menuSource}
+            onChange={(event) => setMenuSource(event.target.value)}
             className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
             aria-invalid={errors.menuKey ? true : undefined}
             aria-describedby={errors.menuKey ? 'restaurant-menu-error' : undefined}
           >
             <option value="">Escolher mais tarde</option>
+            <option value={EXTERNAL_MENU}>Usar link de cardápio</option>
             {menuExperiences.map(([key, name]) => (
               <option key={key} value={key}>
                 {name}
@@ -202,6 +208,28 @@ function RestaurantForm({ restaurant, baseUrl, onSaved, onRequestDelete }: Resta
           </select>
           <FieldError id="restaurant-menu-error">{errors.menuKey}</FieldError>
         </Field>
+
+        {menuSource === EXTERNAL_MENU && (
+          <Field data-invalid={errors.externalMenuUrl ? true : undefined}>
+            <FieldLabel htmlFor="restaurant-external-menu">Link do cardápio</FieldLabel>
+            <Input
+              id="restaurant-external-menu"
+              name="externalMenuUrl"
+              value={externalMenuUrl}
+              onChange={(event) => setExternalMenuUrl(event.target.value)}
+              type="url"
+              placeholder="https://seurestaurante.com.br/cardapio"
+              maxLength={2048}
+              required
+              aria-invalid={errors.externalMenuUrl ? true : undefined}
+              aria-describedby="restaurant-external-menu-help"
+            />
+            <FieldDescription id="restaurant-external-menu-help">
+              Cole o endereço em que o cardápio já está publicado.
+            </FieldDescription>
+            <FieldError>{errors.externalMenuUrl}</FieldError>
+          </Field>
+        )}
 
         <Field data-invalid={errors.description ? true : undefined}>
           <FieldLabel htmlFor="restaurant-description">

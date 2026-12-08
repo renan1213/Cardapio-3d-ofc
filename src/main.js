@@ -8,6 +8,7 @@ import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig } from './lib/ar-viewer.js';
 import { androidArButtonHtml, openAndroidAr, preloadAndroidAr, preloadVisibleAndroidAr } from './lib/android-8thwall.js';
 import { initVLibras } from './lib/vlibras.js';
+import { watchManagedMenu } from './lib/managed-menu.js';
 
 const android = isAndroid();
 
@@ -506,6 +507,7 @@ $('.skip')?.addEventListener('click', () => requestAnimationFrame(() => $('#card
 
 initA11y();
 initVLibras();
+watchManagedMenu();
 initCarousel($('#favoritesMount'), featured.items);
 renderMenu();
 

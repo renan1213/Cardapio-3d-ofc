@@ -7,6 +7,7 @@ export const restaurants = pgTable('restaurants', {
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   menuKey: text('menu_key').unique('restaurants_menu_key_unique'),
+  externalMenuUrl: text('external_menu_url'),
   description: text('description'),
   brandColor: text('brand_color').notNull().default('#1f3fae'),
   isActive: boolean('is_active').notNull().default(true),

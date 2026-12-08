@@ -32,10 +32,10 @@ export function MenuUnavailable() {
         <EmptyMedia variant="icon">
           <Clock />
         </EmptyMedia>
-        <EmptyTitle className="text-base">Cardápio indisponível no momento</EmptyTitle>
+        <EmptyTitle className="text-base">Cardápio temporariamente indisponível</EmptyTitle>
         <EmptyDescription>
-          Este cardápio está temporariamente fora do ar. Se precisar, fale com a equipe do
-          restaurante.
+          Este cardápio está pausado. Para atualizar o cadastro ou pedir a reativação,
+          fale com a equipe responsável.
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

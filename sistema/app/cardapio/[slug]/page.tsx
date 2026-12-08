@@ -3,7 +3,8 @@ import { notFound, permanentRedirect, redirect } from 'next/navigation'
 
 import { MenuComingSoon, MenuUnavailable } from '@/components/menu/menu-status'
 import { RestaurantHero } from '@/components/menu/restaurant-hero'
-import { getExperiencePath, getMenuPath } from '@/lib/restaurants/links'
+import { buttonVariants } from '@/components/ui/button'
+import { getExperiencePath, getMenuPath, parseExternalMenuUrl } from '@/lib/restaurants/links'
 import { getPublicRestaurant } from '@/lib/restaurants/queries'
 import { isValidSlug } from '@/lib/restaurants/slug'
 import { isMenuExperience } from '@/menus/experiences'
@@ -57,7 +58,8 @@ export default async function MenuPage({ params }: MenuPageProps) {
     redirect(getExperiencePath(restaurant.slug))
   }
 
-  const Menu = restaurant.isActive ? await loadMenu(restaurant.slug) : null
+  const externalMenuUrl = restaurant.isActive ? parseExternalMenuUrl(restaurant.externalMenuUrl) : null
+  const Menu = restaurant.isActive && !externalMenuUrl ? await loadMenu(restaurant.slug) : null
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -65,6 +67,10 @@ export default async function MenuPage({ params }: MenuPageProps) {
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-8 pb-12">
         {!restaurant.isActive ? (
           <MenuUnavailable />
+        ) : externalMenuUrl ? (
+          <a href={`${getMenuPath(restaurant.slug)}/abrir`} className={buttonVariants({ size: 'lg' })}>
+            Abrir cardápio
+          </a>
         ) : Menu ? (
           <Menu restaurant={restaurant} />
         ) : (

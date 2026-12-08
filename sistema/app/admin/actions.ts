@@ -7,6 +7,7 @@ import { redirect, unstable_rethrow } from 'next/navigation'
 import { endSession, requireAdmin } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import { restaurants } from '@/lib/db/schema'
+import { getProductionUrl } from '@/lib/public-url'
 import { parseRestaurantForm, type RestaurantFieldErrors } from '@/lib/restaurants/validation'
 
 export type ActionResult =
@@ -67,7 +68,7 @@ async function saveChange(change: () => Promise<ActionResult>): Promise<ActionRe
 
 export async function createRestaurant(formData: FormData): Promise<ActionResult> {
   return saveChange(async () => {
-    const parsed = parseRestaurantForm(formData)
+    const parsed = parseRestaurantForm(formData, getProductionUrl())
     if (!parsed.ok) return { ok: false, fieldErrors: parsed.fieldErrors }
 
     await db.insert(restaurants).values(parsed.data)
@@ -79,7 +80,7 @@ export async function updateRestaurant(id: string, formData: FormData): Promise<
   return saveChange(async () => {
     if (!isValidId(id)) return NOT_FOUND
 
-    const parsed = parseRestaurantForm(formData)
+    const parsed = parseRestaurantForm(formData, getProductionUrl())
     if (!parsed.ok) return { ok: false, fieldErrors: parsed.fieldErrors }
 
     const [updated] = await db

@@ -1,6 +1,7 @@
 import { isMenuExperience } from '@/menus/experiences'
 
 import { isHexColor } from './brand'
+import { EXTERNAL_MENU, parseExternalMenuUrl } from './links'
 import { isValidSlug, slugify } from './slug'
 
 export const NAME_MAX_LENGTH = 80
@@ -10,6 +11,7 @@ export type RestaurantInput = {
   name: string
   slug: string
   menuKey: string | null
+  externalMenuUrl: string | null
   description: string | null
   brandColor: string
 }
@@ -25,10 +27,13 @@ function readText(formData: FormData, key: string) {
   return typeof value === 'string' ? value : ''
 }
 
-export function parseRestaurantForm(formData: FormData): ParseResult {
+export function parseRestaurantForm(formData: FormData, publicBaseUrl: string | null): ParseResult {
   const name = readText(formData, 'name').trim().replace(/\s+/g, ' ')
   const slug = slugify(readText(formData, 'slug') || name)
-  const menuKey = readText(formData, 'menuKey') || null
+  const menuSource = readText(formData, 'menuKey')
+  const external = menuSource === EXTERNAL_MENU
+  const menuKey = external ? null : menuSource || null
+  const externalMenuUrl = external ? parseExternalMenuUrl(readText(formData, 'externalMenuUrl')) : null
   const description = readText(formData, 'description').trim()
   const brandColor = readText(formData, 'brandColor').trim().toLowerCase()
 
@@ -48,6 +53,12 @@ export function parseRestaurantForm(formData: FormData): ParseResult {
     fieldErrors.menuKey = 'Escolha um cardápio da lista.'
   }
 
+  if (external && !externalMenuUrl) {
+    fieldErrors.externalMenuUrl = 'Informe um endereço de cardápio válido.'
+  } else if (externalMenuUrl && publicBaseUrl && externalMenuUrl.origin === parseExternalMenuUrl(publicBaseUrl)?.origin) {
+    fieldErrors.externalMenuUrl = 'Informe o endereço onde o cardápio foi publicado.'
+  }
+
   if (description.length > DESCRIPTION_MAX_LENGTH) {
     fieldErrors.description = `Use no máximo ${DESCRIPTION_MAX_LENGTH} caracteres.`
   }
@@ -60,5 +71,8 @@ export function parseRestaurantForm(formData: FormData): ParseResult {
     return { ok: false, fieldErrors }
   }
 
-  return { ok: true, data: { name, slug, menuKey, description: description || null, brandColor } }
+  return {
+    ok: true,
+    data: { name, slug, menuKey, externalMenuUrl: externalMenuUrl?.href ?? null, description: description || null, brandColor },
+  }
 }

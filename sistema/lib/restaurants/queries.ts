@@ -8,6 +8,7 @@ import { restaurants } from '@/lib/db/schema'
 import { isMenuExperience } from '@/menus/experiences'
 import { hasPublishedMenu } from '@/menus/registry'
 
+import { parseExternalMenuUrl } from './links'
 import { isValidSlug } from './slug'
 import type { PublicRestaurant, Restaurant } from './types'
 
@@ -18,6 +19,7 @@ export async function listRestaurants(): Promise<Restaurant[]> {
       name: restaurants.name,
       slug: restaurants.slug,
       menuKey: restaurants.menuKey,
+      externalMenuUrl: restaurants.externalMenuUrl,
       description: restaurants.description,
       brandColor: restaurants.brandColor,
       isActive: restaurants.isActive,
@@ -25,7 +27,10 @@ export async function listRestaurants(): Promise<Restaurant[]> {
     .from(restaurants)
 
   return rows
-    .map((row) => ({ ...row, hasMenu: isMenuExperience(row.menuKey) || hasPublishedMenu(row.slug) }))
+    .map((row) => ({
+      ...row,
+      hasMenu: isMenuExperience(row.menuKey) || Boolean(parseExternalMenuUrl(row.externalMenuUrl)) || hasPublishedMenu(row.slug),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }))
 }
 
@@ -38,6 +43,7 @@ export const getPublicRestaurant = cache(
         name: restaurants.name,
         slug: restaurants.slug,
         menuKey: restaurants.menuKey,
+        externalMenuUrl: restaurants.externalMenuUrl,
         description: restaurants.description,
         brandColor: restaurants.brandColor,
         isActive: restaurants.isActive,

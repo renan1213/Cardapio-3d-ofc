@@ -29,12 +29,19 @@ export function RestaurantCard({ restaurant, baseUrl, onEdit, onShowQrCode }: Re
   const { isActive } = restaurant
   const [isPending, startTransition] = useTransition()
   const menuPath = getMenuPath(restaurant.slug)
+  const menuUrl = baseUrl ? getMenuUrl(baseUrl, restaurant.slug) : menuPath
+  const switchId = `restaurant-active-${restaurant.id}`
 
   function handleActiveChange(nextActive: boolean) {
     startTransition(async () => {
       const result = await setRestaurantActive(restaurant.id, nextActive)
       if (!result) return
       if (result.ok) {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel(`cardapio:${menuPath}`)
+          channel.postMessage(nextActive)
+          channel.close()
+        }
         toast.success(nextActive ? 'Link ativado' : 'Link desativado', {
           description: restaurant.name,
         })
@@ -46,7 +53,6 @@ export function RestaurantCard({ restaurant, baseUrl, onEdit, onShowQrCode }: Re
 
   async function handleCopyLink() {
     if (!baseUrl) return
-    const menuUrl = getMenuUrl(baseUrl, restaurant.slug)
     if (await copyToClipboard(menuUrl)) {
       toast.success('Link copiado', { description: menuUrl })
     } else {
@@ -77,10 +83,11 @@ export function RestaurantCard({ restaurant, baseUrl, onEdit, onShowQrCode }: Re
           </Badge>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
+          <label htmlFor={switchId} className="cursor-pointer text-xs font-medium text-muted-foreground">
             {isPending ? 'Salvando…' : isActive ? 'Ativo' : 'Inativo'}
-          </span>
+          </label>
           <Switch
+            id={switchId}
             checked={isActive}
             onCheckedChange={handleActiveChange}
             disabled={isPending}
@@ -91,7 +98,7 @@ export function RestaurantCard({ restaurant, baseUrl, onEdit, onShowQrCode }: Re
       <Separator />
       <div className="grid grid-cols-4 divide-x divide-border">
         <a
-          href={menuPath}
+          href={menuUrl}
           target="_blank"
           rel="noopener noreferrer"
           className={cn(buttonVariants({ variant: 'ghost' }), actionClassName)}
