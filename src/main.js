@@ -49,11 +49,11 @@ const state = {
 
 const mark = `<img class="brand__mark" alt="" width="56" height="56" src="${esc(assetUrl('/favicon.svg'))}">`;
 
-function tableButton(item) {
+function tableButton(item, label = 'Ver na mesa') {
   if (!hasModel(item)) return '';
   const action = android ? 'data-android-ar' : 'data-open-ar';
   return `<button class="table-button" type="button" ${action}="${esc(item.id)}">
-    ${ICONS.cube} Ver na mesa<span class="sr-only"> em 3D, ${esc(item.name)}</span>
+    ${ICONS.cube} ${esc(label)}<span class="sr-only"> em 3D, ${esc(item.name)}</span>
   </button>`;
 }
 
@@ -199,11 +199,11 @@ function cardHtml(item, index) {
           <p class="card__price"><span class="sr-only">Preço </span>${esc(money(item.price))}</p>
         </div>
         <p class="card__desc">${esc(item.description)}</p>
-        ${item.badge || hasModel(item) ? `<div class="card__notes">
-          ${item.badge ? `<span class="card__badge">${ICONS.flame} ${esc(item.badge)}</span>` : ''}
-          ${tableButton(item)}
-        </div>` : ''}
       </div>
+      ${item.badge || hasModel(item) ? `<div class="card__notes">
+        ${item.badge ? `<span class="card__badge">${ICONS.flame} ${esc(item.badge)}</span>` : ''}
+        ${tableButton(item, 'Ver na minha mesa')}
+      </div>` : ''}
     </article>`;
 }
 
@@ -278,10 +278,11 @@ const modalContent = $('#modalContent');
 function detailsHtml(item) {
   const with3d = hasModel(item);
   const cfg = with3d ? modelConfig(item) : null;
+  const cutout = item.id === 'x-bacon' && item.cutout;
   return `
     <div class="sheet__media" id="sheetMedia" data-mode="photo">
-      <picture class="sheet__photo">
-        <source type="image/webp" srcset="${esc(webpOf(item.photo))}">
+      <picture class="sheet__photo${cutout ? ' sheet__photo--cutout' : ''}">
+        <source type="image/webp" srcset="${esc(cutout || webpOf(item.photo))}">
         <img src="${esc(item.photo)}" alt="${esc(item.alt)}" width="1200" height="896" decoding="async">
       </picture>
     </div>

@@ -626,7 +626,15 @@ ul { margin: 0; padding: 0; list-style: none; }
 .card:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 .card__price { color: var(--accent); font: 400 clamp(1.12rem, 1.55vw, 1.4rem)/1 var(--font-display); white-space: nowrap; }
 .card__desc { margin-top: .6rem; color: var(--muted); font-size: .89rem; line-height: 1.58; }
-.card__notes { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; margin-top: .2rem; }
+.card:has(.card__notes) { row-gap: .65rem; }
+.card:has(.card__notes) .card__media { grid-row: 1 / span 2; }
+.card__notes {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
 .card__badge, .card .table-button {
   display: inline-flex;
   gap: .32rem;
@@ -636,13 +644,23 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .card__badge { color: var(--accent); }
 .card .table-button {
+  /* Mantém o atalho acima da área clicável dos detalhes. */
   position: relative;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  min-height: 2.3rem;
-  padding: .25rem 0;
+  z-index: 1;
+  margin-inline-start: auto;
+  min-height: max(44px, 2.8rem);
+  padding: .5rem .9rem;
+  gap: .45rem;
+  justify-content: center;
+  font-size: .85rem;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--text);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 2px 2px 0 var(--text);
 }
-.card .table-button:hover { color: var(--accent); }
+.card .table-button:hover { background: var(--accent-strong); }
+.card .table-button:active { transform: translate(1px, 1px); box-shadow: none; }
 .card__notes .icon { width: 1rem; height: 1rem; }
 @media (hover: hover) {
   .card:hover .card__name { color: var(--accent); }
@@ -669,9 +687,11 @@ ul { margin: 0; padding: 0; list-style: none; }
   .card__price { font-size: 1rem; }
   .card__name { font-size: 1.18rem; }
   .card__desc { font-size: .84rem; margin-top: .4rem; line-height: 1.45; }
-  .card__notes { gap: .15rem .7rem; }
+  .card:has(.card__notes) .card__media { grid-row: 1; }
+  .card__notes { grid-column: 1 / -1; }
   .card__notes .icon { width: .9rem; height: .9rem; }
-  .card__badge, .card .table-button { font-size: .72rem; }
+  .card__badge { font-size: .72rem; }
+  .card .table-button { font-size: .8125rem; padding-inline: .75rem; }
 }
 
 /* ---------- modal / ficha ---------- */
@@ -722,6 +742,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 .sheet__media picture { display: block; width: 100%; height: 100%; }
 .sheet__media img { width: 100%; height: 100%; object-fit: cover; }
 .sheet__media { position: relative; }
+.sheet__photo--cutout { background: var(--bg-deep); }
+.sheet__photo--cutout img {
+  object-fit: contain;
+  padding: 7%;
+  filter: drop-shadow(0 8px 3px #49200823);
+}
 .sheet__ar { display: flex; flex-direction: column; gap: 0.625rem; margin-top: 1.25rem; }
 .sheet__ar-note { font-size: 0.8125rem; line-height: 1.55; color: var(--muted); }
 .sheet__ar-note--demo { font-size: 0.75rem; color: var(--muted-2); padding-left: 0.625rem; border-left: 2px solid var(--accent); }
