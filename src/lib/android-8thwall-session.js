@@ -184,7 +184,6 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
 
   function renderPlacement(now) {
     settled = motion.advance(now);
-    motion.remember(camera.matrixWorld.elements);
     lastCamera.copy(camera.position);
     lastRotation.copy(camera.quaternion);
     lastGood = now;
@@ -194,11 +193,9 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
 
   function pausePlacement() {
     if (!recovering) {
-      // Guarde também o último ajuste feito por gestos.
-      if (settled) {
-        base.copy(anchor.position);
-        facing.copy(anchor.quaternion);
-      }
+      // Guarde sempre a última pose visível, inclusive se a transição ainda não terminou.
+      base.copy(anchor.position);
+      facing.copy(anchor.quaternion);
       gesture = null;
       recovering = true;
       lock.reset();
@@ -246,7 +243,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     }
     if (!tracked) {
       pausePlacement();
-      motion.hold(camera.matrixWorld.elements);
+      // Não converta a âncora para espaço relativo à câmera: isso faria o prato
+      // acompanhar o celular e parecer flutuar quando o usuário anda ao redor.
       return;
     }
 
@@ -256,25 +254,25 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     if (recovering || jump || now - lastReference >= 250) {
       const status = compareTrackedMap(reference, points);
       if (status === 'shifted') mapChanged = true;
-      if (mapChanged || (jump && status !== 'matching')) pausePlacement();
+      if (mapChanged || (jump && status !== 'matching')) {
+        pausePlacement();
+        anchor.visible = false;
+        update('lost', 'A referência da mesa mudou. Toque em Reposicionar para fixar novamente.');
+        return;
+      }
       if (recovering) {
-        motion.hold(camera.matrixWorld.elements);
-        // Nunca escolha automaticamente outro plano depois de o SLAM trocar a origem:
-        // isso pode colocar o prato numa altura diferente da mesa original.
-        // Mantenha a última projeção e exija reposicionamento explícito do usuário.
-        if (mapChanged) {
-          update('lost', 'A referência da mesa mudou. Toque em Reposicionar para fixar novamente.');
+        if (status === 'matching') {
+          // A origem do mapa continua coerente: mantenha a âncora mundial original.
+          anchor.visible = true;
+          mapChanged = recovering = false;
+          settled = true;
+        } else {
+          // Sem confirmação do mesmo mapa, não tente uma nova colocação automática.
+          // Isso evita saltos para outro plano/altura ao caminhar ao redor da mesa.
+          anchor.visible = true;
+          update('lost', 'Ainda não confirmei a mesma mesa. Mantenha a câmera apontada para ela ou toque em Reposicionar.');
           return;
         }
-        const continuous = !jump && now - lastGood < 1000 && status === 'unknown';
-        if (status !== 'matching' && !continuous) {
-          // Sem evidência suficiente de que a origem espacial é a mesma, não
-          // recalibre automaticamente para outro ponto/altura.
-          update('lost', 'Recuperando a mesma mesa. Se não voltar, toque em Reposicionar.');
-          return;
-        }
-        motion.start(base, facing, now, placedScale);
-        mapChanged = settled = recovering = false;
       }
       if (points.length >= 3) rememberMap(now);
       else lastReference = now;
@@ -301,7 +299,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
       return;
     }
     const support = measure({ x: (projected.x + 1) / 2, y: (1 - projected.y) / 2 });
-    if (support && Math.abs(support.position.y - planeY) < 0.035) anchor.position.set(x, planeY, z);
+    if (support && Math.abs(support.position.y - planeY) < 0.010) anchor.position.set(x, planeY, z);
   }
 
   async function boot() {

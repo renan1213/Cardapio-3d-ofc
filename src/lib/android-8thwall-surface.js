@@ -1,6 +1,6 @@
 import { Quaternion, Raycaster, Vector3 } from 'three';
 
-const HEIGHT_TOLERANCE = 0.012;
+const HEIGHT_TOLERANCE = 0.008;
 export const MIN_SURFACE_POINTS = 4;
 const MIN_RANGE = 0.18;
 const MAX_RANGE = 2.5;
@@ -126,7 +126,7 @@ export function measureSurfaceRegion({ x, y, aspect, camera, worldPoints, minPoi
     previousHeight = seed.y;
     const band = sample.filter((p) => Math.abs(p.y - seed.y) <= HEIGHT_TOLERANCE);
     if (band.length < minPoints) continue;
-    const height = band[Math.floor(band.length / 2)].y;
+    const height = band.map((p) => p.y).sort((a, b) => a - b)[Math.floor(band.length / 2)];
     const distance = (height - ray.origin.y) / ray.direction.y;
     if (distance < MIN_RANGE || distance > MAX_RANGE) continue;
     const position = ray.at(distance, new Vector3());
@@ -145,7 +145,7 @@ export function measureSurfaceRegion({ x, y, aspect, camera, worldPoints, minPoi
     if (!best || support.length > best.count) best = { position, distance, count: support.length, hull };
   }
 
-  if (!best || candidateHeights.some((height) => Math.abs(height - best.position.y) > 0.025)) return null;
+  if (!best || candidateHeights.some((height) => Math.abs(height - best.position.y) > 0.012)) return null;
   // Em ângulos baixos, a borda próxima do próprio tampo pode coincidir com a
   // mira. Só considere uma obstrução fora da faixa de altura do apoio medido.
   if (nearby.some(({ p, screenDistance }) =>
@@ -171,7 +171,7 @@ export function intersectMeasuredRegion(region, point, camera, worldPoints) {
   if (!coversPosition(region.hull, position)) return null;
   const offset = new Vector3();
   for (const item of worldPoints) {
-    if (!isMapPoint(item) || Math.abs(item.position.y - position.y) < 0.055) continue;
+    if (!isMapPoint(item) || Math.abs(item.position.y - position.y) < 0.012) continue;
     offset.copy(item.position).sub(ray.origin);
     const along = offset.dot(ray.direction);
     if (along > 0 && along < distance + 0.35 && offset.addScaledVector(ray.direction, -along).lengthSq() < 0.045 ** 2) return null;
@@ -184,9 +184,11 @@ export function compareTrackedMap(reference, points) {
   let matching = 0;
   let moved = 0;
   const seen = new Set();
+  const current = [];
   for (const point of points) {
     if (!isMapPoint(point) || seen.has(point.id)) continue;
     seen.add(point.id);
+    current.push(point);
     const previous = reference.get(point.id);
     if (!previous) continue;
     if (distanceSquared(previous, point.position) <= 0.045 ** 2) matching++;
@@ -194,5 +196,19 @@ export function compareTrackedMap(reference, points) {
   }
   if (matching >= 3 && matching > moved) return 'matching';
   if (moved >= 3 && moved > matching) return 'shifted';
+
+  // Alguns motores recriam IDs dos pontos ao recuperar o SLAM. Se pelo menos
+  // três pontos reaparecem nas mesmas coordenadas mundiais, é o mesmo mapa.
+  if (current.length >= 3 && reference.size >= 3) {
+    let spatialMatches = 0;
+    for (const point of current) {
+      let nearest = Infinity;
+      for (const previous of reference.values()) {
+        nearest = Math.min(nearest, distanceSquared(previous, point.position));
+      }
+      if (nearest <= 0.035 ** 2) spatialMatches++;
+    }
+    if (spatialMatches >= 3 && spatialMatches / current.length >= 0.5) return 'matching';
+  }
   return 'unknown';
 }

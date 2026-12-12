@@ -139,19 +139,27 @@ export function createDishPreview() {
 // Uma falha isolada não descarta a medida. Não misture planos ou saltos de distância.
 export function createSurfaceLock() {
   const first = new Vector3();
-  let since, last;
-  function reset() { since = undefined; }
+  let since, last, samples = 0, confirmedSamples = 0;
+  function reset() { since = undefined; last = undefined; samples = 0; confirmedSamples = 0; }
   return {
     reset,
     sample(position, now, confirmed = false) {
       if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return false;
-      if (since === undefined || now < last || now - last > 420 ||
-          Math.abs(first.y - position.y) > .025 || first.distanceToSquared(position) > .12 ** 2) {
+      const discontinuity = since === undefined || now < last || now - last > 260 ||
+        Math.abs(first.y - position.y) > .012 || first.distanceToSquared(position) > .07 ** 2;
+      if (discontinuity) {
         first.copy(position);
         since = now;
+        samples = 0;
+        confirmedSamples = 0;
       }
+      samples++;
+      if (confirmed) confirmedSamples++;
       last = now;
-      return confirmed || now - since >= 55;
+      // Mesmo um hit nativo precisa concordar em dois quadros. Um único hit
+      // espúrio na borda da mesa não deve fixar o prato em outra altura.
+      if (confirmedSamples >= 2 && now - since >= 32) return true;
+      return !confirmed && samples >= 3 && now - since >= 72;
     },
   };
 }
@@ -161,9 +169,7 @@ export function createSurfaceLock() {
 export function createDishMotion(model) {
   const from = new Vector3(), rotation = new Quaternion();
   const base = new Vector3(), facing = new Quaternion();
-  const relative = new Matrix4(), world = new Matrix4(), local = new Matrix4();
-  const unit = new Vector3(1, 1, 1);
-  let elapsed = 0, last, saved = false;
+  let elapsed = 0, last;
   let startScale, targetScale;
   let opacity, startOpacity, fade;
   function preview(appearance = fade) {
@@ -202,15 +208,9 @@ export function createDishMotion(model) {
     }
     return t === 1;
   }
-  function remember(view) {
-    if (!view) return;
-    relative.fromArray(view).invert().multiply(local.compose(model.position, model.quaternion, unit));
-    saved = true;
-  }
-  function hold(view) {
-    if (!saved || !view) return;
-    world.fromArray(view).multiply(relative).decompose(model.position, model.quaternion, unit);
-    model.visible = true;
-  }
+  // A âncora colocada pelo SLAM permanece em coordenadas de mundo durante
+  // interrupções curtas. Nunca a reprojete em coordenadas relativas à câmera.
+  function remember() {}
+  function hold() { model.visible = true; }
   return { start, advance, remember, hold, preview };
 }

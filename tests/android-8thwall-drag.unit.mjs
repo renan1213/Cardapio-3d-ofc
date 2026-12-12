@@ -85,6 +85,16 @@ test('a fixação tolera uma lacuna breve, mas descarta amostras antigas, saltos
   assert.equal(lock.sample(table, 1400), false);
 });
 
+
+test('um hit nativo isolado não fixa o prato; dois hits coerentes confirmam a mesma altura', () => {
+  const lock = createSurfaceLock();
+  const table = new Vector3(0.1, 0.72, -0.4);
+  assert.equal(lock.sample(table, 0, true), false);
+  assert.equal(lock.sample(new Vector3(0.1, 0.755, -0.4), 40, true), false);
+  assert.equal(lock.sample(table, 80, true), false);
+  assert.equal(lock.sample(table, 120, true), true);
+});
+
 test('a transição não salta para o destino mesmo se o primeiro quadro demorar', () => {
   const model = new Group();
   const motion = createDishMotion(model);
@@ -104,21 +114,23 @@ test('a transição não salta para o destino mesmo se o primeiro quadro demorar
   assert.equal(motion.advance(1000), true);
 });
 
-test('mantém a projeção anterior durante a falha e recupera a posição e o giro no mapa', () => {
+test('mantém a âncora fixa em coordenadas de mundo quando a câmera perde o rastreamento', () => {
   const camera = phone(50);
   const model = new Group();
   const motion = createDishMotion(model);
   const base = new Vector3(.05, -.1, -.5).applyMatrix4(camera.matrixWorld);
   const rotation = model.quaternion.clone();
   model.position.copy(base);
-  const screen = base.clone().project(camera);
+  const worldPosition = model.position.clone();
+  const worldRotation = model.quaternion.clone();
   motion.remember(camera.matrixWorld.elements);
   for (let i = 0; i < 120; i++) {
     camera.position.x += .002;
     camera.rotateY(.001);
     camera.updateMatrixWorld();
     motion.hold(camera.matrixWorld.elements);
-    assert.ok(model.visible && model.position.clone().project(camera).distanceTo(screen) < 1e-6);
+    assert.ok(model.visible && model.position.distanceTo(worldPosition) < 1e-9);
+    assert.ok(model.quaternion.angleTo(worldRotation) < 1e-9);
   }
   motion.start(base, rotation, 3000);
   for (let t = 3000; t <= 3300; t += 20) motion.advance(t);
@@ -140,7 +152,7 @@ test('um triângulo nivelado confirma o tampo com poucos detalhes, sem aceitar u
   assert.equal(measure(-.29, .567), null);
 });
 
-test('4.000 sequências de câmera com falhas de leitura, pausa, mudança de pose e retomada', () => {
+test('4.000 sequências de câmera preservam a âncora mundial durante falhas e retomadas', () => {
   const camera = phone(45);
   for (let i = 0; i < 4000; i++) {
     const lock = createSurfaceLock();
@@ -161,12 +173,14 @@ test('4.000 sequências de câmera com falhas de leitura, pausa, mudança de pos
     for (let f = 0; f < 1 + (i % 18); f++) motion.advance(t += dt);
     camera.position.x = .2;
     camera.updateMatrixWorld();
-    const screen = model.position.clone().project(camera);
+    const worldPosition = model.position.clone();
+    const worldRotation = model.quaternion.clone();
     motion.remember(camera.matrixWorld.elements);
     camera.position.x += Math.sin(i) * .3;
     camera.updateMatrixWorld();
     motion.hold(camera.matrixWorld.elements);
-    assert.ok(model.position.clone().project(camera).distanceTo(screen) < 1e-6);
+    assert.ok(model.position.distanceTo(worldPosition) < 1e-9);
+    assert.ok(model.quaternion.angleTo(worldRotation) < 1e-9);
     motion.start(base, yaw, t += i);
     for (let f = 0; f < 18; f++) motion.advance(t += dt);
     assert.ok(model.visible && model.position.equals(base) && model.quaternion.equals(yaw));

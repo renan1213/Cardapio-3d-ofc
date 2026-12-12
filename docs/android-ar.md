@@ -30,8 +30,13 @@ O Android usa a cópia otimizada `model-android.glb` na pasta de cada produto pr
 - [Posição, rastreamento e pontos do XR8](https://8thwall.org/docs/api/engine/xrcontroller/pipelinemodule)
 
 
-## Precisão do apoio e recuperação do mapa
+## Correção de ancoragem física Android
 
-A seleção de uma superfície foi tornada mais conservadora: os pontos do apoio precisam concordar dentro de 12 mm e planos concorrentes precisam concordar dentro de 25 mm. Isso reduz a chance de aceitar pontos de uma borda, objeto ou plano inferior/superior como se fossem o tampo. Em ambientes com rastreamento ruidoso, a colocação pode demorar mais ou ser recusada; nesse caso, mostre mais área da mesa e tente novamente.
+- A superfície é validada com faixa vertical de 8 mm e divergência máxima de 12 mm entre planos candidatos.
+- A fixação nativa exige dois hits coerentes; uma leitura isolada não posiciona o produto.
+- O arraste só aceita apoio cuja altura esteja a até 10 mm do plano original.
+- A âncora permanece em coordenadas mundiais durante perdas temporárias de tracking; ela não é transformada em coordenadas relativas à câmera.
+- Ao detectar mudança de mapa, o produto não é colocado automaticamente em outro plano. O usuário precisa reposicionar.
+- Na retomada, IDs recriados podem ser reconhecidos por correspondência espacial de pelo menos três pontos do mapa.
 
-Se o SLAM informar que a origem espacial mudou, o aplicativo não escolhe automaticamente outro plano. Ele mantém a última projeção e pede que a pessoa use **Reposicionar** para criar uma nova âncora. Isso evita que o prato salte para outra altura ou para baixo do tampo. Durante a perda de rastreamento, a posição exibida é uma projeção temporária e não tem garantia de alinhamento físico até a recuperação da mesma referência.
+Limitação: SLAM e pontos de superfície dependem de luz, textura, sensores e qualidade da câmera. Em superfícies lisas, escuras, reflexivas ou sem detalhes, o sistema pode solicitar reposicionamento em vez de prometer uma fixação incorreta. A validação final requer teste físico em cada classe de aparelho Android.

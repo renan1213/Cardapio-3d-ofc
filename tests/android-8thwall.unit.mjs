@@ -101,7 +101,7 @@ test('reconhece o mesmo mapa por IDs e coordenadas após uma perda', () => {
   const changedIds = cloud.map((p) => ({ ...p, id: p.id + 100 }));
   assert.equal(compareTrackedMap(reference, cloud.slice(0, 3)), 'matching');
   assert.equal(compareTrackedMap(reference, cloud.slice(0, 2)), 'unknown');
-  assert.equal(compareTrackedMap(reference, changedIds), 'unknown');
+  assert.equal(compareTrackedMap(reference, changedIds), 'matching');
   assert.equal(compareTrackedMap(reference, moved), 'shifted');
   assert.equal(compareTrackedMap(reference, [...cloud.slice(0, 3), ...moved.slice(3)]), 'shifted');
 });
