@@ -126,9 +126,12 @@ export function measureSurfaceRegion({ x, y, aspect, camera, worldPoints, minPoi
   }
 
   if (!best || candidateHeights.some((height) => Math.abs(height - best.position.y) > 0.055)) return null;
-  // Um ponto do mapa no primeiro plano do toque torna o apoio atrás dele duvidoso.
+  // Em ângulos baixos, a borda próxima do próprio tampo pode coincidir com a
+  // mira. Só considere uma obstrução fora da faixa de altura do apoio medido.
   if (nearby.some(({ p, screenDistance }) =>
-    screenDistance <= 0.03 && offset.copy(p).sub(ray.origin).dot(ray.direction) < best.distance - 0.075)) return null;
+    screenDistance <= 0.03 &&
+    Math.abs(p.y - best.position.y) > HEIGHT_TOLERANCE &&
+    offset.copy(p).sub(ray.origin).dot(ray.direction) < best.distance - 0.075)) return null;
   return best;
 }
 

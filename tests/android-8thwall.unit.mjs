@@ -132,3 +132,17 @@ test('aproveita os detalhes ao redor de um tampo liso e respeita o contorno e o 
   const front = chosen.clone().lerp(nextCamera.position, 0.25);
   assert.equal(pick(chosen, [...cloud, point(10, front.x, front.y, front.z)]), null);
 });
+
+test('em ângulo baixo, distingue a borda do próprio tampo de um objeto à frente', () => {
+  const camera = new PerspectiveCamera(76, 16 / 9, 0.01, 15);
+  const target = new Vector3(0, 0.78, 0);
+  camera.position.set(0, 1.31, 1.13);
+  camera.lookAt(target);
+  camera.updateMatrixWorld();
+  const edge = point(20, 0, target.y, 0.09);
+  const points = [...tabletop(0, target.y, 0), edge];
+  assert.ok(tap(camera, points, target)?.distanceTo(target) < 0.003);
+
+  const object = target.clone().lerp(camera.position, 0.18);
+  assert.equal(tap(camera, [...points, point(21, object.x, object.y, object.z)], target), null);
+});
