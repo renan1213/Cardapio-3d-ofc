@@ -4,7 +4,7 @@ import { addModelLighting, createContactShadow } from './model-lighting.js';
 import { planeTarget } from './android-8thwall-drag.js';
 import { compareTrackedMap, isMapPoint, horizontalHitPosition, measureSurfaceRegion } from './android-8thwall-surface.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
-import { createDishPreview, createSurfaceLock } from './android-placement.js';
+import { createDishMotion, createDishPreview, createSurfaceLock } from './android-placement.js';
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
@@ -24,7 +24,15 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
   let points = [];
   let reference = new Map();
   let lastReference = -Infinity;
-  let lostAt = null;
+  const motion = createDishMotion(anchor);
+  const base = new THREE.Vector3();
+  const facing = new THREE.Quaternion();
+  const lastCamera = new THREE.Vector3();
+  const lastRotation = new THREE.Quaternion();
+  let recovering = false;
+  let mapChanged = false;
+  let settled = false;
+  let lastGood = -Infinity;
   let lastScan = -Infinity;
   const preview = createDishPreview();
   const lock = createSurfaceLock();
@@ -140,22 +148,63 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
       }
     }
     return measureSurfaceRegion({
-      ...touch, camera, worldPoints: points, aspect: canvas.width / canvas.height,
+      ...touch, camera, worldPoints: points, minPoints: 3, aspect: canvas.width / canvas.height,
     })?.position;
   }
 
-  function place(base) {
-    planeY = base.y;
-    anchor.position.copy(base);
-    const yaw = Math.atan2(camera.position.x - base.x, camera.position.z - base.z);
-    anchor.rotation.set(0, yaw + preview.getYaw(), 0);
-    anchor.visible = placed = true;
+  function rememberMap(now) {
+    lastReference = now;
     reference = new Map(points.filter(isMapPoint).map(p => [p.id, { ...p.position }]));
-    update('placed');
+  }
+
+  function place(position, now) {
+    planeY = position.y;
+    base.copy(position);
+    // Olhando de cima, milímetros de erro no ponto não devem girar o prato em 180°.
+    const right = camera.matrixWorld.elements;
+    const yaw = Math.atan2(-right[2], right[0]);
+    facing.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw + preview.getYaw());
+    placed = true;
+    mapChanged = recovering = false;
+    settled = false;
+    motion.start(base, facing, now);
+    rememberMap(now);
+  }
+
+  function renderPlacement(now) {
+    settled = motion.advance(now);
+    motion.remember(camera.matrixWorld.elements);
+    lastCamera.copy(camera.position);
+    lastRotation.copy(camera.quaternion);
+    lastGood = now;
+    if (settled) update('placed');
+  }
+
+  function pausePlacement() {
+    if (!recovering) {
+      // Guarde também o último ajuste feito por gestos.
+      if (settled) {
+        base.copy(anchor.position);
+        facing.copy(anchor.quaternion);
+      }
+      gesture = null;
+      recovering = true;
+      lock.reset();
+      lastScan = -Infinity;
+      update('lost');
+    }
+  }
+
+  function scan(now, point) {
+    if (gesture || now - lastScan < 75) return;
+    lastScan = now;
+    const next = measure(point);
+    if (!lock.sample(next, now)) return;
+    place(next, now);
+    renderPlacement(now);
   }
 
   function drawPreview(now) {
-    camera.updateMatrixWorld();
     preview.draw(anchor, camera.matrixWorld.elements, camera.projectionMatrix.elements);
     if (now - scanStart > 6000) update('scanning', 'Prévia na câmera. Arraste o prato ou aponte para uma área com mais detalhes.');
     else update('scanning');
@@ -173,53 +222,45 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     const now = performance.now();
     if (!scanStart) scanStart = now;
     points = reality?.worldPoints ?? [];
-    tracked = reality?.trackingStatus === 'NORMAL' && !!reality.intrinsics &&
-      !!reality.position && !!reality.rotation;
-    if (!tracked) {
-      lock.reset();
-      if (placed) {
-        gesture = null;
-        lostAt ??= now;
-        if (now - lostAt < 1500) {
-          anchor.visible = false;
-          update('lost');
-          return;
-        }
-        placed = false;
-        lostAt = null;
-        scanStart = now;
-      }
+    camera.updateMatrixWorld();
+    tracked = reality?.trackingStatus === 'NORMAL' && !!reality.position && !!reality.rotation &&
+      camera.projectionMatrix.elements[0] > 0 && camera.projectionMatrix.elements[5] > 0;
+    if (!placed) {
       drawPreview(now);
+      if (tracked) scan(now, preview.point);
+      return;
+    }
+    if (!tracked) {
+      pausePlacement();
+      motion.hold(camera.matrixWorld.elements);
       return;
     }
 
-    if (placed && lostAt !== null) {
-      // Um mapa reinicializado não compartilha necessariamente a origem do anterior.
+    // Uma pose inválida também pode vir marcada NORMAL ao reiniciar o mapa.
+    const jump = camera.position.distanceTo(lastCamera) > .25 ||
+      camera.quaternion.angleTo(lastRotation) > .8;
+    if (recovering || jump || now - lastReference >= 250) {
       const status = compareTrackedMap(reference, points);
-      if (status === 'unknown' && now - lostAt < 1500) return;
-      if (status !== 'matching') {
-        lock.reset();
-        placed = false;
-        scanStart = now;
-        lastScan = -Infinity;
+      if (status === 'shifted') mapChanged = true;
+      if (mapChanged || (jump && status !== 'matching')) pausePlacement();
+      if (recovering) {
+        motion.hold(camera.matrixWorld.elements);
+        const continuous = !mapChanged && !jump && now - lastGood < 1000 && status === 'unknown';
+        if (status !== 'matching' && !continuous) {
+          // Novo mapa: meça o apoio sob a última imagem, sem usar a origem antiga.
+          const ndc = anchor.position.clone().project(camera);
+          const point = Math.abs(ndc.x) < .95 && Math.abs(ndc.y) < .95
+            ? { x: (1 + ndc.x) / 2, y: (1 - ndc.y) / 2 } : preview.point;
+          scan(now, point);
+          return;
+        }
+        motion.start(base, facing, now);
+        mapChanged = settled = recovering = false;
       }
-      lostAt = null;
+      if (points.length >= 3) rememberMap(now);
+      else lastReference = now;
     }
-    if (placed) {
-      anchor.visible = true;
-      if (points.length >= 3 && now - lastReference >= 250) {
-        lastReference = now;
-        reference = new Map(points.filter(isMapPoint).map(p => [p.id, { ...p.position }]));
-      }
-      update('placed');
-      return;
-    }
-    drawPreview(now);
-    // Atualiza a prévia em cada quadro, mas limita a medição a 10 Hz.
-    if (gesture || now - lastScan < 100) return;
-    lastScan = now;
-    const base = measure(preview.point);
-    if (lock.sample(base, now)) place(base);
+    renderPlacement(now);
   }
 
   function move(touch) {
@@ -318,8 +359,18 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
   loadModel().catch((error) => reportError(MODEL_ERROR, error, 'carregando GLB'));
 
   return {
+    reposition() {
+      if (!placed || signal.aborted) return;
+      placed = mapChanged = settled = recovering = false;
+      gesture = null;
+      lock.reset();
+      preview.move(.5, .5);
+      scanStart = performance.now();
+      lastScan = scanStart + 300;
+      drawPreview(scanStart);
+    },
     begin(touch) {
-      if (signal.aborted || !cameraShown || !prepared || gesture || lostAt !== null) return false;
+      if (signal.aborted || !cameraShown || !prepared || gesture || (placed && (!settled || recovering))) return false;
       if (!placed) {
         lock.reset();
         const { x, y } = preview.point;
@@ -347,7 +398,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
       if (!placed) {
         lock.reset();
         preview.setYaw(preview.getYaw() + delta);
-      } else if (anchor.visible && tracked && Number.isFinite(delta)) anchor.rotation.y += delta;
+      } else if (settled && !recovering && tracked && Number.isFinite(delta)) anchor.rotation.y += delta;
     },
     cancel() {
       if (!gesture) return;

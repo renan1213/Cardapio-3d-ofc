@@ -211,8 +211,12 @@ try {
       assets.includes('/models/brasa-classico/model-android.glb') && !assets.some(path => /8thwall|\/model.glb$/.test(path)));
     await page.evaluate(() => { window.__lost = true; });
     await status.filter({ hasText: 'Rastreamento perdido' }).waitFor();
+    await page.evaluate(() => { window.__found = false; });
+    await page.waitForTimeout(1900);
     await page.evaluate(() => { window.__lost = false; });
     await panel.waitFor();
+    check('WebXR preserva a posição após 1,9 s sem rastreamento e sem novo hit', await status.isHidden());
+    await page.evaluate(() => { window.__found = true; });
     await page.locator('[data-xr-replace]').tap();
     await status.filter({ hasText: 'Toque na mira' }).waitFor();
     await select();
@@ -221,7 +225,10 @@ try {
       window.__found = false;
       window.__session.space.dispatchEvent(new Event('reset'));
     });
-    check('WebXR solicita novo posicionamento se a origem mudar', await panel.isHidden());
+    check('WebXR pausa se a origem mudar', await panel.isHidden());
+    await page.evaluate(() => { window.__found = true; });
+    await panel.waitFor();
+    check('WebXR mede a mesa de novo após reset', await status.isHidden());
     await page.locator('[data-xr-close]').tap();
     check('WebXR libera sessão e volta à ficha', await page.evaluate(() => window.__session.ended && window.__cancelled) &&
       await page.locator('.sheet__ar button').isVisible() && !errors.length, errors.join(' | '));
@@ -306,8 +313,21 @@ try {
     await state('placed');
     check('Recupera a posição ao reconhecer a mesa', JSON.stringify((await snapshot()).position) === JSON.stringify(placed.position));
     await page.evaluate(() => { window.__mapped = false; window.__lost = true; });
+    await state('lost');
+    await page.waitForTimeout(1900);
+    const paused = await snapshot();
+    check('Perda prolongada mantém a última projeção e não volta à prévia',
+      paused.visible && Math.abs(paused.ndc[0] - shifted.ndc[0]) < .001 &&
+      await page.locator('.android-ar[data-ar-state="lost"]').isVisible());
+    await page.evaluate(() => { window.__mapped = true; window.__lost = false; });
+    await state('placed');
+    check('Recupera a posição e o giro após perda prolongada',
+      JSON.stringify((await snapshot()).position) === JSON.stringify(placed.position) &&
+      Math.abs((await snapshot()).yaw - rotated.yaw) < .001);
+    await page.evaluate(() => { window.__mapped = false; });
+    await page.locator('.android-ar__reposition').tap({ timeout: 90000 });
     await state('scanning');
-    check('Perda prolongada volta a mostrar o prato na câmera', (await snapshot()).visible);
+    check('Só volta à prévia quando o cliente pede', (await snapshot()).visible);
     check('Android usa a câmera traseira', await page.evaluate(() => window.__direction === 'environment'));
     await page.getByRole('button', { name: 'Sair', exact: true }).tap({ timeout: 90000 });
     check('Sair encerra a câmera', await page.evaluate(() => !window.__feed.active));

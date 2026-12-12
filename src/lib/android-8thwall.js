@@ -5,7 +5,7 @@ import './android-8thwall.css';
 const STATUS = {
   loading: 'Abrindo a câmera e preparando o prato…',
   scanning: 'Prévia na câmera. Aponte para a mesa para fixar o prato automaticamente.',
-  lost: 'Aponte de novo para a mesa para recuperar a posição.',
+  lost: 'Rastreamento pausado. Aponte de novo para o mesmo ponto da mesa.',
   placed: 'Arraste para mover ou gire com dois dedos.',
 };
 
@@ -29,6 +29,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   dialog.innerHTML = `
     <div class="android-ar__view">
       <canvas class="android-ar__camera" aria-label="Imagem da câmera"></canvas>
+      <button class="android-ar__reposition" type="button" hidden>Reposicionar</button>
       <button class="android-ar__preview" type="button" hidden>Ver em 3D sem câmera</button>
       <div class="android-ar__guidance">
         <p class="android-ar__status" role="status" aria-live="polite"></p>
@@ -43,6 +44,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   let closed = false;
   let enteredFullscreen = false;
   let interaction;
+  const reposition = dialog.querySelector('.android-ar__reposition');
   const previewButton = dialog.querySelector('.android-ar__preview');
   let scanTimeout;
   const pointers = new Map();
@@ -53,6 +55,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     if (closed || (dialog.dataset.arState === state && status.textContent === message)) return;
     if (state === 'scanning' || state === 'placed') clearTimeout(timeout);
     if (dialog.dataset.arState !== state) {
+      reposition.hidden = state !== 'placed' && state !== 'lost';
       clearTimeout(scanTimeout);
       previewButton.hidden = true;
       if (state === 'scanning' || state === 'lost') {
@@ -143,6 +146,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
       dragging = false;
     }, { signal: session.signal });
   }
+  reposition.addEventListener('click', () => interaction?.reposition());
   previewButton.addEventListener('click', () => fail('Prévia sem câmera.'));
   exitButton.addEventListener('click', close);
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });

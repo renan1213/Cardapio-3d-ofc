@@ -108,6 +108,7 @@
   visibility: hidden;
 }
 
+.android-ar__reposition,
 .android-ar__preview {
   position: absolute;
   left: 50%;
@@ -120,6 +121,10 @@
   border-radius: 1.5rem;
   white-space: nowrap;
   min-height: 44px;
+}
+
+.android-ar__reposition:not([hidden]) + .android-ar__preview {
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.5rem);
 }
 
 /* Contraste sobre a imagem ao vivo, somente na sessão WebXR do Android. */
