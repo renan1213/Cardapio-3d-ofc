@@ -49,11 +49,16 @@ const state = {
 
 const mark = `<img class="brand__mark" alt="" width="56" height="56" src="${esc(assetUrl('/favicon.svg'))}">`;
 
+function hasTableButton(item) {
+  return item.category === 'burgers' || item.category === 'sides';
+}
+
 function tableButton(item, label = 'Ver na mesa') {
-  if (!hasModel(item)) return '';
-  const action = android ? 'data-android-ar' : 'data-open-ar';
+  if (!hasTableButton(item)) return '';
+  const ready = hasModel(item);
+  const action = !ready ? 'data-table-pending' : android ? 'data-android-ar' : 'data-open-ar';
   return `<button class="table-button" type="button" ${action}="${esc(item.id)}">
-    ${ICONS.cube} ${esc(label)}<span class="sr-only"> em 3D, ${esc(item.name)}</span>
+    ${ICONS.cube} ${esc(label)}<span class="sr-only"> — ${esc(item.name)}${ready ? ' em 3D' : ', 3D ainda indisponível'}</span>
   </button>`;
 }
 
@@ -200,7 +205,7 @@ function cardHtml(item, index) {
         </div>
         <p class="card__desc">${esc(item.description)}</p>
       </div>
-      ${item.badge || hasModel(item) ? `<div class="card__notes">
+      ${item.badge || hasTableButton(item) ? `<div class="card__notes">
         ${item.badge ? `<span class="card__badge">${ICONS.flame} ${esc(item.badge)}</span>` : ''}
         ${tableButton(item, 'Ver na minha mesa')}
       </div>` : ''}
@@ -276,7 +281,7 @@ const modalSheet = $('.sheet', modal);
 const modalContent = $('#modalContent');
 
 function detailsHtml(item) {
-  const with3d = hasModel(item);
+  const with3d = hasTableButton(item) && hasModel(item);
   const cfg = with3d ? modelConfig(item) : null;
   const { cutout } = item;
   return `
@@ -307,7 +312,11 @@ function detailsHtml(item) {
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
-        : ''}
+        : hasTableButton(item) ? `<div class="sheet__ar">
+            <button class="btn btn--primary btn--block" type="button" data-table-pending="${esc(item.id)}">
+              ${ICONS.ar} Ver na minha mesa<span class="sr-only"> — 3D ainda indisponível</span>
+            </button>
+          </div>` : ''}
       ${item.photoSource === 'ai-demo'
         ? `<p class="sheet__note">${ICONS.info}<span>Imagem ilustrativa gerada por IA.</span></p>`
         : ''}
@@ -322,7 +331,7 @@ function openDetails(id, trigger) {
   modalContent.innerHTML = detailsHtml(item);
   modalSheet.scrollTop = 0;
   state.detailsItem = item;
-  if (android && hasModel(item)) preloadAndroidAr(modelConfig(item).glb);
+  if (android && hasTableButton(item) && hasModel(item)) preloadAndroidAr(modelConfig(item).glb);
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   modal.removeAttribute('inert');
@@ -419,6 +428,13 @@ const arViewer = initArViewer();
 document.addEventListener('click', (event) => {
   const details = event.target.closest('[data-details]');
   if (details) return openDetails(details.dataset.details, details);
+
+  const pending = event.target.closest('[data-table-pending]');
+  if (pending) {
+    const product = items.find((entry) => entry.id === pending.dataset.tablePending);
+    if (product) toast(`A visualização 3D de ${product.name} ainda não está disponível.`);
+    return;
+  }
 
   const androidButton = android ? event.target.closest('[data-android-ar]') : null;
   if (androidButton) {
