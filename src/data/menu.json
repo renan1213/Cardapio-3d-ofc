@@ -94,9 +94,18 @@
       "cutout": "/media/destaques/brasa-classico.webp",
       "alt": "Hambúrguer Brasa Clássico com queijo prato derretido, alface americana, tomate e picles no pão brioche",
       "model3d": {
-        "status": "pending",
+        "status": "ready",
         "glb": "/models/brasa-classico/model.glb",
-        "fidelityNote": "Estrutura pronta: assim que o modelo 3D deste hambúrguer for produzido, os botões 3D e AR são ativados automaticamente."
+        "assetVersion": "classico-prato-1",
+        "ofLabel": "do hambúrguer",
+        "shareHash": "#produto=brasa-classico",
+        "demo": true,
+        "realSizeCm": {
+          "width": 22,
+          "height": 13.69,
+          "depth": 22
+        },
+        "fidelityNote": "Brasa Clássico em prato de 22 cm. Medidas aproximadas."
       },
       "photoSource": "ai-demo"
     },
