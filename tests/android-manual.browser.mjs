@@ -61,6 +61,9 @@ function immersiveCamera() {
   const matrix = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
   const transform = (x, y, z) => ({ position: { x, y, z }, orientation: { x:0, y:0, z:0, w:1 }, matrix: matrix(x, y, z) });
   const viewer = transform(0, .36, 0);
+  viewer.matrix[5] = viewer.matrix[10] = Math.cos(Math.PI / 6);
+  viewer.matrix[6] = -.5;
+  viewer.matrix[9] = .5;
   const view = { transform: viewer, projectionMatrix: new Float32Array([1.4,0,0,0, 0,1.4,0,0, 0,0,-1.001,-1, 0,0,-.02,0]) };
   const frame = {
     getViewerPose: () => ({ transform: viewer, views: [view], emulatedPosition: !!window.__lost }),
@@ -229,6 +232,11 @@ try {
     await page.evaluate(() => { window.__found = true; });
     await panel.waitFor();
     check('WebXR mede a mesa de novo após reset', await status.isHidden());
+    await page.evaluate(() => { window.__found = false; });
+    await page.locator('[data-xr-replace]').tap();
+    await page.locator('[data-xr-fix]').tap();
+    check('WebXR aproxima somente por solicitação e avisa sobre a estimativa',
+      await panel.isVisible() && (await status.textContent()).includes('aproximada'));
     await page.locator('[data-xr-close]').tap();
     check('WebXR libera sessão e volta à ficha', await page.evaluate(() => window.__session.ended && window.__cancelled) &&
       await page.locator('.sheet__ar button').isVisible() && !errors.length, errors.join(' | '));
@@ -258,7 +266,9 @@ try {
       const root = scene.children.find(c => c.isGroup);
       root.updateWorldMatrix(true, true);
       const base = root.position.clone().project(camera);
-      return { visible: root.visible, position: root.position.toArray(), ndc: base.toArray(),
+      let opacity;
+      root.traverse(c => { if (c.isMesh && c.material.map && c.material.colorWrite && c.material.isMeshStandardMaterial) opacity = c.material.opacity; });
+      return { opacity, visible: root.visible, position: root.position.toArray(), ndc: base.toArray(),
         yaw: root.rotation.y, scale: root.scale.x };
     });
     const preview = await snapshot();
@@ -277,10 +287,21 @@ try {
       return scene.children.find(c => c.isGroup).position.clone().project(camera).x > .08;
     });
     check('Arraste da prévia em mesa lisa', (await snapshot()).ndc[0] > .08);
+    check('Prévia com opacidade de 45%', preview.opacity === .45, preview.opacity);
+    await page.locator('.android-ar__fix').waitFor();
+    await page.locator('.android-ar__fix').evaluate(button => button.click());
+    await state('placed');
+    const manual = await snapshot();
+    check('Fixação por aproximação, identificada e totalmente opaca', manual.visible && manual.opacity === 1 &&
+      (await page.locator('.android-ar__status').textContent()).includes('aproximada'));
+    await page.locator('.android-ar__reposition').evaluate(button => button.click());
+    await state('scanning');
+    check('Reposicionar restaura a transparência', (await snapshot()).opacity === .45);
     await page.evaluate(() => { window.__mapped = true; });
     await state('placed');
     const first = await snapshot();
     check('Prato apoiado sem toque extra na superfície medida', first.visible && Math.abs(first.position[1] - 0.55) < .002);
+    check('Modelo opaco na mesa, com limite de tamanho', first.opacity === 1 && first.scale > 0 && first.scale <= 1, first.scale);
     await touch('touchStart', [{ x, y }]);
     await touch('touchMove', [{ x: x + 48, y }]);
     await touch('touchEnd', []);
@@ -290,7 +311,7 @@ try {
     await touch('touchMove', [{x:x-35,y:y-22,id:0}, {x:x+35,y:y+22,id:1}]);
     await touch('touchEnd', []);
     const rotated = await snapshot();
-    check('Giro com dois dedos mantém a escala', Math.abs(rotated.yaw - placed.yaw) > .15 && rotated.scale === 1);
+    check('Giro com dois dedos mantém a escala', Math.abs(rotated.yaw - placed.yaw) > .15 && rotated.scale === first.scale);
     await page.evaluate(() => { window.__cameraX = 0.1; });
     await page.waitForFunction(() => window.__appliedX === 0.1);
     const shifted = await snapshot();

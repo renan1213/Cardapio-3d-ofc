@@ -58,6 +58,26 @@ export function horizontalHitPosition(hit, camera, point, type = 'DETECTED_SURFA
   return position;
 }
 
+// Aceita o plano estimado pelo XR8 só quando há pontos distintos do mapa
+// em lados opostos do alvo e na mesma altura. Não usa o chão padrão do motor.
+export function supportedEstimate(hit, camera, touch, points) {
+  const target = horizontalHitPosition(hit, camera, touch, 'ESTIMATED_SURFACE');
+  if (!target || camera.position.y - target.y < .08) return null;
+  const nearby = [];
+  for (const p of points) {
+    if (!isMapPoint(p) || Math.abs(p.position.y - target.y) > .018) continue;
+    const dx = p.position.x - target.x, dz = p.position.z - target.z;
+    const radius = Math.hypot(dx, dz);
+    if (radius < .035 || radius > .22) continue;
+    if (nearby.some(q => q.id !== p.id && dx * q.dx + dz * q.dz < -.6 * radius * q.radius)) {
+      return target;
+    }
+    nearby.push({ id: p.id, dx, dz, radius });
+    if (nearby.length >= 32) break;
+  }
+  return null;
+}
+
 /** Interseção do raio do toque com uma faixa horizontal apoiada por pontos 3D do SLAM. */
 export function measureSurfaceRegion({ x, y, aspect, camera, worldPoints, minPoints = MIN_SURFACE_POINTS }) {
   if (![x, y].every((v) => v >= 0 && v <= 1) || !(aspect > 0)) return null;

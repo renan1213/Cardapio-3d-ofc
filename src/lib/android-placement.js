@@ -1,4 +1,43 @@
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
+
+export const PREVIEW_OPACITY = .45;
+
+// Primeiro grave somente a profundidade. Assim, pão, queijo e carne sobrepostos
+// têm a mesma transparência de uma peça única, sem mostrar o interior do GLB.
+export function createDishAppearance(model) {
+  const surfaces = new Map();
+  const depth = new MeshBasicMaterial({ colorWrite: false });
+  const parts = [];
+  model.traverse(node => {
+    if (!node.isMesh) return;
+    parts.push(node);
+    for (const m of [].concat(node.material)) {
+      surfaces.set(m, { opacity: m.opacity, transparent: m.transparent });
+    }
+  });
+  const masks = parts.map(part => {
+    const mask = new Mesh(part.geometry, depth);
+    mask.renderOrder = -1;
+    part.add(mask);
+    return mask;
+  });
+  let previous;
+  function fade(amount) {
+    if (amount === previous) return;
+    previous = amount;
+    for (const mask of masks) mask.visible = amount < 1;
+    for (const [material, original] of surfaces) {
+      const transparent = amount < 1 || original.transparent;
+      if (material.transparent !== transparent) {
+        material.transparent = transparent;
+        material.needsUpdate = true;
+      }
+      material.opacity = original.opacity * amount;
+    }
+  }
+  fade(PREVIEW_OPACITY);
+  return fade;
+}
 
 const up = new Vector3(0, 1, 0);
 const tilt = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 6);
@@ -14,11 +53,62 @@ export function createDishPreview() {
   let diameter = .24;
   let height = .1;
   let yaw = 0;
+  const local = new Matrix4();
+  const origin = new Vector3();
+  const edge = new Vector3();
+  const polygon = Array.from({ length: 16 }, (_, i) => {
+    const a = i * Math.PI / 8;
+    return [Math.cos(a), Math.sin(a)];
+  });
   return {
     point,
     setSize(size) {
       diameter = Math.max(size.x, size.z);
       height = size.y;
+    },
+    // Uma única escala para cada colocação. Depois, aproximar a câmera
+    // aumenta o prato naturalmente, sem recalcular o tamanho a cada quadro.
+    fit(base, viewMatrix, projection) {
+      local.fromArray(viewMatrix).invert();
+      origin.copy(base).applyMatrix4(local);
+      const fx = projection[0], fy = projection[5];
+      const radius = diameter / (2 * Math.cos(Math.PI / 16));
+      function fits(scale) {
+        let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+        for (const [x, z] of polygon) {
+          for (const y of [0, height]) {
+            edge.set(x * radius, y, z * radius).multiplyScalar(scale).add(base).applyMatrix4(local);
+            if (edge.z >= -.02) return false;
+            const u = -fx * edge.x / edge.z - projection[8];
+            const v = -fy * edge.y / edge.z - projection[9];
+            left = Math.min(left, u); right = Math.max(right, u);
+            bottom = Math.min(bottom, v); top = Math.max(top, v);
+          }
+        }
+        // Em coordenadas de projeção, a largura e altura inteiras valem 2.
+        return right - left <= 1.16 && top - bottom <= 1.16 &&
+          left >= -.97 && right <= .97 && bottom >= -.97 && top <= .97;
+      }
+      if (!(origin.z < -.02 && fx > 0 && fy > 0)) return null;
+      if (fits(1)) return 1;
+      let low = 0, high = 1;
+      for (let i = 0; i < 10; i++) {
+        const mid = (low + high) / 2;
+        if (fits(mid)) low = mid;
+        else high = mid;
+      }
+      return low || null;
+    },
+    // Usado só por solicitação explícita, com pose rastreada e sem plano medido.
+    approximate(viewMatrix, projection) {
+      world.fromArray(viewMatrix);
+      const direction = new Vector3(
+        (2 * point.x - 1 + projection[8]) / projection[0],
+        (1 - 2 * point.y + projection[9]) / projection[5],
+        -1,
+      ).transformDirection(world);
+      if (!(direction.y < -.18)) return null;
+      return new Vector3().setFromMatrixPosition(world).addScaledVector(direction, .55);
     },
     move(x, y) {
       point.x = clamp(x, .25, .75);
@@ -31,6 +121,7 @@ export function createDishPreview() {
       const fx = projection[0], fy = projection[5];
       if (!(fx > 0 && fy > 0)) return false;
       const distance = diameter * (Math.max(fx, fy) / 1.1 + .4);
+      root.scale.setScalar(1);
       root.position.set(
         (2 * point.x - 1 + projection[8]) * distance / fx,
         (1 - 2 * point.y + projection[9]) * distance / fy,
@@ -52,7 +143,7 @@ export function createSurfaceLock() {
   function reset() { since = undefined; }
   return {
     reset,
-    sample(position, now) {
+    sample(position, now, confirmed = false) {
       if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return false;
       if (since === undefined || now < last || now - last > 420 ||
           Math.abs(first.y - position.y) > .025 || first.distanceToSquared(position) > .12 ** 2) {
@@ -60,7 +151,7 @@ export function createSurfaceLock() {
         since = now;
       }
       last = now;
-      return now - since >= 75;
+      return confirmed || now - since >= 55;
     },
   };
 }
@@ -73,7 +164,17 @@ export function createDishMotion(model) {
   const relative = new Matrix4(), world = new Matrix4(), local = new Matrix4();
   const unit = new Vector3(1, 1, 1);
   let elapsed = 0, last, saved = false;
-  function start(position, orientation, now) {
+  let startScale, targetScale;
+  let opacity, startOpacity, fade;
+  function preview(appearance = fade) {
+    fade = appearance;
+    opacity = PREVIEW_OPACITY;
+    fade?.(opacity);
+  }
+  function start(position, orientation, now, scale = model.scale.x) {
+    startScale = model.scale.x;
+    targetScale = scale;
+    startOpacity = opacity ?? 1;
     from.copy(model.position);
     rotation.copy(model.quaternion);
     base.copy(position);
@@ -89,6 +190,9 @@ export function createDishMotion(model) {
     last = now;
     const t = Math.min(1, elapsed / 240);
     const ease = t * t * (3 - 2 * t);
+    opacity = startOpacity + (1 - startOpacity) * ease;
+    fade?.(opacity);
+    model.scale.setScalar(startScale + (targetScale - startScale) * ease);
     model.position.lerpVectors(from, base, ease);
     model.quaternion.slerpQuaternions(rotation, facing, ease);
     if (t === 1) {
@@ -108,5 +212,5 @@ export function createDishMotion(model) {
     world.fromArray(view).multiply(relative).decompose(model.position, model.quaternion, unit);
     model.visible = true;
   }
-  return { start, advance, remember, hold };
+  return { start, advance, remember, hold, preview };
 }

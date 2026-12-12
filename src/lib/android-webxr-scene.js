@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createDishMotion, createDishPreview, createSurfaceLock } from './android-placement.js';
+import { createDishAppearance, createDishMotion, createDishPreview, createSurfaceLock } from './android-placement.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { XR_SCALE_DEFAULT, clampXrScale, isHorizontalSurface } from './android-webxr.js';
@@ -9,7 +9,7 @@ import { XR_SCALE_DEFAULT, clampXrScale, isHorizontalSurface } from './android-w
  *
  * A imagem de fundo é a câmera real composta pelo próprio navegador; aqui só se desenha
  * o produto. A posição vem do hit-test da WebXR (superfícies reais detectadas pelo
- * ARCore). Não há plano virtual nem superfície estimada: sem hit-test, nada é colocado.
+ * ARCore). Sem hit, só o botão explícito de aproximação permite colocar o prato.
  */
 
 const TAP_MAX_AGE_MS = 600;
@@ -110,6 +110,9 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   let settling = false;
   let lastFrame = 0;
   let remeasure = false;
+  let approximate = false;
+  const viewMatrix = new Float32Array(16);
+  const projection = new Float32Array(16);
 
   const modelReady = new Promise((resolve, reject) => {
     new GLTFLoader().load(glbUrl, (gltf) => {
@@ -136,6 +139,7 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
           }
         }
       });
+      motion.preview(createDishAppearance(model));
       pivot.add(model);
       syncObject();
       resolve();
@@ -147,7 +151,7 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
 
   function syncObject() {
     if (!settling && !recovering) pivot.rotation.set(0, state.yaw, 0);
-    pivot.scale.setScalar(state.scale);
+    if (!settling) pivot.scale.setScalar(state.scale);
     pivot.visible = state.placed;
     shadowCatcher.visible = state.placed && !settling && !recovering;
     shadowCatcher.position.set(pivot.position.x, pivot.position.y + 0.0005, pivot.position.z);
@@ -228,6 +232,8 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
       renderer.render(scene, camera);
       return;
     }
+    viewMatrix.set(view.transform.matrix);
+    projection.set(view.projectionMatrix);
     tmpPos.copy(viewerPose.transform.position);
     viewYaw = Math.atan2(-view.transform.matrix[2], view.transform.matrix[0]);
     if (recovering) {
@@ -235,7 +241,7 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
       if (!remeasure) {
         recovering = false;
         settling = true;
-        motion.start(base, facing, time);
+        motion.start(base, facing, time, state.scale);
       }
     }
     if (state.placed && !recovering && settling) {
@@ -256,9 +262,8 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     reticle.visible = found && repositioning && pivot.children.length > 0;
     if (reticle.visible) pivot.visible = false;
     setSurface(found);
-    if ((!state.placed || remeasure) && !repositioning && pivot.children.length && !state.dragging &&
-        lock.sample(found ? reticlePos : null, time)) {
-      placeAt(reticlePos);
+    if ((!state.placed || remeasure) && !repositioning && !state.dragging &&
+        lock.sample(found ? reticlePos : null, time) && pivot.children.length && placeAt(reticlePos)) {
       onPlaced?.();
     }
 
@@ -281,11 +286,15 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     renderer.render(scene, camera);
   });
 
-  function placeAt(position) {
+  function placeAt(position, manual = false) {
+    const scale = preview.fit(position, viewMatrix, projection);
+    if (!scale) return false;
+    state.scale = scale;
+    approximate = manual;
     state.yaw = viewYaw + preview.getYaw();
     base.copy(position);
     facing.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, state.yaw);
-    motion.start(base, facing, lastFrame);
+    motion.start(base, facing, lastFrame, state.scale);
     recovering = remeasure = false;
     settling = true;
     setTracking(true);
@@ -293,10 +302,23 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     repositioning = false;
     reticle.visible = false;
     syncObject();
+    return true;
+  }
+
+  function manualTarget() {
+    if (state.placed || !state.tracking || !pivot.children.length || !lastView) return null;
+    return preview.approximate(viewMatrix, projection);
   }
 
   return {
     modelReady,
+    canApproximate: () => Boolean(manualTarget()),
+    isApproximate: () => approximate,
+    fixHere() {
+      const target = manualTarget();
+      if (!target) return false;
+      return state.surface ? placeAt(reticlePos) : placeAt(target, true);
+    },
     lastViewTime: () => lastView,
     isPlaced: () => state.placed,
     hasSurface: () => state.surface,
@@ -308,8 +330,8 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     /** Coloca onde o dedo tocou; sem hit sob o dedo, usa a mira. Sem superfície real, não coloca. */
     placeAtTap() {
       if (!state.tracking || state.placed || !pivot.children.length) return false;
-      if (performance.now() - lastTap.time <= TAP_MAX_AGE_MS) { placeAt(lastTap.pos); return true; }
-      if (state.surface) { placeAt(reticlePos); return true; }
+      if (performance.now() - lastTap.time <= TAP_MAX_AGE_MS) return placeAt(lastTap.pos);
+      if (state.surface) return placeAt(reticlePos);
       return false;
     },
     setDragging(on) { state.dragging = Boolean(on); lock.reset(); },
@@ -324,6 +346,9 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
       state.placed = state.dragging = false;
       recovering = settling = remeasure = false;
       repositioning = true;
+      approximate = false;
+      motion.preview();
+      state.scale = XR_SCALE_DEFAULT;
       lastTap.time = -Infinity;
       lock.reset();
       syncObject();

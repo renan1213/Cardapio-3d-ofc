@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, PerspectiveCamera, Vector3 } from 'three';
-import { measureSurfaceRegion } from '../src/lib/android-8thwall-surface.js';
-import { createDishMotion, createDishPreview, createSurfaceLock } from '../src/lib/android-placement.js';
+import { Group, PerspectiveCamera, Vector3, Mesh, BoxGeometry, MeshStandardMaterial } from 'three';
+import { measureSurfaceRegion, supportedEstimate } from '../src/lib/android-8thwall-surface.js';
+import { createDishAppearance, createDishMotion, createDishPreview, createSurfaceLock } from '../src/lib/android-placement.js';
 import { planeTarget, MAX_REACH } from '../src/lib/android-8thwall-drag.js';
 
 function phone(pitchDeg, y = 1) {
@@ -155,7 +155,7 @@ test('4.000 sequências de câmera com falhas de leitura, pausa, mudança de pos
       if (lock.sample(sample, t)) break;
       t += dt;
     }
-    assert.ok(t >= 75 && t < 350);
+    assert.ok(t >= 55 && t < 350);
     const yaw = model.quaternion.clone().setFromAxisAngle(new Vector3(0, 1, 0), i * .017);
     motion.start(base, yaw, t);
     for (let f = 0; f < 1 + (i % 18); f++) motion.advance(t += dt);
@@ -171,4 +171,78 @@ test('4.000 sequências de câmera com falhas de leitura, pausa, mudança de pos
     for (let f = 0; f < 18; f++) motion.advance(t += dt);
     assert.ok(model.visible && model.position.equals(base) && model.quaternion.equals(yaw));
   }
+});
+
+test('opacidade só no produto, com restauração suave, nova prévia e escala mantida', () => {
+  const model = new Group();
+  const piece = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+  model.add(piece);
+  const motion = createDishMotion(model);
+  motion.preview(createDishAppearance(model));
+  assert.equal(piece.material.opacity, .45);
+  assert.ok(piece.material.transparent && piece.children[0].visible);
+  motion.start(new Vector3(0, .6, -.4), model.quaternion, 0, .4);
+  for (let t = 0; t <= 240; t += 40) {
+    const previous = piece.material.opacity;
+    motion.advance(t);
+    assert.ok(piece.material.opacity >= previous);
+  }
+  assert.equal(piece.material.opacity, 1);
+  assert.equal(piece.material.transparent, false);
+  assert.equal(piece.children[0].visible, false);
+  assert.equal(model.scale.x, .4);
+  motion.preview();
+  assert.equal(piece.material.opacity, .45);
+});
+
+test('os dois pratos cabem no enquadramento, inclusive quando o tampo está a 18 cm', () => {
+  const preview = createDishPreview();
+  let cases = 0;
+  for (const [diameter, height] of [[.24, .10], [.22, .14]]) {
+    preview.setSize(new Vector3(diameter, height, diameter));
+    for (const fov of [45, 60, 75, 90]) for (const aspect of [.45, .62, .75, 1, 1.78]) {
+      for (const pitch of [20, 35, 50, 70, 89]) for (const distance of [.18, .25, .4, .55, .75, 1, 1.4, 2]) {
+        const camera = phone(pitch);
+        camera.fov = fov; camera.aspect = aspect; camera.updateProjectionMatrix();
+        const target = new Vector3(0,0,-distance).applyMatrix4(camera.matrixWorld);
+        const size = preview.fit(target, camera.matrixWorld.elements, camera.projectionMatrix.elements);
+        assert.ok(size > 0 && size <= 1);
+        const xs = [], ys = [];
+        for (let i = 0; i < 32; i++) for (const y of [0,height]) {
+          const a = i * Math.PI / 16;
+          const p = new Vector3(Math.cos(a)*diameter/2,y,Math.sin(a)*diameter/2)
+            .multiplyScalar(size).add(target).project(camera);
+          xs.push(p.x); ys.push(p.y);
+          assert.ok(Math.abs(p.x) <= .971 && Math.abs(p.y) <= .971);
+        }
+        assert.ok(Math.max(...xs) - Math.min(...xs) <= 1.161);
+        assert.ok(Math.max(...ys) - Math.min(...ys) <= 1.161);
+        cases++;
+      }
+    }
+  }
+  assert.equal(cases, 1600);
+});
+
+test('aproximação exige câmera inclinada para a mesa e pose com profundidade válida', () => {
+  const preview = createDishPreview();
+  for (const pitch of [-35, 0, 45, 80]) {
+    const camera = phone(pitch);
+    const pos = preview.approximate(camera.matrixWorld.elements, camera.projectionMatrix.elements);
+    if (pitch <= 0) assert.equal(pos, null);
+    else assert.ok(pos.y < camera.position.y && Math.abs(pos.distanceTo(camera.position) - .55) < 1e-6);
+  }
+});
+
+test('também identifica plano estimado com apoio dos dois lados, sem usar um plano vazio', () => {
+  const camera = phone(50);
+  const touch = { x: .5, y: .5 };
+  const position = new Vector3(0,0,-.55).applyMatrix4(camera.matrixWorld);
+  const hit = { position, type: 'ESTIMATED_SURFACE', rotation: {x:0,y:0,z:0,w:1} };
+  const pt = (id,x,y=0) => ({id, position: position.clone().add(new Vector3(x,y,0))});
+  for (const points of [[], [pt(1,.1)], [pt(1,.1), pt(1,-.1)], [pt(1,.1),pt(2,.16)], [pt(1,.1),pt(2,-.1,.07)]]) {
+    assert.equal(supportedEstimate(hit, camera, touch, points), null);
+  }
+  assert.ok(supportedEstimate(hit, camera, touch, [pt(1,.1),pt(2,-.1)]).equals(position));
+  assert.ok(createSurfaceLock().sample(position, 0, true));
 });

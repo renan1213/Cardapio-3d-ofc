@@ -29,6 +29,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   dialog.innerHTML = `
     <div class="android-ar__view">
       <canvas class="android-ar__camera" aria-label="Imagem da câmera"></canvas>
+      <button class="android-ar__fix" type="button" hidden>Fixar por aproximação</button>
       <button class="android-ar__reposition" type="button" hidden>Reposicionar</button>
       <button class="android-ar__preview" type="button" hidden>Ver em 3D sem câmera</button>
       <div class="android-ar__guidance">
@@ -44,6 +45,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   let closed = false;
   let enteredFullscreen = false;
   let interaction;
+  const fix = dialog.querySelector('.android-ar__fix');
   const reposition = dialog.querySelector('.android-ar__reposition');
   const previewButton = dialog.querySelector('.android-ar__preview');
   let scanTimeout;
@@ -51,7 +53,8 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   let rotation;
   let dragging = false;
   const timeout = setTimeout(() => fail('A câmera demorou para abrir.'), 45000);
-  function update(state, message = STATUS[state]) {
+  function update(state, message = STATUS[state], canFix = false) {
+    if (fix.hidden === canFix) fix.hidden = !canFix;
     if (closed || (dialog.dataset.arState === state && status.textContent === message)) return;
     if (state === 'scanning' || state === 'placed') clearTimeout(timeout);
     if (dialog.dataset.arState !== state) {
@@ -146,6 +149,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
       dragging = false;
     }, { signal: session.signal });
   }
+  fix.addEventListener('click', () => interaction?.fixHere());
   reposition.addEventListener('click', () => interaction?.reposition());
   previewButton.addEventListener('click', () => fail('Prévia sem câmera.'));
   exitButton.addEventListener('click', close);

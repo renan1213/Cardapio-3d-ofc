@@ -108,6 +108,7 @@
   visibility: hidden;
 }
 
+.android-ar__fix,
 .android-ar__reposition,
 .android-ar__preview {
   position: absolute;
@@ -123,6 +124,7 @@
   min-height: 44px;
 }
 
+.android-ar__fix:not([hidden]) ~ .android-ar__preview,
 .android-ar__reposition:not([hidden]) + .android-ar__preview {
   bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.5rem);
 }
@@ -135,6 +137,10 @@
 .arcam--xr .arcam__btn { border-color: #ffffff80; }
 .arcam--xr .arcam__status { background: #000c; color: #fff; }
 .arcam--xr .arcam__note { font-size: .8125rem; }
+.arcam--xr .arcam__fix:not([hidden]) + .arcam__switch {
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.5rem);
+}
+.arcam--xr .arcam__fix,
 .arcam--xr .arcam__switch {
   position: absolute;
   bottom: max(1rem, env(safe-area-inset-bottom));

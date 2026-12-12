@@ -79,7 +79,7 @@ check('WebXR: renderer Three.js ligado à sessão', scn.includes('renderer.xr.en
 check('WebXR: perda de rastreamento tratada', scn.includes('getViewerPose(refSpace)') && scn.includes('emulatedPosition') && ctl.includes('Rastreamento perdido'));
 check('WebXR: toques nos controles não colocam o produto (beforexrselect)', ctl.includes("'beforexrselect'") && ctl.includes('preventDefault'));
 check('WebXR: encerra e limpa (end, setAnimationLoop(null), cancel, dispose)', ctl.includes("addEventListener('end'") && scn.includes('setAnimationLoop(null)') && scn.includes('hitSource.cancel()') && scn.includes('renderer.dispose()'));
-check('WebXR: só coloca com superfície real (sem plano virtual)', scn.includes('if (state.surface) { placeAt(reticlePos); return true; }') && !scn.includes('rayPlaneHit') && !scn.includes('CAMERA_HEIGHT_M'));
+check('WebXR: colocação automática exige hit, aproximação só no botão', scn.includes('lock.sample(found ? reticlePos : null, time)') && scn.includes('if (state.surface) return placeAt(reticlePos);') && ctl.includes("event.target.closest('[data-xr-fix]') && scene.fixHere()"));
 for (const forbidden of ['scene-viewer', 'com.google.ar.core', 'getUserMedia', 'srcObject', 'model-viewer', 'OrbitControls', 'autoRotate', 'location.href =', '.mp4']) {
   check(`WebXR: não usa ${forbidden}`, !code.includes(forbidden));
 }

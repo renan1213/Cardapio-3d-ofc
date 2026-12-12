@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './model-assets.js';
 import { addModelLighting, createContactShadow } from './model-lighting.js';
 import { planeTarget } from './android-8thwall-drag.js';
-import { compareTrackedMap, isMapPoint, horizontalHitPosition, measureSurfaceRegion } from './android-8thwall-surface.js';
+import { compareTrackedMap, isMapPoint, horizontalHitPosition, supportedEstimate, measureSurfaceRegion } from './android-8thwall-surface.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
-import { createDishMotion, createDishPreview, createSurfaceLock } from './android-placement.js';
+import { createDishAppearance, createDishMotion, createDishPreview, createSurfaceLock } from './android-placement.js';
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
@@ -32,6 +32,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
   let recovering = false;
   let mapChanged = false;
   let settled = false;
+  let approximate = false;
+  let placedScale = 1;
   let lastGood = -Infinity;
   let lastScan = -Infinity;
   const preview = createDishPreview();
@@ -114,9 +116,10 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     centeredModel.add(asset.scene);
     const modelSize = bounds.getSize(new THREE.Vector3());
     preview.setSize(modelSize);
+    motion.preview(createDishAppearance(asset.scene));
     anchor.add(centeredModel);
     shadow = createContactShadow(modelSize);
-    if (shadow) anchor.add(shadow);
+    if (shadow) { shadow.visible = false; anchor.add(shadow); }
     gltf = asset;
     prepareModel();
   }
@@ -133,15 +136,18 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     prepared = true;
   }
 
-  function measure(touch) {
+  function measure(touch, early = false) {
+    let estimate;
     camera.updateMatrixWorld();
     // A superfície detectada pelo motor também serve em mesas com poucos pontos.
     if (nativeHitAvailable && xr.XrController.hitTest) {
       try {
-        const hits = xr.XrController.hitTest(touch.x, touch.y, ['DETECTED_SURFACE']);
+        const types = early ? ['DETECTED_SURFACE', 'ESTIMATED_SURFACE'] : ['DETECTED_SURFACE'];
+        const hits = xr.XrController.hitTest(touch.x, touch.y, types);
         for (const hit of hits ?? []) {
           const base = horizontalHitPosition(hit, camera, touch);
-          if (base) return base;
+          if (base) return { position: base, confirmed: true };
+          if (early && !estimate) estimate = supportedEstimate(hit, camera, touch, points);
         }
       } catch {
         nativeHitAvailable = false;
@@ -149,7 +155,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     }
     return measureSurfaceRegion({
       ...touch, camera, worldPoints: points, minPoints: 3, aspect: canvas.width / canvas.height,
-    })?.position;
+    }) ?? (estimate && { position: estimate });
   }
 
   function rememberMap(now) {
@@ -157,7 +163,11 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     reference = new Map(points.filter(isMapPoint).map(p => [p.id, { ...p.position }]));
   }
 
-  function place(position, now) {
+  function place(position, now, manual = false) {
+    const scale = preview.fit(position, camera.matrixWorld.elements, camera.projectionMatrix.elements);
+    if (!scale) return false;
+    placedScale = scale;
+    approximate = manual;
     planeY = position.y;
     base.copy(position);
     // Olhando de cima, milímetros de erro no ponto não devem girar o prato em 180°.
@@ -167,8 +177,9 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     placed = true;
     mapChanged = recovering = false;
     settled = false;
-    motion.start(base, facing, now);
+    motion.start(base, facing, now, placedScale);
     rememberMap(now);
+    return true;
   }
 
   function renderPlacement(now) {
@@ -177,7 +188,8 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     lastCamera.copy(camera.position);
     lastRotation.copy(camera.quaternion);
     lastGood = now;
-    if (settled) update('placed');
+    if (shadow) shadow.visible = settled;
+    if (settled) update('placed', approximate ? 'Posição aproximada. Arraste para ajustar.' : undefined);
   }
 
   function pausePlacement() {
@@ -196,17 +208,19 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
   }
 
   function scan(now, point) {
-    if (gesture || now - lastScan < 75) return;
+    if (gesture || now - lastScan < 55) return;
     lastScan = now;
-    const next = measure(point);
-    if (!lock.sample(next, now)) return;
-    place(next, now);
-    renderPlacement(now);
+    const next = measure(point, true);
+    if (!lock.sample(next?.position, now, next?.confirmed) || !prepared) return;
+    if (place(next.position, now)) renderPlacement(now);
   }
 
   function drawPreview(now) {
     preview.draw(anchor, camera.matrixWorld.elements, camera.projectionMatrix.elements);
-    if (now - scanStart > 6000) update('scanning', 'Prévia na câmera. Arraste o prato ou aponte para uma área com mais detalhes.');
+    if (now - scanStart > 1200 && !tracked) update('scanning', 'Mova o celular de lado, mostrando a borda da mesa.');
+    else if (now - scanStart > 1200 && !preview.approximate(camera.matrixWorld.elements, camera.projectionMatrix.elements)) {
+      update('scanning', 'Incline o celular para baixo, em direção à mesa.');
+    } else if (now - scanStart > 1200) update('scanning', 'Buscando a mesa. Você também pode fixar por aproximação.', true);
     else update('scanning');
   }
 
@@ -217,7 +231,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     }
     const reality = processCpuResult?.reality;
     if (reality?.lighting?.exposure) updateLighting?.(reality.lighting.exposure);
-    if (!prepared || !camera || !hasCameraFrame) return;
+    if (!camera || !hasCameraFrame) return;
 
     const now = performance.now();
     if (!scanStart) scanStart = now;
@@ -226,7 +240,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     tracked = reality?.trackingStatus === 'NORMAL' && !!reality.position && !!reality.rotation &&
       camera.projectionMatrix.elements[0] > 0 && camera.projectionMatrix.elements[5] > 0;
     if (!placed) {
-      drawPreview(now);
+      if (prepared) drawPreview(now);
       if (tracked) scan(now, preview.point);
       return;
     }
@@ -254,7 +268,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
           scan(now, point);
           return;
         }
-        motion.start(base, facing, now);
+        motion.start(base, facing, now, placedScale);
         mapChanged = settled = recovering = false;
       }
       if (points.length >= 3) rememberMap(now);
@@ -277,8 +291,12 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     // Não arrasta para fora do apoio nem muda de altura para outra superfície.
     const projected = new THREE.Vector3(x, planeY, z).project(camera);
     if (![projected.x, projected.y, projected.z].every(Number.isFinite) || Math.abs(projected.z) > 1) return;
+    if (approximate) {
+      if (Math.hypot(x - base.x, z - base.z) <= .45) anchor.position.set(x, planeY, z);
+      return;
+    }
     const support = measure({ x: (projected.x + 1) / 2, y: (1 - projected.y) / 2 });
-    if (support && Math.abs(support.y - planeY) < 0.035) anchor.position.set(x, planeY, z);
+    if (support && Math.abs(support.position.y - planeY) < 0.035) anchor.position.set(x, planeY, z);
   }
 
   async function boot() {
@@ -359,11 +377,19 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
   loadModel().catch((error) => reportError(MODEL_ERROR, error, 'carregando GLB'));
 
   return {
+    fixHere() {
+      if (placed || !prepared || !tracked || gesture || signal.aborted) return;
+      const result = measure(preview.point, true);
+      const position = result?.position ?? preview.approximate(camera.matrixWorld.elements, camera.projectionMatrix.elements);
+      if (position && place(position, performance.now(), !result)) renderPlacement(performance.now());
+    },
     reposition() {
       if (!placed || signal.aborted) return;
       placed = mapChanged = settled = recovering = false;
       gesture = null;
       lock.reset();
+      motion.preview();
+      if (shadow) shadow.visible = false;
       preview.move(.5, .5);
       scanStart = performance.now();
       lastScan = scanStart + 300;

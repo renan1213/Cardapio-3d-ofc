@@ -190,6 +190,7 @@ function hudHtml(product) {
       <button class="arcam__btn arcam__btn--close" type="button" data-xr-close>${ICONS.close}<span>Fechar</span></button>
     </header>
     <p class="arcam__status" role="status" aria-live="polite" data-xr-status>Abrindo a câmera…</p>
+    <button class="arcam__btn arcam__fix" type="button" data-xr-fix hidden>Fixar por aproximação</button>
     <button class="arcam__btn arcam__switch" type="button" data-xr-switch hidden>Tentar outra câmera AR</button>
     <section class="arcam__panel" data-xr-panel aria-label="Controles do produto" hidden>
       <div class="arcam__actions">
@@ -231,6 +232,7 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
   const q = (selector) => root.querySelector(selector);
   const statusEl = q('[data-xr-status]');
   const panel = q('[data-xr-panel]');
+  const fix = q('[data-xr-fix]');
   const alternative = q('[data-xr-switch]');
 
   const appRoot = doc.getElementById('app');
@@ -281,11 +283,13 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
     const searching = !guidance.tracking || (!guidance.placed && !guidance.surface);
     if (!searching) guidance.searchingSince = 0;
     else if (!guidance.searchingSince) guidance.searchingSince = now;
+    fix.hidden = !(guidance.modelReady && guidance.tracking && searching &&
+      now - guidance.searchingSince >= 1200 && scene.canApproximate?.());
     alternative.hidden = !(onUnavailable && guidance.modelReady && searching && now - guidance.searchingSince >= 15000);
     panel.hidden = !(guidance.tracking && guidance.placed);
     if (!guidance.tracking) return setStatus('Rastreamento perdido. Aponte o celular para uma área iluminada da mesa.');
     if (!guidance.modelReady) return;
-    if (guidance.placed) return setStatus('');
+    if (guidance.placed) return setStatus(scene.isApproximate?.() ? 'Posição aproximada. Use Reposicionar para ajustar.' : '');
     if (repositioning) return setStatus(guidance.surface ? 'Toque na mira para reposicionar o prato.' : 'Aponte para a mesa para reposicionar.');
     setStatus('Prévia na câmera. Aponte para a mesa para fixar o prato automaticamente.');
   }
@@ -346,6 +350,12 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
   root.addEventListener('click', (event) => {
     if (event.target.closest('[data-xr-close]')) return endSession();
     if (!scene) return;
+    if (event.target.closest('[data-xr-fix]') && scene.fixHere()) {
+      repositioning = false;
+      guidance.placed = true;
+      refreshGuidance();
+      return;
+    }
     if (event.target.closest('[data-xr-replace]')) {
       repositioning = true;
       scene.remove();
@@ -478,7 +488,7 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
         return;
       }
       refreshGuidance();
-    }, 1000);
+    }, 400);
     guidance.modelReady = true;
     refreshGuidance();
   }
