@@ -47,6 +47,7 @@
       ],
       "price": 36.9,
       "photo": "/media/burgers/x-bacon.jpg",
+      "cutout": "/media/destaques/x-bacon.webp",
       "alt": "Hambúrguer X-Bacon com blend bovino grelhado, cheddar derretido escorrendo, bacon crocante e cebola caramelizada no pão brioche",
       "badge": "Mais pedido",
       "model3d": {
@@ -112,6 +113,7 @@
       ],
       "price": 42.9,
       "photo": "/media/burgers/duplo-cheddar.jpg",
+      "cutout": "/media/destaques/duplo-cheddar.webp",
       "alt": "Hambúrguer Duplo Cheddar com dois blends bovinos, cheddar cremoso escorrendo e cebola crispy por cima",
       "model3d": {
         "status": "pending",
@@ -158,6 +160,7 @@
       ],
       "price": 32.9,
       "photo": "/media/burgers/smash-brasa.jpg",
+      "cutout": "/media/destaques/smash-brasa.webp",
       "alt": "Hambúrguer Smash Brasa com dois smash crocantes nas bordas, queijo americano derretido e picles",
       "model3d": {
         "status": "pending",
@@ -201,7 +204,8 @@
       ],
       "price": 19.9,
       "photo": "/media/sides/batata-rustica.jpg",
-      "alt": "Porção de batatas rústicas com casca"
+      "alt": "Porção de batatas rústicas com casca",
+      "photoSource": "ai-demo"
     },
     {
       "id": "batata-cheddar-bacon",
@@ -216,7 +220,8 @@
       ],
       "price": 27.9,
       "photo": "/media/sides/batata-cheddar-bacon.jpg",
-      "alt": "Batatas fritas com cheddar e bacon"
+      "alt": "Batatas fritas com cheddar e bacon",
+      "photoSource": "ai-demo"
     },
     {
       "id": "onion-rings",
@@ -230,7 +235,8 @@
       ],
       "price": 22.9,
       "photo": "/media/sides/onion-rings.jpg",
-      "alt": "Anéis de cebola empanados e crocantes"
+      "alt": "Anéis de cebola empanados e crocantes",
+      "photoSource": "ai-demo"
     },
     {
       "id": "nuggets",
@@ -244,7 +250,8 @@
       ],
       "price": 24.9,
       "photo": "/media/sides/nuggets.jpg",
-      "alt": "Nuggets de frango crocantes"
+      "alt": "Nuggets de frango crocantes",
+      "photoSource": "ai-demo"
     },
     {
       "id": "milkshake-chocolate",
@@ -258,7 +265,8 @@
       ],
       "price": 21.9,
       "photo": "/media/drinks/milkshake-chocolate.jpg",
-      "alt": "Milkshake de chocolate com chantilly"
+      "alt": "Milkshake de chocolate com chantilly",
+      "photoSource": "ai-demo"
     },
     {
       "id": "suco-laranja",
@@ -270,7 +278,8 @@
       ],
       "price": 12.9,
       "photo": "/media/drinks/suco-laranja.jpg",
-      "alt": "Copo de suco de laranja natural"
+      "alt": "Copo de suco de laranja natural",
+      "photoSource": "ai-demo"
     },
     {
       "id": "cerveja-ipa",
@@ -282,7 +291,8 @@
       ],
       "price": 18.9,
       "photo": "/media/drinks/cerveja-ipa.jpg",
-      "alt": "Copo de cerveja artesanal IPA"
+      "alt": "Copo de cerveja artesanal IPA",
+      "photoSource": "ai-demo"
     },
     {
       "id": "refrigerante",
@@ -294,7 +304,8 @@
       ],
       "price": 7,
       "photo": "/media/drinks/refrigerante.jpg",
-      "alt": "Copo de refrigerante gelado"
+      "alt": "Copo de refrigerante gelado",
+      "photoSource": "ai-demo"
     }
   ]
 }

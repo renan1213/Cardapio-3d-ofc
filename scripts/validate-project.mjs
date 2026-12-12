@@ -73,6 +73,13 @@ if (menu) {
     ok(Number.isFinite(item.price) && item.price > 0, `${label}: preço inválido`);
     ok(Array.isArray(item.ingredients) && item.ingredients.length > 0, `${label}: ingredientes ausentes`);
 
+    if (item.cutout) {
+      const cutout = publicPath(item.cutout);
+      const header = fs.existsSync(cutout) ? fs.readFileSync(cutout).subarray(0, 12) : null;
+      ok(header?.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8) === 'WEBP',
+        `${label}: recorte do destaque ausente ou inválido (${item.cutout})`);
+    }
+
     // foto
     const photo = publicPath(item.photo);
     ok(!!item.photo && item.photo.startsWith('/media/'), `${label}: photo deve ficar em /media/`);

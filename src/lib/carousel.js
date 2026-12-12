@@ -6,7 +6,16 @@ import { ICONS } from './icons.js';
  * da WAI-ARIA APG). Nunca avança sozinho: só setas, indicadores, teclado e gesto.
  */
 
-export function favoritesHtml(items, { money, warnings = [], dev = false }) {
+const priceSeal = `<svg aria-hidden="true" viewBox="0 0 120 120">
+  <polygon fill="var(--mustard)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" points="117.0,60.0 109.4,67.8 114.2,77.6 104.6,82.7 106.1,93.5 95.4,95.4 93.5,106.1 82.7,104.6 77.6,114.2 67.8,109.4 60.0,117.0 52.2,109.4 42.4,114.2 37.3,104.6 26.5,106.1 24.6,95.4 13.9,93.5 15.4,82.7 5.8,77.6 10.6,67.8 3.0,60.0 10.6,52.2 5.8,42.4 15.4,37.3 13.9,26.5 24.6,24.6 26.5,13.9 37.3,15.4 42.4,5.8 52.2,10.6 60.0,3.0 67.8,10.6 77.6,5.8 82.7,15.4 93.5,13.9 95.4,24.6 106.1,26.5 104.6,37.3 114.2,42.4 109.4,52.2"/>
+</svg>`;
+
+const sparks = `<svg class="sparks" aria-hidden="true" viewBox="0 0 500 420" fill="currentColor">
+  <path d="M63 57q-12-25-5-27t12 25q0 5-7 2M46 68Q13 45 20 40t31 23q2 6-5 5M36 84Q6 81 8 75t30 4q4 4-2 5"/>
+  <path d="M460 262q4 22 19 24-16 3-19 23-3-21-19-23 15-2 19-24ZM481 301q2 12 10 13-9 2-10 13-2-11-11-13 9-2 11-13ZM99 8q2 15 13 17-11 3-13 16-2-14-13-16 10-2 13-17Z"/>
+</svg>`;
+
+export function favoritesHtml(items, { money, tableButton, warnings = [], dev = false }) {
   if (!items.length) {
     return dev && warnings.length ? devNotice(warnings) : '';
   }
@@ -25,42 +34,34 @@ export function favoritesHtml(items, { money, warnings = [], dev = false }) {
         data-index="${index}"
         ${index === 0 ? '' : 'inert aria-hidden="true"'}
       >
-        <div class="slide__media">
-          <span class="slide__halo" aria-hidden="true"></span>
+        <div class="slide__media${item.cutout ? ' slide__media--cutout' : ''}">
+          ${sparks}
           <picture>
-            <source type="image/webp" srcset="${esc(webpOf(item.photo))}">
+            <source type="image/webp" srcset="${esc(item.cutout || webpOf(item.photo))}">
             <img
               src="${esc(item.photo)}"
               alt="${esc(item.alt)}"
               width="1200" height="896"
               loading="${index === 0 ? 'eager' : 'lazy'}"
+              fetchpriority="${index === 0 ? 'high' : 'low'}"
               decoding="async"
             >
           </picture>
-          <div class="slide__arrows">
-            <button class="carousel__arrow" type="button" data-prev aria-label="Favorito anterior">${ICONS.arrowLeft}</button>
-            <button class="carousel__arrow" type="button" data-next aria-label="Próximo favorito">${ICONS.arrowRight}</button>
-          </div>
+          <p class="price-seal">${priceSeal}<span>${esc(money(item.price))}</span></p>
         </div>
         <div class="slide__copy">
-          <p class="slide__kicker">
-            <span>Favorito</span>
-            <span class="slide__count" aria-hidden="true">${index + 1}/${total}</span>
-            <span class="sr-only">${index + 1} de ${total}</span>
-          </p>
-          <h3 class="slide__name" id="fav-name-${index}">${esc(item.name)}</h3>
+          <p class="slide__kicker"><span aria-hidden="true">★</span> Favoritos da casa <span aria-hidden="true">★</span><span class="sr-only">, ${index + 1} de ${total}</span></p>
+          <h2 class="slide__name${item.name.length > 9 ? ' slide__name--long' : ''}" id="fav-name-${index}">${esc(item.name)}</h2>
+          <svg class="brush" viewBox="0 0 370 26" fill="currentColor" aria-hidden="true">
+            <path d="M1 19C30 8 284-7 368 6L355 8C221 7 75 16 7 24l12-5Z"/>
+            <path d="M62 24C146 13 307 10 352 13 219 14 132 22 62 24Z"/>
+          </svg>
           <p class="slide__desc">${esc(item.description)}</p>
-          <ul class="slide__ingredients" aria-label="Ingredientes do ${esc(item.name)}">
-            ${(item.ingredients || []).map((ing) => `<li>${esc(ing)}</li>`).join('')}
-          </ul>
           <div class="slide__buy">
-            <p class="slide__price">
-              <span class="slide__price-label">Preço</span>
-              <span class="slide__price-value">${esc(money(item.price))}</span>
-            </p>
             <button class="btn btn--primary" type="button" data-details="${esc(item.id)}">
-              Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
+              Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span> ${ICONS.forward}
             </button>
+            ${tableButton(item)}
           </div>
         </div>
       </article>`
@@ -85,28 +86,15 @@ export function favoritesHtml(items, { money, warnings = [], dev = false }) {
     .join('');
 
   return `
-    <section class="favs" id="favoritos" aria-labelledby="favsTitle">
-      <div class="favs__inner">
-        <header class="favs__head">
-          <p class="eyebrow">Mais pedidos da casa</p>
-          <h2 class="favs__title" id="favsTitle">Os favoritos da Brasa</h2>
-          <p class="favs__lead">Três escolhas que representam o melhor da nossa cozinha.</p>
-        </header>
-
-        ${dev && warnings.length ? devNotice(warnings) : ''}
-
-        <div class="carousel" data-carousel aria-roledescription="carrossel" aria-label="Os favoritos da Brasa" role="region">
-          <div class="carousel__viewport" data-viewport>
-            ${slides}
-          </div>
-
-          <div class="carousel__nav">
-            <div class="carousel__tabs" role="tablist" aria-label="Escolha um dos favoritos">
-              ${tabs}
-            </div>
-          </div>
-          <p class="carousel__hint">Use as setas, os indicadores, as teclas ← → ou deslize para o lado.</p>
-        </div>
+    <section class="favs" id="favoritos" aria-label="Favoritos da Brasa">
+      ${dev && warnings.length ? devNotice(warnings) : ''}
+      <div class="carousel wrap" data-carousel aria-roledescription="carrossel" aria-label="Os favoritos da Brasa" role="region">
+        <div class="carousel__viewport" data-viewport>${slides}</div>
+        ${total > 1 ? `<div class="carousel__nav">
+          <div class="carousel__tabs" role="tablist" aria-label="Escolha um dos favoritos">${tabs}</div>
+          <button class="circle" type="button" data-prev aria-label="Favorito anterior">${ICONS.arrowLeft}</button>
+          <button class="circle" type="button" data-next aria-label="Próximo favorito">${ICONS.arrowRight}</button>
+        </div>` : ''}
       </div>
     </section>`;
 }
@@ -132,8 +120,7 @@ export function initCarousel(root, items) {
   const goTo = (target, { focusTab = false, announceChange = true } = {}) => {
     const next = ((target % total) + total) % total;
     if (next === current && !focusTab) return;
-    const direction = next > current || (current === total - 1 && next === 0) ? 'next' : 'prev';
-    carousel.dataset.direction = direction;
+    const focusInSlide = slides[current].contains(document.activeElement);
 
     slides.forEach((slide, index) => {
       const active = index === next;
@@ -150,21 +137,15 @@ export function initCarousel(root, items) {
     });
 
     current = next;
-    if (focusTab) tabs[next]?.focus();
+    if (focusTab || focusInSlide) tabs[next]?.focus({ preventScroll: true });
     if (announceChange) {
       const item = items[next];
       announce(`Favorito ${next + 1} de ${total}: ${item?.name ?? ''}`);
     }
   };
 
-  $$('[data-prev]', carousel).forEach((button) => button.addEventListener('click', () => {
-    goTo(current - 1);
-    $('[data-prev]', slides[current])?.focus({ preventScroll: true });
-  }));
-  $$('[data-next]', carousel).forEach((button) => button.addEventListener('click', () => {
-    goTo(current + 1);
-    $('[data-next]', slides[current])?.focus({ preventScroll: true });
-  }));
+  $('[data-prev]', carousel)?.addEventListener('click', () => goTo(current - 1));
+  $('[data-next]', carousel)?.addEventListener('click', () => goTo(current + 1));
 
   tabs.forEach((tab) => {
     tab.addEventListener('click', () => goTo(Number(tab.dataset.goto)));

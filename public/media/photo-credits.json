@@ -1,5 +1,5 @@
 {
-  "note": "Fotos dos hambúrgueres e do hero: imagens demonstrativas geradas por IA (não são fotos dos pratos reais). Acompanhamentos e bebidas: fotos de banco (CC0 / CC BY / CC BY-SA). Substitua pelos arquivos oficiais mantendo os mesmos nomes. As fotos de banco originais dos hambúrgueres estão preservadas em backup/2026-12-03-pre-redesign/media/burgers com os créditos em backup/2026-12-03-pre-redesign/media/photo-credits.json.",
+  "note": "Imagens ilustrativas geradas por IA. Substitua pelas fotos oficiais mantendo os mesmos nomes.",
   "generatedAt": "2026-12-01T23:54:32.007Z",
   "photos": [
     {
@@ -88,91 +88,51 @@
     },
     {
       "file": "/media/sides/batata-rustica.jpg",
-      "title": "French Fries",
-      "creator": "StockSnap",
-      "license": "CC0 1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "source": "StockSnap.io",
-      "sourceUrl": "https://stocksnap.io/photo/G7ZACZQ6O4",
-      "downloadedFrom": "https://cdn.stocksnap.io/img-thumbs/960w/G7ZACZQ6O4.jpg",
-      "bytes": 522785
+      "title": "batata rustica",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     },
     {
       "file": "/media/sides/batata-cheddar-bacon.jpg",
-      "title": "Hall of Flame Burgers Cheese Fries",
-      "creator": "Robert Couse-Baker",
-      "license": "CC BY-SA 2.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
-      "source": "Wikimedia Commons",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hall_of_Flame_Burgers_Cheese_Fries_(39781076150).jpg",
-      "downloadedFrom": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Hall_of_Flame_Burgers_Cheese_Fries_%2839781076150%29.jpg",
-      "bytes": 805077
+      "title": "batata cheddar bacon",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     },
     {
       "file": "/media/sides/onion-rings.jpg",
-      "title": "Onion rings - Honest Burgers 2025-07-21",
-      "creator": "Wikimedia Commons contributor",
-      "license": "CC0 1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "source": "Wikimedia Commons",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Onion_rings_-_Honest_Burgers_2025-07-21.jpg",
-      "downloadedFrom": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f9/Onion_rings_-_Honest_Burgers_2025-07-21.jpg/1920px-Onion_rings_-_Honest_Burgers_2025-07-21.jpg",
-      "bytes": 303367
+      "title": "onion rings",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     },
     {
       "file": "/media/sides/nuggets.jpg",
-      "title": "02023 0279 Chicken nuggets",
-      "creator": "Wikimedia Commons contributor",
-      "license": "CC0 1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "source": "Wikimedia Commons",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:02023_0279_Chicken_nuggets.jpg",
-      "downloadedFrom": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9d/02023_0279_Chicken_nuggets.jpg/1920px-02023_0279_Chicken_nuggets.jpg",
-      "bytes": 459666
+      "title": "nuggets",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     },
     {
       "file": "/media/drinks/milkshake-chocolate.jpg",
-      "title": "Awesome Milkshake",
-      "creator": "WordPress Photo Directory",
-      "license": "CC0 1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "source": "WordPress Photo Directory",
-      "sourceUrl": "https://wordpress.org/photos/photo/512632c56b74baa96/",
-      "downloadedFrom": "https://pd.w.org/2022/09/512632c56b74baa96.91146237-2048x1360.jpg",
-      "bytes": 219226
+      "title": "milkshake chocolate",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     },
     {
       "file": "/media/drinks/suco-laranja.jpg",
-      "title": "02024 1286 Orange juice",
-      "creator": "Wikimedia Commons contributor",
-      "license": "CC BY-SA 4.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "source": "Wikimedia Commons",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:02024_1286_Orange_juice.jpg",
-      "downloadedFrom": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/02024_1286_Orange_juice.jpg/1920px-02024_1286_Orange_juice.jpg",
-      "bytes": 601440
+      "title": "suco laranja",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     },
     {
       "file": "/media/drinks/cerveja-ipa.jpg",
-      "title": "Beer Glass",
-      "creator": "StockSnap",
-      "license": "CC0 1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "source": "StockSnap.io",
-      "sourceUrl": "https://stocksnap.io/photo/EWO2FJILM1",
-      "downloadedFrom": "https://cdn.stocksnap.io/img-thumbs/960w/EWO2FJILM1.jpg",
-      "bytes": 127468
+      "title": "cerveja ipa",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     },
     {
       "file": "/media/drinks/refrigerante.jpg",
-      "title": "Cola Drink",
-      "creator": "StockSnap",
-      "license": "CC0 1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "source": "StockSnap.io",
-      "sourceUrl": "https://stocksnap.io/photo/KCU8WMSMFP",
-      "downloadedFrom": "https://cdn.stocksnap.io/img-thumbs/960w/KCU8WMSMFP.jpg",
-      "bytes": 432667
+      "title": "refrigerante",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     },
     {
       "file": "/media/hero/hero-burger.jpg",
@@ -180,7 +140,25 @@
       "creator": "Gerada com ferramenta de geração de imagens do v0",
       "license": "Uso demonstrativo; não representa o prato real",
       "source": "source-media/generated/hero.png"
+    },
+    {
+      "file": "/media/destaques/x-bacon.webp",
+      "title": "x-bacon",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
+    },
+    {
+      "file": "/media/destaques/duplo-cheddar.webp",
+      "title": "duplo-cheddar",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
+    },
+    {
+      "file": "/media/destaques/smash-brasa.webp",
+      "title": "smash-brasa",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
     }
   ],
-  "updatedAt": "2026-12-03T18:06:41.385Z"
+  "updatedAt": "2026-12-12"
 }

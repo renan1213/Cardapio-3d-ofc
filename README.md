@@ -34,10 +34,11 @@ npm test           # validate + build + smoke test do pacote final
 ## O que está nesta versão
 
 - Rota `/` = cardápio, sem página intermediária.
-- Hero com identidade visual da marca e informações principais da hamburgueria.
+- Destaques com navegação por toque, setas e teclado. Edite a seleção em `src/data/featured.json`.
+- Botão para compartilhar o cardápio, navegação por seção e filtros fixos durante a leitura.
 - Categorias: Hambúrgueres, Acompanhamentos e Bebidas.
 - Busca por nome, descrição, categoria e ingredientes (ignora acentos).
-- Cards grandes, preço destacado, layout mobile-first.
+- Preços alinhados aos nomes, em duas colunas no computador e uma no celular.
 - Modal de detalhes com ingredientes.
 - Visualizador 3D real com `<model-viewer>` (`@google/model-viewer` 3.5.0).
 - Render fotográfico: HDR de estúdio CC0, tone mapping PBR Neutral, sombra suave e
@@ -49,9 +50,8 @@ npm test           # validate + build + smoke test do pacote final
 
 ## Desempenho
 
-- Fotos servidas em **WebP** via `<picture>` (fallback JPEG): 4,2 MB → **707 KB** (-83%).
+- Fotos servidas em **WebP** via `<picture>` com fallback JPEG. As fontes Anton, Lobster e Inter são locais.
 - `model-viewer` em chunk separado, carregado sob demanda.
-- Lighthouse local: **Acessibilidade 100 · Boas práticas 100 · SEO 100**.
 
 ## Modelo 3D piloto (X-Bacon)
 
@@ -69,8 +69,8 @@ status para `"ready"` para os botões 3D/AR aparecerem automaticamente.
 
 ## Trocar as fotos pelos arquivos oficiais
 
-As imagens em `public/media/` são **fotografias demonstrativas de banco** (CC0/CC BY).
-Substitua os arquivos mantendo **o mesmo nome e caminho** — nada no código muda:
+As imagens em `public/media/` são **ilustrações geradas por IA**.
+Substitua os arquivos mantendo **o mesmo nome e caminho**. Atualize os créditos, o campo `photoSource` e o aviso `brand.photoNotice` conforme trocar as fotos.
 
 ```
 public/media/burgers/x-bacon.jpg
@@ -82,7 +82,9 @@ public/media/drinks/cerveja-ipa.jpg
 
 Créditos e licenças atuais: `public/media/photo-credits.json` e `docs/image-licenses.md`.
 
-Depois de trocar qualquer foto, regenere o WebP (é o formato que o navegador baixa):
+Nos destaques, `cutout` indica uma imagem WebP com fundo transparente. Para usar a foto padrão do produto, remova esse campo do item.
+
+Depois de trocar qualquer foto JPEG, regenere o WebP (é o formato que o navegador baixa):
 
 ```bash
 npm run photos:webp
@@ -152,7 +154,7 @@ só é possível validar em um celular real com câmera. Checklist em `docs/test
 ```
 index.html               página única (meta, fontes, JSON-LD)
 src/main.js              aplicação (render, busca, modal, 3D/AR, QR)
-src/style.css            identidade preto/laranja/branco
+src/style.css            identidade creme, vermelho e mostarda
 src/data/menu.json       cardápio (fonte única de verdade)
 public/media/            fotos (JPEG + WebP) + créditos
 public/models/x-bacon/   GLB piloto (cópia fiel do original)

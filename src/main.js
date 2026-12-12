@@ -26,9 +26,10 @@ const categoryById = new Map(menu.categories.map((c) => [c.id, c]));
 const items = menu.items.map((item) => ({
   ...item,
   photo: assetUrl(item.photo),
+  cutout: assetUrl(item.cutout),
   ...(item.model3d && { model3d: { ...item.model3d, glb: assetUrl(item.model3d.glb) } }),
   categoryLabel: categoryById.get(item.category)?.label || item.category,
-  search: normalize([item.name, item.description, ...(item.ingredients || [])].join(' ')),
+  search: normalize([item.name, categoryById.get(item.category)?.label, item.description, ...(item.ingredients || [])].join(' ')),
 }));
 
 const featured = resolveFeatured(items);
@@ -46,6 +47,21 @@ const state = {
 /*  Shell                                                                     */
 /* -------------------------------------------------------------------------- */
 
+const mark = `<img class="brand__mark" alt="" width="56" height="56" src="${esc(assetUrl('/favicon.svg'))}">`;
+
+function tableButton(item) {
+  if (!hasModel(item)) return '';
+  const action = android ? 'data-android-ar' : 'data-open-ar';
+  return `<button class="table-button" type="button" ${action}="${esc(item.id)}">
+    ${ICONS.cube} Ver na mesa<span class="sr-only"> em 3D, ${esc(item.name)}</span>
+  </button>`;
+}
+
+const brandLettering = [brand.name, brand.suffix]
+  .filter(Boolean)
+  .map((word) => esc(word[0] + word.slice(1).toLocaleLowerCase('pt-BR')))
+  .join(' ');
+
 const app = $('#app');
 
 app.innerHTML = `
@@ -54,95 +70,60 @@ app.innerHTML = `
   <header class="topbar" id="topbar">
     <div class="topbar__inner">
       <a class="brand" href="#topo" aria-label="${esc(brand.name)} ${esc(brand.suffix)} — início">
-        <span class="brand__mark" aria-hidden="true">${ICONS.burger}</span>
-        <span class="brand__text" aria-hidden="true">
-          <span class="brand__name">${esc(brand.name)}</span>
-          <span class="brand__suffix">${esc(brand.suffix)}</span>
-        </span>
+        ${mark}
+        <span class="brand__word" aria-hidden="true">${brandLettering}</span>
       </a>
-      <nav class="topnav" aria-label="Seções">
-        <ul>
-          ${featured.items.length ? '<li><a href="#favoritos">Favoritos</a></li>' : ''}
-          <li><a href="#cardapio">Cardápio</a></li>
-        </ul>
+      <nav class="topnav" id="nav" aria-label="Seções">
+        ${featured.items.length ? '<a href="#favoritos">Destaques</a>' : ''}
+        <a href="#cardapio">Cardápio</a>
+        <a href="#informacoes">Informações</a>
       </nav>
-      <button class="a11y-trigger" id="a11yTrigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="a11yPanel">
-        ${ICONS.a11y}<span class="a11y-trigger__label">Acessibilidade</span>
-      </button>
+      <div class="topbar__actions">
+        <button class="circle" id="shareMenu" type="button" aria-label="Compartilhar cardápio" title="Compartilhar cardápio">${ICONS.share}</button>
+        <button class="circle" id="a11yTrigger" type="button" aria-label="Acessibilidade" title="Acessibilidade" aria-haspopup="dialog" aria-expanded="false" aria-controls="a11yPanel">
+          ${ICONS.a11y}
+        </button>
+        <button class="circle nav-toggle" id="navToggle" aria-label="Menu de navegação" aria-expanded="false" aria-controls="nav" type="button">${ICONS.menu}</button>
+      </div>
     </div>
   </header>
 
   <main id="topo">
-    <section class="hero" aria-labelledby="heroTitle">
-      <div class="hero__grid">
-        <div class="hero__copy">
-          <p class="eyebrow">${esc(brand.tagline)}</p>
-          <h1 class="hero__title" id="heroTitle">
-            <span class="hero__brand">${esc(brand.name)} <span class="hero__suffix">${esc(brand.suffix)}</span></span>
-            <span class="hero__claim">${esc(brand.headline)}</span>
-          </h1>
-          <p class="hero__lead">${esc(brand.subheadline)}</p>
-          <div class="hero__actions">
-            <a class="btn btn--primary btn--lg" href="#cardapio">Ver o cardápio ${ICONS.arrowDown}</a>
-          </div>
-          <dl class="hero__facts">
-            <div>
-              <dt>${ICONS.pin}<span>Endereço</span></dt>
-              <dd>${esc(brand.address)}</dd>
-            </div>
-            <div>
-              <dt>${ICONS.clock}<span>Horário</span></dt>
-              <dd>${esc(brand.hours)}</dd>
-            </div>
-            <div>
-              <dt>${ICONS.phone}<span>Telefone</span></dt>
-              <dd><a href="tel:${esc(String(brand.phone).replace(/\D/g, ''))}">${esc(brand.phone)}</a></dd>
-            </div>
-          </dl>
-        </div>
-
-      </div>
-    </section>
-
+    <h1 class="sr-only">Cardápio ${esc(brand.name)} ${esc(brand.suffix)}</h1>
     <div id="favoritesMount">${favoritesHtml(featured.items, {
-      money,
+      money, tableButton,
       warnings: featured.warnings,
       dev: import.meta.env.DEV,
     })}</div>
 
-    <section class="menu-section" aria-labelledby="menuTitle">
-      <div class="menu-section__head">
-        <p class="eyebrow">Cardápio completo</p>
-        <h2 class="menu-section__title" id="menuTitle">Escolha o seu</h2>
-      </div>
-
+    <section class="menu-section" id="cardapio" aria-label="Cardápio" tabindex="-1">
       <div class="toolbar" id="toolbar">
-        <div class="toolbar__inner">
+        <div class="toolbar__inner wrap">
+          <div class="pills" id="pills" role="group" aria-label="Filtrar por categoria"></div>
           <div class="search" role="search">
             <span class="search__icon" aria-hidden="true">${ICONS.search}</span>
             <label class="sr-only" for="searchInput">Buscar no cardápio</label>
-            <input id="searchInput" type="search" inputmode="search" autocomplete="off" placeholder="Buscar hambúrguer, ingrediente ou bebida" aria-describedby="resultsLine">
+            <input id="searchInput" type="search" inputmode="search" autocomplete="off" placeholder="Buscar no cardápio" aria-describedby="resultsLine">
             <button class="search__clear" id="searchClear" type="button" aria-label="Limpar busca" hidden>${ICONS.close}</button>
           </div>
-          <div class="pills" id="pills" role="group" aria-label="Filtrar por categoria"></div>
         </div>
       </div>
 
-      <p class="results-line" id="resultsLine" role="status" aria-live="polite"></p>
+      <p class="sr-only" id="resultsLine" role="status" aria-live="polite"></p>
 
-      <div class="menu wrap" id="cardapio" tabindex="-1">
+      <div class="menu wrap">
         <div id="menuBody"></div>
       </div>
     </section>
 
   </main>
 
-  <footer class="footer">
+  <footer class="footer" id="informacoes">
     <div class="footer__grid">
       <div class="footer__brand">
-        <span class="brand__mark" aria-hidden="true">${ICONS.burger}</span>
+        ${mark}
         <div>
-          <p class="footer__name">${esc(brand.name)} ${esc(brand.suffix)}</p>
+          <p class="footer__name">${brandLettering}</p>
           <p class="footer__tag">${esc(brand.tagline)}</p>
         </div>
       </div>
@@ -193,53 +174,35 @@ const menuBody = $('#menuBody');
 const resultsLine = $('#resultsLine');
 
 function pillsHtml() {
-  const pill = (id, label, count) =>
+  return [{ id: 'all', label: 'Todos' }, ...menu.categories].map(({ id, label }) =>
     `<button class="pill" type="button" data-filter="${esc(id)}" aria-pressed="${state.filter === id}">
-      ${esc(label)} <span class="pill__count" aria-label="${count} itens">${count}</span>
-    </button>`;
-  return (
-    pill('all', 'Todos', items.length) +
-    menu.categories.map((cat) => pill(cat.id, cat.label, items.filter((i) => i.category === cat.id).length)).join('')
-  );
+      ${ICONS[id] || ICONS.all} ${esc(label)}
+    </button>`
+  ).join('');
 }
 
 function cardHtml(item, index) {
-  const ingredients = item.ingredients || [];
-  const shown = ingredients.slice(0, 4);
-  const rest = ingredients.length - shown.length;
-
   return `
-    <article class="card" data-id="${esc(item.id)}" aria-labelledby="card-${esc(item.id)}">
+    <article class="card" data-category="${esc(item.category)}" data-id="${esc(item.id)}" aria-labelledby="card-${esc(item.id)}">
       <div class="card__media">
         <picture>
           <source type="image/webp" srcset="${esc(webpOf(item.photo))}">
           <img src="${esc(item.photo)}" alt="${esc(item.alt)}" loading="${index < 3 ? 'eager' : 'lazy'}" decoding="async" width="960" height="720">
         </picture>
-        ${item.badge ? `<span class="card__badge">${esc(item.badge)}</span>` : ''}
-        ${hasModel(item) ? `<span class="card__3d">${ICONS.ar}<span>Ver na mesa</span></span>` : ''}
       </div>
       <div class="card__body">
         <div class="card__top">
-          <h3 class="card__name" id="card-${esc(item.id)}">${esc(item.name)}</h3>
-          <p class="card__price"><span class="sr-only">Preço: </span>${esc(money(item.price))}</p>
+          <h3 class="card__name" id="card-${esc(item.id)}">
+            <button type="button" data-details="${esc(item.id)}"><span class="sr-only">Ver detalhes de </span>${esc(item.name)}</button>
+          </h3>
+          <span class="card__leader" aria-hidden="true"></span>
+          <p class="card__price"><span class="sr-only">Preço </span>${esc(money(item.price))}</p>
         </div>
         <p class="card__desc">${esc(item.description)}</p>
-        ${ingredients.length > 1
-          ? `<ul class="card__ingredients" aria-label="Ingredientes principais">
-              ${shown.map((ing) => `<li>${esc(ing)}</li>`).join('')}
-              ${rest > 0 ? `<li class="card__more">+${rest}<span class="sr-only"> ingredientes</span></li>` : ''}
-            </ul>`
-          : ''}
-        ${android && hasModel(item)
-          ? `<div class="card__actions">
-              ${androidArButtonHtml(item)}
-              <button class="btn btn--outline btn--block" type="button" data-details="${esc(item.id)}">
-                Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
-              </button>
-            </div>`
-          : `<button class="btn btn--outline btn--block card__cta" type="button" data-details="${esc(item.id)}">
-          Ver detalhes<span class="sr-only"> do ${esc(item.name)}</span>
-        </button>`}
+        ${item.badge || hasModel(item) ? `<div class="card__notes">
+          ${item.badge ? `<span class="card__badge">${ICONS.flame} ${esc(item.badge)}</span>` : ''}
+          ${tableButton(item)}
+        </div>` : ''}
       </div>
     </article>`;
 }
@@ -288,27 +251,20 @@ function renderMenu() {
     .map(
       (g) => `<section class="category" id="cat-${esc(g.id)}" aria-labelledby="catTitle-${esc(g.id)}">
         <div class="category__head">
-          <h3 class="category__title" id="catTitle-${esc(g.id)}">${esc(g.label || '')}</h3>
-          ${g.note ? `<p class="category__note">${esc(g.note)}</p>` : ''}
+          <h2 class="category__title" id="catTitle-${esc(g.id)}">${esc(g.label || '')}</h2>
+          <span class="category__rule" aria-hidden="true"></span>
+          <span class="category__count">${g.list.length} ${g.list.length === 1 ? 'item' : 'itens'}</span>
         </div>
         <div class="grid">${g.list.map(cardHtml).join('')}</div>
       </section>`
     )
     .join('');
 
-  markLoadedImages(menuBody);
   if (android) {
     const button = $('[data-android-ar]', menuBody);
     const product = list.find((item) => item.id === button?.dataset.androidAr);
     preloadVisibleAndroidAr(button, product && modelConfig(product).glb);
   }
-}
-
-function markLoadedImages(scope) {
-  $$('.card__media img', scope).forEach((img) => {
-    if (img.complete && img.naturalWidth > 0) img.classList.add('is-loaded');
-    else img.addEventListener('load', () => img.classList.add('is-loaded'), { once: true });
-  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -331,7 +287,10 @@ function detailsHtml(item) {
     </div>
     <div class="sheet__content">
       <p class="sheet__cat">${esc(item.categoryLabel)}</p>
-      <h2 class="sheet__title" id="modalTitle">${esc(item.name)}</h2>
+      <div class="sheet__heading">
+        <h2 class="sheet__title" id="modalTitle">${esc(item.name)}</h2>
+        <p class="sheet__price"><span class="sr-only">Preço </span>${esc(money(item.price))}</p>
+      </div>
       <p class="sheet__desc">${esc(item.description)}</p>
       <h3 class="sheet__label">Ingredientes</h3>
       <ul class="sheet__ingredients">
@@ -343,18 +302,15 @@ function detailsHtml(item) {
               ? `${androidArButtonHtml(item)}
             <p class="sheet__ar-note">Aponte a câmera para a mesa e arraste o prato com um dedo.</p>`
               : `<button class="btn btn--primary btn--block" type="button" data-open-ar="${esc(item.id)}" aria-describedby="sheetArNote-${esc(item.id)}">${ICONS.ar} Ver na minha mesa</button>
-            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">No Android, abra no Chrome e arraste o prato até o lugar desejado. No iPhone, abra no Safari para usar o Quick Look.</p>
+            <p class="sheet__ar-note" id="sheetArNote-${esc(item.id)}">Use o Chrome no Android ou o Safari no iPhone.</p>
             ${new URLSearchParams(location.search).has('ar-indisponivel') ? `<p class="sheet__ar-note" role="status">Não foi possível abrir a realidade aumentada. Abra o site publicado diretamente no Chrome e verifique se o Google Play Services para RA está instalado e atualizado. A câmera em realidade aumentada depende de um aparelho compatível com ARCore.</p>` : ''}`}
             ${cfg.note ? `<p class="sheet__ar-note sheet__ar-note--demo">${esc(cfg.note)}</p>` : ''}
           </div>`
         : ''}
       ${item.photoSource === 'ai-demo'
-        ? `<p class="sheet__note">${ICONS.info}<span>Foto ilustrativa (imagem demonstrativa). O prato servido pode ter aparência diferente.</span></p>`
+        ? `<p class="sheet__note">${ICONS.info}<span>Imagem ilustrativa gerada por IA.</span></p>`
         : ''}
-      <div class="sheet__footer">
-        <p class="sheet__price"><span class="sr-only">Preço: </span>${esc(money(item.price))}</p>
-        <button class="btn btn--ghost btn--sm" type="button" data-close>Fechar</button>
-      </div>
+      <button class="btn btn--ghost btn--block" type="button" data-close>Voltar ao cardápio</button>
     </div>`;
 }
 
@@ -363,6 +319,7 @@ function openDetails(id, trigger) {
   if (!item) return;
   state.lastFocus = trigger || document.activeElement;
   modalContent.innerHTML = detailsHtml(item);
+  modalSheet.scrollTop = 0;
   state.detailsItem = item;
   if (android && hasModel(item)) preloadAndroidAr(modelConfig(item).glb);
   modal.classList.add('is-open');
@@ -410,13 +367,23 @@ pillsEl.addEventListener('click', (event) => {
   state.filter = pill.dataset.filter;
   $$('.pill', pillsEl).forEach((el) => el.setAttribute('aria-pressed', String(el === pill)));
   renderMenu();
+  pill.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  showMenuStart();
 });
+
+function showMenuStart() {
+  const menuTop = $('#cardapio').getBoundingClientRect().top;
+  if (Math.abs(menuTop - $('#topbar').offsetHeight) > 2) {
+    $('#cardapio').scrollIntoView({ block: 'start' });
+  }
+}
 
 const searchInput = $('#searchInput');
 const searchClear = $('#searchClear');
 let searchTimer;
 
 const resetSearch = () => {
+  clearTimeout(searchTimer);
   searchInput.value = '';
   state.query = '';
   searchClear.hidden = true;
@@ -429,6 +396,7 @@ searchInput.addEventListener('input', (event) => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     state.query = value;
+    showMenuStart();
     renderMenu();
   }, 160);
 });
@@ -469,6 +437,7 @@ document.addEventListener('click', (event) => {
     state.filter = 'all';
     pillsEl.innerHTML = pillsHtml();
     resetSearch();
+    searchInput.focus();
     announce('Filtros limpos');
   }
 });
@@ -478,25 +447,63 @@ modal.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (!state.modalOpen) return;
+  if (!state.modalOpen || document.querySelector('dialog.android-ar[open]')) return;
   if (event.key === 'Escape') closeDetails();
   else if (event.key === 'Tab') trapTab(event, modal);
 });
 
 const topbar = $('#topbar');
-let scrollQueued = false;
-window.addEventListener(
-  'scroll',
-  () => {
-    if (scrollQueued) return;
-    scrollQueued = true;
-    requestAnimationFrame(() => {
-      topbar.classList.toggle('is-scrolled', window.scrollY > 6);
-      scrollQueued = false;
-    });
-  },
-  { passive: true }
-);
+const navButton = $('#navToggle');
+const links = $$('.topnav a');
+function setNav(open) {
+  navButton.setAttribute('aria-expanded', String(open));
+  navButton.innerHTML = open ? ICONS.close : ICONS.menu;
+  topbar.classList.toggle('nav-open', open);
+}
+
+navButton.addEventListener('click', () => {
+  const open = !topbar.classList.contains('nav-open');
+  setNav(open);
+  if (open) links[0].focus({ preventScroll: true });
+});
+document.addEventListener('click', (event) => {
+  if (topbar.classList.contains('nav-open') && !event.composedPath().includes(navButton)) setNav(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && topbar.classList.contains('nav-open')) {
+    setNav(false);
+    navButton.focus();
+  }
+});
+topbar.addEventListener('focusout', (event) => {
+  if (!topbar.contains(event.relatedTarget) && topbar.classList.contains('nav-open')) setNav(false);
+});
+
+function updateNav() {
+  const atEnd = Math.ceil(window.scrollY + innerHeight) >= document.documentElement.scrollHeight - 1;
+  const current = atEnd ? '#informacoes' :
+    $('#cardapio').getBoundingClientRect().top <= topbar.offsetHeight + 10 ? '#cardapio' : links[0].hash;
+  if (links.some((link) => link.hash === current && link.hasAttribute('aria-current'))) return;
+  for (const link of links) {
+    if (link.hash === current) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('scroll', updateNav, { passive: true });
+window.addEventListener('resize', updateNav);
+
+$('#shareMenu').addEventListener('click', async () => {
+  const url = new URL(location.href);
+  url.hash = '';
+  url.searchParams.delete('ar-indisponivel');
+  try {
+    if (navigator.share) return await navigator.share({ title: document.title, url: url.href });
+    await navigator.clipboard.writeText(url.href);
+    toast('Link do cardápio copiado');
+  } catch (error) {
+    if (error.name !== 'AbortError') window.prompt('Copie o link do cardápio', url.href);
+  }
+});
 
 // Recompõe o foco no cardápio quando o link "Pular para o cardápio" é usado.
 $('.skip')?.addEventListener('click', () => requestAnimationFrame(() => $('#cardapio')?.focus()));
@@ -510,6 +517,7 @@ initVLibras();
 watchManagedMenu();
 initCarousel($('#favoritesMount'), featured.items);
 renderMenu();
+updateNav();
 
 // Link direto para a ficha: #produto=x-bacon
 let deepLink = null;
@@ -518,7 +526,7 @@ try {
 } catch { /* hash malformado não pode derrubar o cardápio */ }
 if (deepLink && items.some((entry) => entry.id === deepLink[1])) {
   $(`#card-${deepLink[1]}`)?.closest('.card')?.scrollIntoView({ block: 'center' });
-  openDetails(deepLink[1], $(`[data-details="${deepLink[1]}"]`));
+  openDetails(deepLink[1], $(`.card [data-details="${deepLink[1]}"]`));
 }
 
 export { toast };

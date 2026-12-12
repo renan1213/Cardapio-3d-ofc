@@ -2,6 +2,14 @@ const stroke = (paths, width = 1.8) =>
   `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 
 export const ICONS = {
+  menu: stroke('<path d="M3 6h18M3 12h18M3 18h18"/>'),
+  share: stroke('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/>'),
+  all: stroke('<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>'),
+  burgers: stroke('<path d="M3 10C3 1 21 1 21 10ZM3 17h18q0 4-4 4H7q-4 0-4-4ZM2 13.5h20M9 7h.1M13 6h.1"/>'),
+  sides: stroke('<path d="m4 9 2 12h12l2-12q-8 5-16 0ZM6 10 5 4l3-.5 1 7.7M10 11V2h4v9m1-.2 1.4-6.9 3.1.7-1.1 5.2" />'),
+  drinks: stroke('<path d="M4 7h16M6 7l2 14h8l2-14M12 7l1-4 4-1M7 12h10"/>'),
+  forward: stroke('<path d="M4 12h16m-7-7 7 7-7 7"/>', 2),
+  flame: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 1C13 9 5 10 6 5-2 16 6 22 10 22c-4-4 1-6 2-11 1 4 7 7 2 11 10-2 9-12 5-15 0 2-1 3-2 3 1-4-3-8-6-9Z"/></svg>',
   search: stroke('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>', 1.9),
   close: stroke('<path d="M6 6l12 12M18 6L6 18"/>', 1.9),
   cube: stroke('<path d="M12 2.6l8.4 4.7v9.4L12 21.4 3.6 16.7V7.3L12 2.6z"/><path d="M12 21.4v-9.4M20.4 7.3L12 12 3.6 7.3"/>', 1.7),
@@ -19,6 +27,4 @@ export const ICONS = {
   plus: stroke('<path d="M12 6v12M6 12h12"/>', 2),
   minus: stroke('<path d="M6 12h12"/>', 2),
   check: stroke('<path d="M5 12.5l4.2 4.2L19 7"/>', 2.2),
-  burger:
-    '<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true" focusable="false"><path d="M4.5 14.2c0-5.2 5.2-9.2 11.5-9.2s11.5 4 11.5 9.2H4.5z"/><rect x="4" y="15.9" width="24" height="2.9" rx="1.45"/><rect x="5.2" y="20.6" width="21.6" height="2.4" rx="1.2"/><path d="M5 25.2h22c0 2.4-1.9 3.8-4.2 3.8H9.2C6.9 29 5 27.6 5 25.2z"/></svg>',
 };
