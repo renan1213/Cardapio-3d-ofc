@@ -13,7 +13,7 @@ import { XR_SCALE_DEFAULT, clampXrScale, isHorizontalSurface } from './android-w
 
 const TAP_MAX_AGE_MS = 600;
 
-export async function createXrScene({ session, glbUrl, onProgress, onSurface, onTracking, onContextLost }) {
+export async function createXrScene({ session, glbUrl, onProgress, onSurface, onTracking, onReset, onContextLost }) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -30,10 +30,17 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   const onLost = (event) => { event.preventDefault(); contextLost = true; onContextLost?.(); };
   canvas.addEventListener('webglcontextlost', onLost);
 
-  await renderer.xr.setSession(session);
-  const refSpace = renderer.xr.getReferenceSpace();
-  const viewerSpace = await session.requestReferenceSpace('viewer');
-  const hitSource = await session.requestHitTestSource({ space: viewerSpace });
+  let refSpace, hitSource;
+  try {
+    await renderer.xr.setSession(session);
+    refSpace = renderer.xr.getReferenceSpace();
+    const viewerSpace = await session.requestReferenceSpace('viewer');
+    hitSource = await session.requestHitTestSource({ space: viewerSpace });
+  } catch (error) {
+    canvas.removeEventListener('webglcontextlost', onLost);
+    renderer.dispose();
+    throw error;
+  }
   let transientSource = null;
   try {
     transientSource = await session.requestHitTestSourceForTransientInput?.({ profile: 'generic-touchscreen' });
@@ -43,7 +50,11 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 30);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTexture = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+  const room = new RoomEnvironment(renderer);
+  const envTarget = pmrem.fromScene(room, 0.04);
+  const envTexture = envTarget.texture;
+  room.dispose();
+  pmrem.dispose();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x6b5a4a, 0.55));
   const sun = new THREE.DirectionalLight(0xfff4e6, 2.4);
   sun.castShadow = true;
@@ -124,8 +135,8 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   function syncObject() {
     pivot.rotation.y = state.yaw;
     pivot.scale.setScalar(state.scale);
-    pivot.visible = state.placed;
-    shadowCatcher.visible = state.placed;
+    pivot.visible = state.placed && state.tracking;
+    shadowCatcher.visible = pivot.visible;
     shadowCatcher.position.set(pivot.position.x, pivot.position.y + 0.0005, pivot.position.z);
     const reach = Math.max(0.05, modelRadius * state.scale * 1.6);
     sun.position.set(pivot.position.x - reach * 0.9, pivot.position.y + reach * 3.2, pivot.position.z + reach * 1.2);
@@ -144,11 +155,12 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     state.yaw = Math.atan2(tmpPos.x - position.x, tmpPos.z - position.z);
   }
 
+  let cameraHeight;
   function horizontalPose(result) {
     const pose = result.getPose(refSpace);
     if (!pose) return null;
     const { orientation, position } = pose.transform;
-    if (!isHorizontalSurface(orientation)) return null;
+    if (position.y >= cameraHeight || !isHorizontalSurface(orientation)) return null;
     return { pose, position };
   }
 
@@ -163,10 +175,32 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     onTracking?.(ok);
   }
 
+  // Um reset do espaço local invalida as coordenadas da mesa anterior.
+  function resetSpace() {
+    state.placed = state.dragging = false;
+    lastTap.time = -Infinity;
+    reticle.visible = false;
+    syncObject();
+    setSurface(false);
+    onReset?.();
+  }
+  refSpace.addEventListener('reset', resetSpace);
+
   renderer.setAnimationLoop((time, frame) => {
     if (disposed || contextLost || !frame) return;
     const viewerPose = frame.getViewerPose(refSpace);
     setTracking(Boolean(viewerPose) && !viewerPose.emulatedPosition);
+
+    pivot.visible = shadowCatcher.visible = state.placed && state.tracking;
+    if (!state.tracking) {
+      reticle.visible = false;
+      state.dragging = false;
+      lastTap.time = -Infinity;
+      setSurface(false);
+      renderer.render(scene, camera);
+      return;
+    }
+    cameraHeight = viewerPose.transform.position.y;
 
     // Superfície no centro da tela (mira).
     let found = false;
@@ -189,8 +223,8 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
         if (!hit) continue;
         lastTap.pos.set(hit.position.x, hit.position.y, hit.position.z);
         lastTap.time = performance.now();
-        if (state.dragging && state.placed) {
-          pivot.position.copy(lastTap.pos);
+        if (state.dragging && state.placed && Math.abs(lastTap.pos.y - pivot.position.y) < 0.035) {
+          pivot.position.set(lastTap.pos.x, pivot.position.y, lastTap.pos.z);
           syncObject();
         }
         break;
@@ -214,7 +248,7 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     getYaw: () => state.yaw,
     /** Coloca onde o dedo tocou; sem hit sob o dedo, usa a mira. Sem superfície real, não coloca. */
     placeAtTap() {
-      if (!pivot.children.length) return false;
+      if (!state.tracking || !pivot.children.length) return false;
       if (performance.now() - lastTap.time <= TAP_MAX_AGE_MS) { placeAt(lastTap.pos); return true; }
       if (state.surface) { placeAt(reticlePos); return true; }
       return false;
@@ -227,6 +261,7 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
       if (disposed) return;
       disposed = true;
       renderer.setAnimationLoop(null);
+      refSpace.removeEventListener('reset', resetSpace);
       try { hitSource.cancel(); } catch { /* sessão já encerrada */ }
       try { transientSource?.cancel(); } catch { /* sessão já encerrada */ }
       canvas.removeEventListener('webglcontextlost', onLost);
@@ -239,8 +274,8 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
           }
         }
       });
-      envTexture.dispose();
-      pmrem.dispose();
+      envTarget.dispose();
+      sun.shadow.dispose();
       renderer.dispose();
     },
   };

@@ -44,7 +44,7 @@ npm test           # validate + build + smoke test do pacote final
 - Render fotográfico: HDR de estúdio CC0, tone mapping PBR Neutral, sombra suave e
   enquadramento de produto (configurável em `model3d.viewer`).
 - RA no iPhone: **Quick Look** (Safari), com detecção automática de superfície.
-- No Android, **Ver na minha mesa** abre a câmera, mostra o prato e permite arrastá-lo com um dedo. Veja `docs/android-ar.md`.
+- No Android, **Ver na minha mesa** procura a mesa pela câmera e permite posicionar, arrastar e girar o prato. Veja `docs/android-ar.md`.
 - **VLibras** oficial (tradução para Libras) em todas as páginas.
 - QR Code gerado em tempo de execução no visualizador (aponta para a raiz do site).
 
@@ -138,13 +138,13 @@ para o cardápio pelo `vercel.json`.
 
 | Plataforma | O que abre | Como ancora |
 | --- | --- | --- |
-| Android com Chrome compatível | câmera do cardápio | posicionamento automático inicial e arraste manual no plano da mesa |
+| Android com Chrome compatível | câmera do cardápio | WebXR ou rastreamento do 8th Wall, com posicionamento por toque |
 | iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit, com detecção automática |
 | Desktop | 3D + QR Code | — |
 
 Detalhes e requisitos do fluxo Android: `docs/android-ar.md`.
 
-O GLB publicado usa metros e tem a base em Y = 0. O prato aparece à frente do telefone e fica no ponto escolhido ao soltar o dedo. A pose da câmera vem do SLAM do 8th Wall.
+O GLB publicado usa metros e tem a base em Y = 0. No Android, o prato aparece sobre a superfície detectada. Em último caso, a ficha permite girar o modelo sem câmera.
 
 O teste em aparelhos físicos (Android e iPhone) **não foi executado nesta entrega** —
 só é possível validar em um celular real com câmera. Checklist em `docs/teste-em-celular.md`.

@@ -3,7 +3,6 @@
  * A câmera e os dados espaciais destes testes são controlados pelo Chromium.
  * Para testar a ancoragem física, siga docs/teste-em-celular.md.
  */
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -18,16 +17,6 @@ try {
 
 const dist = path.resolve('dist');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
-const server = http.createServer((req, res) => {
-  const url = decodeURIComponent((req.url || '/').split('?')[0]);
-  const file = path.join(dist, url === '/' ? 'index.html' : url);
-  if (!file.startsWith(dist) || !fs.existsSync(file)) { res.writeHead(404); return res.end('nf'); }
-  res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
-  fs.createReadStream(file).pipe(res);
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}`;
-
 let failures = 0;
 const check = (name, ok, detail = '') => {
   if (!ok) failures++;
@@ -42,20 +31,64 @@ const browser = await chromium.launch({
     '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
 });
 
-async function newPage(userAgent, init, routePath = '/', modelRoute) {
+async function newPage(userAgent, init, routePath = '/') {
   const context = await browser.newContext({
-    viewport: { width: 390, height: 844 }, deviceScaleFactor: 3,
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 1,
     isMobile: true, hasTouch: true, userAgent, permissions: ['camera'],
   });
-  await context.route((u) => !u.href.startsWith(base), (route) => route.abort());
+  // Origem HTTPS simulada, servida apenas pelo build local.
+  const origin = 'https://brasa.test';
+  const assets = [];
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    assets.push(url.pathname);
+    const file = path.resolve(dist, '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)));
+    if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 });
+    await route.fulfill({ path: file, contentType: MIME[path.extname(file)] });
+  });
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
-  if (modelRoute) await page.route((url) => url.pathname === '/models/x-bacon/model.glb', modelRoute);
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(base + routePath);
+  page.on('pageerror', (e) => { errors.push(e.message); console.warn(e.message.slice(0,300)); });
+  await page.goto(origin + routePath);
   await page.waitForSelector('.card');
-  return { page, context, errors };
+  return { page, context, errors, assets };
+}
+
+// Reproduz a API XR no Chromium. O renderizador, o GLB e as ações são os da aplicação.
+function immersiveCamera() {
+  const matrix = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+  const transform = (x, y, z) => ({ position: { x, y, z }, orientation: { x:0, y:0, z:0, w:1 }, matrix: matrix(x, y, z) });
+  const viewer = transform(0, .36, 0);
+  const view = { transform: viewer, projectionMatrix: new Float32Array([1.4,0,0,0, 0,1.4,0,0, 0,0,-1.001,-1, 0,0,-.02,0]) };
+  const frame = {
+    getViewerPose: () => ({ transform: viewer, views: [view], emulatedPosition: !!window.__lost }),
+    getHitTestResults: () => window.__found ? [{ getPose: () => ({ transform: transform(0, 0, -.65) }) }] : [],
+  };
+  WebGL2RenderingContext.prototype.makeXRCompatible = async () => {};
+  window.XRWebGLLayer = class {
+    framebuffer = null;
+    framebufferWidth = 240;
+    framebufferHeight = 320;
+    getViewport() { return { x:0, y:0, width:240, height:320 }; }
+  };
+  class Session extends EventTarget {
+    domOverlayState = { type: 'screen' };
+    renderState = {};
+    inputSources = [];
+    space = new EventTarget();
+    updateRenderState(state) { Object.assign(this.renderState, state); }
+    async requestReferenceSpace() { return this.space; }
+    async requestHitTestSource() { return { cancel() { window.__cancelled = true; } }; }
+    requestAnimationFrame(fn) { return requestAnimationFrame(time => { if (!this.ended) fn(time, frame); }); }
+    cancelAnimationFrame(id) { cancelAnimationFrame(id); }
+    async end() { this.ended = true; this.dispatchEvent(new Event('end')); }
+  }
+  Object.defineProperty(navigator, 'xr', { value: {
+    isSessionSupported: async () => true,
+    requestSession: async () => (window.__session = new Session()),
+  } });
 }
 
 function manualCamera() {
@@ -104,7 +137,10 @@ function manualCamera() {
         const position = new Vector3(window.__cameraX || 0, 1, 0);
         const rotation = new Quaternion().setFromEuler(new Euler(-Math.PI / 3, 0, 0));
         window.__appliedX = position.x;
-        return { ...reality, position, rotation, trackingStatus: 'LIMITED' };
+        const worldPoints = window.__mapped ? Array.from({length: 81}, (_,id) => ({
+          id, position: { x: (id % 9 - 4) * .042, y: .55, z: -.26 + (Math.floor(id / 9) - 4) * .042 },
+        })) : [];
+        return { ...reality, position, rotation, worldPoints, trackingStatus: window.__lost ? 'LIMITED' : 'NORMAL' };
       };
       register(modules);
     };
@@ -113,45 +149,140 @@ function manualCamera() {
 
 try {
   {
-    const { page, context, errors } = await newPage(ANDROID_UA, manualCamera);
-    await page.locator('.card [data-android-ar="x-bacon"]').tap();
-    const dialog = page.locator('.android-ar[data-ar-state="manual"]');
-    await dialog.waitFor({ timeout: 90000 });
+    const { page, context, errors, assets } = await newPage(ANDROID_UA, () => {
+      Object.defineProperty(navigator, 'xr', { value: {
+        isSessionSupported: async () => true,
+        requestSession(mode, options) {
+          window.__xr = { mode, hit: options.requiredFeatures.includes('hit-test'),
+            active: navigator.userActivation.isActive, connected: options.domOverlay.root.isConnected };
+          return new Promise(() => {});
+        },
+      } });
+    });
+    await page.locator('#card-brasa-classico').scrollIntoViewIfNeeded();
+    check('Destaques e lista usam botões sem links externos', await page.locator('button[data-android-ar]').count() === 3 &&
+      await page.locator('a[data-android-ar]').count() === 0);
+    check('Bebidas e modelos pendentes preservados', await page.locator('.card [data-table-pending]').count() === 8 &&
+      await page.locator('[data-category="drinks"] .table-button').count() === 0);
+    for (const id of ['x-bacon', 'brasa-classico']) {
+      await page.locator('.card [data-details="' + id + '"]').tap();
+      const button = page.locator('.sheet__ar button[data-android-ar="' + id + '"]');
+      await button.tap();
+      check('Sessão WebXR no toque de ' + id, await page.evaluate(() =>
+        window.__xr.mode === 'immersive-ar' && window.__xr.hit && window.__xr.active && window.__xr.connected));
+      await page.locator('[data-xr-close]').tap();
+      await page.evaluate(() => { delete window.__xr; });
+      await page.locator('.sheet__close').tap();
+    }
+    check('Sem pré-carga de câmera e de GLB antes de iniciar a RA',
+      !assets.some(path => /external\/8thwall|android-8thwall-session|\.glb/.test(path)) && !errors.length, errors.join(' | '));
+    await context.close();
+  }
+  {
+    const { page, context, errors } = await newPage(ANDROID_UA, () => {
+      Object.defineProperty(navigator, 'xr', { value: undefined });
+      Object.defineProperty(navigator, 'mediaDevices', { value: undefined });
+    }, '/?mesa=3#produto=brasa-classico');
+    check('Link mantém a mesa e oferece a câmera', page.url().endsWith('?mesa=3#produto=brasa-classico') &&
+      await page.locator('.sheet__ar button[data-android-ar="brasa-classico"]').isVisible());
+    await page.locator('.sheet__ar button').tap();
+    await page.waitForFunction(() => document.querySelector('#sheetMedia model-viewer')?.loaded);
+    const model = page.locator('#sheetMedia model-viewer');
+    check('Sem câmera, o último recurso é o prato correto em 3D',
+      (await model.getAttribute('src')).includes('/brasa-classico/model-android.glb?') &&
+      await model.getAttribute('camera-controls') !== null && await model.getAttribute('ar') === null && !errors.length, errors.join(' | '));
+    await page.locator('.sheet__close').tap();
+    check('Fecha a prévia e libera o modelo', await model.count() === 0);
+    await context.close();
+  }
+  {
+    const { page, context, assets, errors } = await newPage(ANDROID_UA, immersiveCamera, '/#produto=brasa-classico');
+    page.on('console', msg => { if (msg.text().includes('[RA Android]')) console.warn(msg.text()); });
+    await page.locator('.sheet__ar button').tap();
+    const status = page.locator('[data-xr-status]');
+    await status.filter({ hasText: /Aponte a câmera|Ainda procurando/ }).waitFor({timeout: 60000});
+    const select = () => page.evaluate(() => window.__session.dispatchEvent(new Event('select')));
+    const panel = page.locator('[data-xr-panel]');
+    await select();
+    check('WebXR aguarda uma superfície antes da colocação', await panel.isHidden());
+    await page.evaluate(() => { window.__found = true; });
+    await status.filter({hasText: 'Superfície encontrada'}).waitFor();
+    await select();
+    check('WebXR coloca o prato e carrega somente o GLB Android', await panel.isVisible() &&
+      assets.includes('/models/brasa-classico/model-android.glb') && !assets.some(path => /8thwall|\/model.glb$/.test(path)));
+    await page.evaluate(() => { window.__lost = true; });
+    await status.filter({ hasText: 'Rastreamento perdido' }).waitFor();
+    await page.evaluate(() => { window.__lost = false; });
+    await panel.waitFor();
+    await page.evaluate(() => window.__session.space.dispatchEvent(new Event('reset')));
+    check('WebXR solicita novo posicionamento se a origem mudar', await panel.isHidden());
+    await page.locator('[data-xr-close]').tap();
+    check('WebXR libera sessão e volta à ficha', await page.evaluate(() => window.__session.ended && window.__cancelled) &&
+      await page.locator('.sheet__ar button').isVisible() && !errors.length, errors.join(' | '));
+    await context.close();
+  }
+  {
+    const { page, context, assets } = await newPage(ANDROID_UA, () => {
+      Object.defineProperty(navigator, 'xr', { value: {
+        isSessionSupported: async () => true,
+        requestSession: async () => { throw new DOMException('Permissão negada', 'NotAllowedError'); },
+      } });
+    });
+    await page.locator('.card [data-android-ar="brasa-classico"]').tap();
+    await page.locator('#sheetMedia model-viewer').waitFor();
+    check('Recusa de permissão não causa segunda solicitação', !assets.some(path => path.includes('8thwall')) &&
+      (await page.locator('.sheet__ar-note').first().textContent()).includes('permissão'));
+    await context.close();
+  }
+  {
+    const { page, context, errors } = await newPage(ANDROID_UA, manualCamera, '/#produto=x-bacon');
+    page.on('console', msg => { if (msg.type() === 'warning' && msg.text().includes('[8th Wall]')) console.log(msg.text().slice(0, 200)); });
+    await page.locator('.sheet__ar button').tap();
+    const state = (value) => page.locator('.android-ar[data-ar-state="' + value + '"]').waitFor({ timeout: 45000 });
+    await state('scanning');
     const snapshot = () => page.evaluate(() => {
       const { scene, camera } = XR8.Threejs.xrScene();
       const root = scene.children.find(c => c.isGroup);
       root.updateWorldMatrix(true, true);
       const base = root.position.clone().project(camera);
-      const mesh = root.getObjectByProperty('isMesh', true);
       return { visible: root.visible, position: root.position.toArray(), ndc: base.toArray(),
-        vertices: mesh.geometry.attributes.position.count, map: !!mesh.material.map?.image };
+        yaw: root.rotation.y, scale: root.scale.x };
     });
+    check('Sem dados da mesa, nenhum prato flutuante e nenhuma prévia', !(await snapshot()).visible &&
+      !(await page.locator('.android-ar__preview').isVisible()));
+    await page.evaluate(() => { window.__mapped = true; });
+    await state('ready');
+    const box = await page.locator('.android-ar__camera').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.touchscreen.tap(x, y);
+    await state('placed');
     const first = await snapshot();
-    check('Prato aparece no enquadramento inicial sem cartão, toque ou mapeamento prévio',
-      first.visible && first.ndc.every(n => Math.abs(n) < 1) && first.vertices === 741105 && first.map);
-    const bounds = await dialog.locator('canvas').boundingBox();
-    const x = bounds.x + (1 + first.ndc[0]) * bounds.width / 2;
-    const y = bounds.y + (1 - first.ndc[1]) * bounds.height / 2;
+    check('Prato apoiado na superfície medida', first.visible && Math.abs(first.position[1] - 0.55) < .002);
     const input = await context.newCDPSession(page);
     const touch = (type, points) => input.send('Input.dispatchTouchEvent', { type, touchPoints: points });
     await touch('touchStart', [{ x, y }]);
-    const grab = await snapshot();
-    check('Segurar o prato não desloca a base', Math.abs(grab.position[0] - first.position[0]) < 0.001);
-    await touch('touchMove', [{ x: x + 65, y: y - 45 }]);
+    await touch('touchMove', [{ x: x + 48, y }]);
     await touch('touchEnd', []);
-    await page.locator('.android-ar[data-ar-state="placed"]').waitFor();
     const placed = await snapshot();
-    check('Um dedo desloca o prato na mesa até o ponto de soltura',
-      Math.abs(placed.ndc[0] - first.ndc[0] - 130 / bounds.width) < 0.02 &&
-      Math.abs(placed.ndc[1] - first.ndc[1] - 90 / bounds.height) < 0.02 &&
-      first.position[1] === placed.position[1]);
+    check('Arraste mantém a altura da mesa', placed.position[0] > first.position[0] + .01 && placed.position[1] === first.position[1]);
+    await touch('touchStart', [{x:x-35,y,id:0}, {x:x+35,y,id:1}]);
+    await touch('touchMove', [{x:x-35,y:y-22,id:0}, {x:x+35,y:y+22,id:1}]);
+    await touch('touchEnd', []);
+    const rotated = await snapshot();
+    check('Giro com dois dedos mantém a escala', Math.abs(rotated.yaw - placed.yaw) > .15 && rotated.scale === 1);
     await page.evaluate(() => { window.__cameraX = 0.1; });
     await page.waitForFunction(() => window.__appliedX === 0.1);
     const shifted = await snapshot();
-    check('Mover a câmera depois de soltar mantém o prato na posição escolhida',
+    check('A câmera se desloca e o prato preserva as coordenadas na mesa',
       JSON.stringify(shifted.position) === JSON.stringify(placed.position) && shifted.ndc[0] < placed.ndc[0] - 0.1);
+    await page.evaluate(() => { window.__lost = true; });
+    await state('lost');
+    check('Prato oculto quando o rastreamento se perde', !(await snapshot()).visible);
+    await page.evaluate(() => { window.__lost = false; });
+    await state('placed');
+    check('Recupera a posição ao reconhecer a mesa', JSON.stringify((await snapshot()).position) === JSON.stringify(placed.position));
     check('Android usa a câmera traseira', await page.evaluate(() => window.__direction === 'environment'));
-    await page.getByRole('button', { name: 'Sair', exact: true }).tap();
+    await page.getByRole('button', { name: 'Sair', exact: true }).tap({ timeout: 90000 });
     check('Sair encerra a câmera', await page.evaluate(() => !window.__feed.active));
     check('Sessão Android sem erros JavaScript', !errors.length, errors.join(' | '));
     await context.close();
@@ -162,11 +293,11 @@ try {
     page.on('request', req => { if (/external\/8thwall|android-8thwall-session/.test(req.url())) xrRequests.push(req.url()); });
     check('iPhone mantém seu próprio botão de RA', await page.locator('[data-android-ar]').count() === 0);
     await page.locator('.card [data-details="x-bacon"]').tap();
-    await page.locator('[data-open-ar="x-bacon"]').tap();
+    await page.locator('.sheet__ar [data-open-ar="x-bacon"]').tap();
     await page.waitForFunction(() => document.querySelector('model-viewer')?.loaded, null, { timeout: 90000 });
     const viewer = page.locator('model-viewer');
     const attrs = await viewer.evaluate(m => ['ar-modes', 'ar-scale', 'ar-placement', 'src'].map(a => m.getAttribute(a)));
-    check('Quick Look recebe o novo prato com escala fixa', JSON.stringify(attrs) === JSON.stringify(
+    check('Quick Look recebe o prato original com escala fixa', JSON.stringify(attrs) === JSON.stringify(
       ['quick-look', 'fixed', 'floor', '/models/x-bacon/model.glb?v=burger-fries-1']));
     const usdz = await viewer.evaluate(async model => {
       const url = await model.prepareUSDZ();
@@ -182,6 +313,5 @@ try {
   }
 } finally {
   await browser.close();
-  server.close();
 }
 process.exitCode = Number(failures > 0);

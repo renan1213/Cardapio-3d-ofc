@@ -1,7 +1,8 @@
 /**
- * Testes unitários da reserva Google Scene Viewer e das garantias de integração.
+ * Testes unitários do Google Scene Viewer e das garantias de integração.
  * NÃO substituem o teste em aparelho Android físico compatível com ARCore.
  */
+import { androidModelPath } from '../src/lib/android-model.js';
 import fs from 'node:fs';
 import {
   androidSceneViewerIntent, androidSceneViewerHref, androidArLinkHtml, arUnavailableUrl, isInAppBrowser,
@@ -67,7 +68,7 @@ check('VLibras: script e app oficiais em vlibras.gov.br', VLIBRAS_SCRIPT_URL ===
 const sv = read('src/lib/android-scene-viewer.js');
 const mainJs = read('src/main.js');
 const imports = mainJs.match(/from '[^']+'/g).join(' ');
-check('main.js: o botão principal do Android passa pelo módulo do 8th Wall', imports.includes('android-8thwall.js') && !/android-(ar\.js|webxr|scene-viewer)/.test(imports));
+check('Android usa WebXR e XR8', !imports.includes('android-scene-viewer.js') && mainJs.includes('openAndroidWebXr(') && mainJs.includes('openAndroidAr('));
 for (const forbidden of ['getUserMedia', 'srcObject', 'WebGLRenderer', 'requestSession', "from 'three", 'data-arcam', 'DeviceOrientation']) {
   check(`fluxo Android sem "${forbidden}"`, !sv.includes(forbidden) && !mainJs.includes(forbidden));
 }
@@ -75,7 +76,14 @@ for (const control of ['Centralizar', 'Acompanhar giro', 'data-arcam-size', 'dat
   check(`fluxo Android sem o controle antigo "${control}"`, !sv.includes(control) && !mainJs.includes(control));
 }
 check('main.js: o clique Android só vale quando android === true', mainJs.includes("android ? event.target.closest('[data-android-ar]') : null"));
-check('main.js: o botão usa a versão do GLB do produto selecionado', /if \(androidButton\) \{[\s\S]*?hasModel\(product\).*glbUrl: modelConfig\(product\).glb/.test(mainJs));
+for (const base of ['/', '/experiencias/brasa-burger/']) {
+  for (const product of JSON.parse(read('src/data/menu.json')).items.filter(i => i.model3d?.status === 'ready')) {
+    product.model3d.glb = base + product.model3d.glb.slice(1);
+    const android = androidModelPath(product);
+    const path = `${base}models/${product.id}/model-android.glb?v=${product.model3d.assetVersion}-web1`;
+    check(`GLB Android ${product.name} em ${base}`, android === path);
+  }
+}
 check('main.js: hash malformado não derruba o módulo (decode dentro de try/catch)', /try\s*\{[\s\S]*?decodeURIComponent\(location\.hash\)[\s\S]*?\}\s*catch/.test(mainJs));
 check('iPhone: ar-viewer.js não importa nada do Android', !read('src/lib/ar-viewer.js').includes("from './android-"));
 

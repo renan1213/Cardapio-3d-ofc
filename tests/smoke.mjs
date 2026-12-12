@@ -43,9 +43,18 @@ const jsAssets = assets.filter((name) => name.endsWith('.js'));
 const bundle = jsAssets.map((name) => fs.readFileSync(path.join(dist, 'assets', name), 'utf8')).join('\n');
 check('RA abre sem leitor de QR', !bundle.includes('BarcodeDetector') && !assets.some(name => /jsqr|qr-marker-ar/i.test(name)));
 check('bundle mostra o botão Ver na minha mesa', bundle.includes('data-android-ar') && bundle.includes('Ver na minha mesa'));
-check('bundle usa a câmera traseira', bundle.includes('camera().BACK'));
+const entry = fs.readFileSync(path.join(dist, 'assets', jsAssets.find(name => name.startsWith('index-'))), 'utf8');
+check('Android usa WebXR no navegador', entry.includes('immersive-ar') && entry.includes('hit-test') && !entry.includes('arvr.google.com'));
+for (const item of JSON.parse(fs.readFileSync('src/data/menu.json', 'utf8')).items.filter(i => hasModel(i))) {
+  const model = await get(`/models/${item.id}/model-android.glb`);
+  check(`GLB Android de ${item.name} disponível`, model.status === 200 && model.type === 'model/gltf-binary' &&
+    model.body.equals(fs.readFileSync(`public/models/${item.id}/model-android.glb`)));
+}
 check('bundle mantém Quick Look no iPhone', bundle.includes('quick-look'));
-check('build inclui o SLAM e sua licença', ['xr.js', 'xr-slam.js', 'LICENSE'].every(file => fs.existsSync(path.join(dist, 'external/8thwall/1.0.0', file))));
+check('câmera de reserva sob demanda', !entry.includes('disableWorldTracking') && !entry.includes('preloadEngine') &&
+  !html.includes('xr-slam.js') && !html.includes('android-8thwall-session') && bundle.includes('enableWorldPoints:!0') &&
+  bundle.includes('disableWorldTracking:!1') && bundle.includes('scale:"absolute"'));
+check('motor de reserva e licença', ['xr.js', 'xr-slam.js', 'LICENSE'].every(file => fs.existsSync(path.join(dist, 'external/8thwall/1.0.0', file))));
 check('build inclui Draco local', (await get('/external/draco/draco_decoder.wasm')).body.subarray(0,4).equals(Buffer.from([0,97,115,109])));
 check('VLibras oficial continua no build', bundle.includes('https://vlibras.gov.br/app') && bundle.includes('/vlibras-plugin.js'));
 const arViewer = fs.readFileSync('src/lib/ar-viewer.js', 'utf8').replace(/\r\n/g, '\n');

@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Cardapio digital BRASA BURGER com realidade aumentada Android com posicionamento manual do prato.",
+  "description": "Cardápio digital BRASA BURGER com WebXR e 8th Wall no Android e Quick Look no iPhone.",
   "scripts": {
     "dev": "vite --host",
     "build": "npm run qr && vite build",
@@ -15,7 +15,7 @@
     "ground": "node scripts/ground-model.mjs",
     "enhance": "node scripts/ground-model.mjs",
     "test:android:browser": "node tests/android-manual.browser.mjs",
-    "test": "node scripts/validate-project.mjs && node --test tests/android-8thwall-drag.unit.mjs && npm run build && node tests/smoke.mjs"
+    "test": "node scripts/validate-project.mjs && node tests/android-ar.unit.mjs && node tests/android-webxr.unit.mjs && node --test tests/android-8thwall.unit.mjs tests/android-8thwall-drag.unit.mjs && npm run build && node tests/smoke.mjs"
   },
   "dependencies": {
     "@8thwall/engine-binary": "1.0.0",

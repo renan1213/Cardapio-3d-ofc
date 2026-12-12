@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+import { androidModelPath } from '../src/lib/android-model.js';
+
 const root = process.cwd();
 const pub = path.join(root, 'public');
 
@@ -129,6 +131,9 @@ if (menu) {
         ready++;
         ok(fs.existsSync(publicPath(m.glb)), `${label}: status ready mas GLB não existe (${m.glb})`);
         if (fs.existsSync(publicPath(m.glb))) checkGlb(publicPath(m.glb), label, m);
+        const androidFile = publicPath(androidModelPath(item).split('?')[0]);
+        ok(fs.existsSync(androidFile), `${label}: falta a cópia do Android`);
+        if (fs.existsSync(androidFile)) checkGlb(androidFile, label, m, true);
         if (m.demo) ok(typeof m.fidelityNote === 'string' && m.fidelityNote.length > 20, `${label}: modelo demo precisa de fidelityNote explicando que é demonstrativo`);
         if (m.usdz) ok(fs.existsSync(publicPath(m.usdz)), `${label}: USDZ declarado mas não existe (${m.usdz})`);
       } else {
@@ -222,7 +227,8 @@ function worldBoundingBox(gltf) {
   return { min, max, size: max.map((value, i) => +(value - min[i]).toFixed(4)) };
 }
 
-function checkGlb(file, label, model3d = {}) {
+function checkGlb(file, label, model3d = {}, android = false) {
+  if (android) label += " (Android)";
   const buffer = fs.readFileSync(file);
   ok(buffer.length > 20, `${label}: arquivo GLB vazio`);
   ok(buffer.toString('ascii', 0, 4) === 'glTF', `${label}: cabeçalho glTF ausente`);
@@ -262,7 +268,19 @@ function checkGlb(file, label, model3d = {}) {
     ok(false, `${label}: não foi possível calcular a caixa delimitadora`);
   }
 
-  if (label.toLowerCase().includes('x-bacon')) {
+  if (android) {
+    const primitives = gltf.meshes.flatMap(mesh => mesh.primitives);
+    const triangles = primitives.reduce((sum, p) => sum + gltf.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
+    ok(buffer.length <= 10_000_000 && triangles <= 100_000, `${label}: tamanho ou geometria acima do orçamento do Android`);
+    ok(gltf.materials.length <= 10, `${label}: máximo de 10 materiais`);
+    ok(!gltf.extensionsUsed?.length && gltf.images.every(img => ['image/jpeg', 'image/png'].includes(img.mimeType)),
+      `${label}: usar texturas JPG/PNG e GLB sem extensões`);
+    ok(primitives.every(p => (p.mode ?? 4) === 4 && !Object.keys(p.attributes).some(a => /^(COLOR_|TEXCOORD_[1-9])/.test(a))),
+      `${label}: usar triângulos, sem cores de vértice e com até um conjunto de UV`);
+    const dims = model3d.realSizeCm;
+    if (dims && box) ok([dims.width, dims.height, dims.depth].every((cm, i) => Math.abs(cm - 100 * box.size[i]) < .2),
+      `${label}: dimensões do modelo diferem do original em mais de 2 mm`);
+  } else if (label.toLowerCase().includes('x-bacon')) {
     const original = fs.readFileSync(path.join(root, model3d.original));
     const jsonEnd = 20 + original.readUInt32LE(12);
     const source = JSON.parse(original.toString('utf8', 20, jsonEnd));
@@ -317,10 +335,8 @@ for (const term of ['bellagio', 'nonna', 'restaurants']) {
 
 const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
 const arJs = fs.readFileSync(path.join(root, 'src', 'lib', 'ar-viewer.js'), 'utf8');
-const session = fs.readFileSync(path.join(root, 'src', 'lib', 'android-8thwall-session.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
-ok(mainJs.includes('openAndroidAr') && mainJs.includes('dataset.androidAr'), 'Android: botão de RA manual não conectado');
-ok(session.includes('xr.XrConfig.camera().BACK') && session.includes('disableWorldTracking: true') && session.includes("scale: 'responsive'"), 'Android: câmera traseira e prato fixo (sem SLAM)');
+ok(mainJs.includes('openAndroidWebXr') && mainJs.includes('openAndroidAr') && !mainJs.includes('android-scene-viewer.js'), 'Android: o cardápio deve oferecer WebXR e rastreamento independente');
 ok(arJs.includes("import('@google/model-viewer')") && /ar-modes',\s*'quick-look'/.test(arJs), 'iPhone: Quick Look não configurado');
 ok(css.includes('prefers-reduced-motion'), 'style.css: prefers-reduced-motion ausente');
 const qrManifest = readJson(path.join(pub, 'qr', 'qr-manifest.json'));
@@ -351,7 +367,7 @@ const pkg = readJson(path.join(root, 'package.json'));
 if (pkg) {
   ok(pkg.scripts?.validate === 'node scripts/validate-project.mjs', 'package.json: script validate incorreto');
   ok(!!pkg.dependencies?.['@google/model-viewer'], 'package.json: @google/model-viewer deve ser dependência');
-  ok(pkg.dependencies?.['@8thwall/engine-binary'] === '1.0.0', 'SLAM: versão do binário distribuído');
+  ok(pkg.dependencies?.['@8thwall/engine-binary'] === '1.0.0', 'Android: falta o motor de reserva');
   ok(pkg.scripts?.build === 'npm run qr && vite build', 'package.json: build deve gerar o QR de produção antes do Vite');
   ok(!!pkg.dependencies?.qrcode, 'package.json: qrcode deve ser dependência (QR em tempo de execução)');
   ok(!!pkg.scripts?.['photos:webp'], 'package.json: script photos:webp ausente (WebP das fotos)');

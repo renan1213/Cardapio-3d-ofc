@@ -3,11 +3,13 @@
 > Os testes automatizados verificam o cálculo geométrico da pose, o build e os arquivos servidos. A câmera, a escala percebida e a estabilidade ainda precisam ser confirmadas em um Android físico antes do uso com clientes.
 
 ## Android
-1. Abra o cardápio no Chrome, aponte para uma mesa e toque em **Ver na minha mesa** no X-Bacon.
-2. Permita o acesso à câmera e confira que o prato aparece com a mesa vazia, antes de tocar na imagem.
-3. Segure o prato com um dedo, arraste para os lados e para o fundo da mesa. Solte e confira se permanece no lugar. Repita o arraste.
-4. Mova o celular para o lado e compare a posição do prato com um objeto sobre a mesa.
-5. Toque em **Sair**, confira que a câmera foi encerrada e abra novamente pela ficha do produto.
+
+1. Use HTTPS no Chrome. Teste um aparelho com WebXR e outro sem suporte a RA via WebXR. Repita com X-Bacon e Brasa Clássico, tanto pela lista quanto pelos detalhes.
+2. Toque em **Ver na minha mesa**, permita o acesso e mova o telefone devagar. Confira se só é possível posicionar o prato depois que a mesa for localizada.
+3. Toque na mira. Arraste com um dedo e gire com dois. Confira a escala junto a uma régua e se a base fica apoiada sem atravessar a mesa.
+4. Desloque o telefone lateralmente e compare o prato com um objeto parado. Cubra a câmera e volte a apontá-la para a mesa. Confira a recuperação do rastreamento ou o pedido de reposicionamento.
+5. Saia, confirme que o indicador da câmera desaparece e abra o outro produto. Repita após trocar de aba.
+6. Recuse a permissão. Confira se o prato correto aparece em 3D na ficha, sem novo pedido de câmera. Restaure a permissão nas configurações do navegador e tente de novo.
 
 ## iPhone / iPad
 1. Abra o cardápio no Safari e toque em **Ver na minha mesa**.

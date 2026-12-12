@@ -8,9 +8,8 @@ import { ICONS } from './icons.js';
  *    obrigatório 'hit-test' (detecção de superfícies) e 'dom-overlay' (interface do
  *    cardápio por cima da câmera). O Chrome mostra a câmera real e faz o rastreamento
  *    6DoF com o ARCore do aparelho, sem sair da página.
- *  - Sem Google Scene Viewer, sem intent://, sem vídeo de câmera próprio, sem câmera simulada,
- *    sem visualizador 3D com fundo artificial. Se o aparelho não suportar, mostra aviso.
- *  - O hambúrguer é o GLB original, em tamanho real (metros), desenhado com Three.js.
+ *  - Devolve as falhas ao cardápio para escolher o próximo modo disponível.
+ *  - O GLB otimizado mantém a escala em metros do original.
  *
  * Este módulo é leve; o Three.js fica em android-webxr-scene.js (carregado sob demanda).
  * O fluxo do iPhone (ar-viewer.js / Quick Look) não passa por aqui.
@@ -19,8 +18,8 @@ import { ICONS } from './icons.js';
 export const XR_SCALE_MIN = 0.5;
 export const XR_SCALE_MAX = 3;
 export const XR_SCALE_DEFAULT = 1;
-/** Inclinação máxima aceita para considerar a superfície uma mesa/chão (cos ≈ 37°). */
-export const HORIZONTAL_MIN_UP = 0.8;
+/** Inclinação máxima aceita para considerar a superfície uma mesa/chão (cos ≈ 21°). */
+export const HORIZONTAL_MIN_UP = 0.93;
 
 export const clampXrScale = (scale) => Math.min(XR_SCALE_MAX, Math.max(XR_SCALE_MIN, scale));
 
@@ -191,13 +190,12 @@ function hudHtml(product) {
       <button class="arcam__btn arcam__btn--close" type="button" data-xr-close>${ICONS.close}<span>Fechar</span></button>
     </header>
     <p class="arcam__status" role="status" aria-live="polite" data-xr-status>Abrindo a câmera…</p>
+    <button class="arcam__btn arcam__switch" type="button" data-xr-switch hidden>Tentar outra câmera AR</button>
     <section class="arcam__panel" data-xr-panel aria-label="Controles do produto" hidden>
       <div class="arcam__actions">
-        <button class="arcam__btn" type="button" data-xr-real-size>Tamanho real</button>
         <button class="arcam__btn" type="button" data-xr-replace>Reposicionar</button>
-        <span class="arcam__xrscale" aria-live="off">Tamanho <output data-xr-scale-out>100%</output></span>
       </div>
-      <p class="arcam__note">Toque na mesa para mudar de lugar · arraste para mover · dois dedos para girar e ajustar o tamanho.</p>
+      <p class="arcam__note">Arraste para mover ou gire com dois dedos.</p>
     </section>`;
 }
 
@@ -205,17 +203,18 @@ function hudHtml(product) {
  * Abre a RA. DEVE ser chamada no próprio toque do cliente (requestSession exige gesto).
  * `env` existe só para os testes (navigator.xr / cena injetáveis).
  */
-export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
+export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env = {} }) {
   if (active) return active;
   const win = env.win || window;
   const doc = win.document;
   const nav = env.nav || win.navigator;
   const loadScene = env.loadScene || (() => import('./android-webxr-scene.js'));
   const inApp = isInAppBrowser(nav.userAgent);
-  const retry = () => openAndroidWebXr({ product, glbUrl, trigger, env });
+  const retry = () => openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env });
 
   const fail = (info) => {
     active = null;
+    if (onUnavailable) return onUnavailable(info);
     return showMessage({ doc, win, info: { inApp, ...info }, trigger, onRetry: retry });
   };
 
@@ -232,7 +231,7 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
   const q = (selector) => root.querySelector(selector);
   const statusEl = q('[data-xr-status]');
   const panel = q('[data-xr-panel]');
-  const scaleOut = q('[data-xr-scale-out]');
+  const alternative = q('[data-xr-switch]');
 
   const appRoot = doc.getElementById('app');
   const hadLock = doc.body.classList.contains('is-locked');
@@ -265,8 +264,10 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
   }
 
   function endSession() {
-    if (session && !ended) session.end().catch(() => teardown());
-    else teardown();
+    if (ended) return;
+    if (session) session.end().catch(() => {});
+    teardown();
+    trigger?.focus?.({ preventScroll: true });
   }
 
   /* ---- placement guidance ---- */
@@ -275,14 +276,15 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
 
   function refreshGuidance() {
     if (ended || !scene) return;
+    const now = win.performance.now();
+    const searching = !guidance.tracking || (!guidance.placed && !guidance.surface);
+    if (!searching) guidance.searchingSince = 0;
+    else if (!guidance.searchingSince) guidance.searchingSince = now;
+    alternative.hidden = !(onUnavailable && guidance.modelReady && searching && now - guidance.searchingSince >= 15000);
+    panel.hidden = !(guidance.tracking && guidance.placed);
     if (!guidance.tracking) return setStatus('Rastreamento perdido. Mova o celular devagar e aponte para a mesa.');
     if (!guidance.modelReady) return;
-    if (guidance.placed) {
-      setStatus('');
-      panel.hidden = false;
-      return;
-    }
-    panel.hidden = true;
+    if (guidance.placed) return setStatus('');
     if (guidance.surface) return setStatus('Superfície encontrada. Toque na tela para colocar o produto.');
     const slow = guidance.searchingSince && win.performance.now() - guidance.searchingSince > 8000;
     setStatus(slow
@@ -290,20 +292,16 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
       : 'Aponte a câmera para a mesa e mova o celular devagar para encontrar a superfície.');
   }
 
-  function syncScale() {
-    if (scene) scaleOut.textContent = `${Math.round(scene.getScale() * 100)}%`;
-  }
-
   /* ---- gestos (dom-overlay recebe os toques) ---- */
   const isControl = (target) => Boolean(target?.closest?.('button, a, input, .arcam__panel, .arcam__top'));
-  const gesture = { mode: 'none', startX: 0, startY: 0, startDist: 0, startAngle: 0, startScale: 1, startYaw: 0, suppressSelect: false };
-  const touchInfo = (t1, t2) => ({ dist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY), angle: Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) });
+  const gesture = { mode: 'none', startX: 0, startY: 0, startAngle: 0, startYaw: 0, suppressSelect: false };
+  const touchInfo = (t1, t2) => ({ angle: Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) });
 
   function onTouchStart(event) {
     if (!scene || isControl(event.target)) return;
     if (event.touches.length >= 2 && scene.isPlaced()) {
-      const { dist, angle } = touchInfo(event.touches[0], event.touches[1]);
-      Object.assign(gesture, { mode: 'twist', startDist: dist, startAngle: angle, startScale: scene.getScale(), startYaw: scene.getYaw(), suppressSelect: true });
+      const { angle } = touchInfo(event.touches[0], event.touches[1]);
+      Object.assign(gesture, { mode: 'twist', startAngle: angle, startYaw: scene.getYaw(), suppressSelect: true });
       scene.setDragging(false);
     } else if (event.touches.length === 1) {
       Object.assign(gesture, { mode: 'tap', startX: event.touches[0].clientX, startY: event.touches[0].clientY, suppressSelect: false });
@@ -312,10 +310,8 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
   function onTouchMove(event) {
     if (!scene || gesture.mode === 'none') return;
     if (gesture.mode === 'twist' && event.touches.length >= 2) {
-      const { dist, angle } = touchInfo(event.touches[0], event.touches[1]);
-      scene.setScale(xrPinchScale(gesture.startScale, gesture.startDist, dist));
+      const { angle } = touchInfo(event.touches[0], event.touches[1]);
       scene.setYaw(xrTwistYaw(gesture.startYaw, gesture.startAngle, angle));
-      syncScale();
     } else if (gesture.mode === 'tap' && event.touches.length === 1 && scene.isPlaced()) {
       const t = event.touches[0];
       if (Math.hypot(t.clientX - gesture.startX, t.clientY - gesture.startY) > 12) {
@@ -338,7 +334,6 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
     if (scene.placeAtTap()) {
       if (!guidance.placed) announce('Produto colocado na mesa.');
       guidance.placed = true;
-      syncScale();
       refreshGuidance();
     }
   }
@@ -347,7 +342,6 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
   root.addEventListener('click', (event) => {
     if (event.target.closest('[data-xr-close]')) return endSession();
     if (!scene) return;
-    if (event.target.closest('[data-xr-real-size]')) { scene.setScale(XR_SCALE_DEFAULT); syncScale(); return; }
     if (event.target.closest('[data-xr-replace]')) {
       scene.remove();
       guidance.placed = false;
@@ -371,6 +365,8 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
   cleanups.push(() => doc.removeEventListener('keydown', onKey, true));
 
   /* ---- abre ---- */
+  win.addEventListener('pagehide', endSession);
+  cleanups.push(() => win.removeEventListener('pagehide', endSession));
   doc.body.appendChild(root);
   doc.body.classList.add('is-locked');
   doc.documentElement.classList.add('arcam-open');
@@ -378,14 +374,14 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
   active = { close: endSession, element: root, isOpen: () => !ended };
 
   const failInside = (info) => {
+    if (ended) return;
     teardown();
     fail(info);
   };
 
   async function start() {
-    // Se a verificação prévia ainda não terminou, aguarda (o gesto do toque continua válido).
-    const support = known || await (env.support ? Promise.resolve(env.support) : preflightWebXr({ win, nav }));
-    if (!support.ok) return failInside(support);
+    // Não aguarda a sondagem para preservar o gesto exigido pelo navegador.
+    if (!nav.xr?.requestSession) return failInside(UNSUPPORTED);
 
     // A câmera real só é pedida aqui, dentro da ação explícita do cliente.
     try {
@@ -394,15 +390,26 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
       console.warn('[RA Android] requestSession recusada', error);
       return failInside(describeXrError(error, { inApp }));
     }
+    if (ended) return session.end().catch(() => {});
     const onEnd = () => {
       const wasPlaced = guidance.placed;
       teardown();
       trigger?.focus?.({ preventScroll: true });
       announce(wasPlaced ? 'Realidade aumentada encerrada.' : 'Câmera fechada.');
     };
+    let releasing = false;
+    async function releaseAndFail(info) {
+      if (ended || releasing) return;
+      releasing = true;
+      session.removeEventListener('end', onEnd);
+      await session.end().catch(() => {});
+      failInside(info);
+    }
+    alternative.addEventListener('click', () => releaseAndFail({ code: 'surface' }));
     session.addEventListener('end', onEnd);
     session.addEventListener('select', onSelect);
     cleanups.push(() => {
+      session.removeEventListener('end', onEnd);
       session.removeEventListener('select', onSelect);
       win.clearInterval(searchTimer);
     });
@@ -419,38 +426,36 @@ export function openAndroidWebXr({ product, glbUrl, trigger, env = {} }) {
         onProgress: (fraction) => { if (!ended && !guidance.modelReady) setStatus(`Carregando o produto 3D… ${Math.round(fraction * 100)}%`, { speak: false }); },
         onSurface: (found) => {
           guidance.surface = found;
-          if (!found && !guidance.searchingSince) guidance.searchingSince = win.performance.now();
-          if (found) guidance.searchingSince = 0;
+          refreshGuidance();
+        },
+        onReset: () => {
+          guidance.placed = false;
           refreshGuidance();
         },
         onTracking: (ok) => { guidance.tracking = ok; refreshGuidance(); },
         onContextLost: () => {
-          setStatus('O aparelho interrompeu o 3D (pouca memória, por exemplo). Feche e abra novamente.');
+          void releaseAndFail({ code: 'context' });
         },
       });
     } catch (error) {
       console.warn('[RA Android] falha ao preparar a cena WebXR', error);
-      session.removeEventListener('end', onEnd);
-      session.end().catch(() => {});
-      return failInside({ code: 'scene', title: 'Não foi possível preparar a realidade aumentada', text: 'O navegador não conseguiu iniciar o 3D nesta sessão. Feche outros aplicativos e tente novamente.', retry: true });
+      return releaseAndFail({ code: 'scene', title: 'Não foi possível preparar a realidade aumentada', text: 'O navegador não conseguiu iniciar o 3D nesta sessão. Feche outros aplicativos e tente novamente.', retry: true });
     }
     if (ended) { scene?.dispose(); scene = null; return; }
 
-    guidance.searchingSince = win.performance.now();
-    searchTimer = win.setInterval(refreshGuidance, 2000);
+
     setStatus('Carregando o produto 3D…', { speak: false });
     try {
       await scene.modelReady;
     } catch (error) {
       if (ended) return;
       console.warn('[RA Android] falha ao carregar o GLB', error);
-      session.removeEventListener('end', onEnd);
-      session.end().catch(() => {});
-      return failInside({ code: 'glb', title: 'Não foi possível carregar o produto 3D', text: 'Verifique sua conexão com a internet e tente novamente.', retry: true });
+      return releaseAndFail({ code: 'glb', title: 'Não foi possível carregar o produto 3D', text: 'Verifique sua conexão com a internet e tente novamente.', retry: true });
     }
     if (ended) return;
+    guidance.searchingSince = win.performance.now();
+    searchTimer = win.setInterval(refreshGuidance, 1000);
     guidance.modelReady = true;
-    syncScale();
     refreshGuidance();
   }
 

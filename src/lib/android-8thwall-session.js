@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './model-assets.js';
 import { addModelLighting, createContactShadow } from './model-lighting.js';
 import { planeTarget } from './android-8thwall-drag.js';
+import { compareTrackedMap, isMapPoint, measureSurfaceRegion } from './android-8thwall-surface.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
-export { preloadEngine } from './xr-engine.js';
-const FIRST_DISTANCE = 0.55;
+const CENTER = { x: 0.5, y: 0.5 };
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
@@ -20,7 +20,15 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
   let planeY = 0;
   let gesture;
   let placed = false;
-  let userPlaced = false;
+  let tracked = false;
+  let points = [];
+  let reference = new Map();
+  let lastReference = -Infinity;
+  let lostAt = null;
+  let lastScan = -Infinity;
+  let lastCenter = null;
+  let stableSamples = 0;
+  let scanStart = 0;
   let xr;
   let renderer;
   let camera;
@@ -115,44 +123,81 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     prepared = true;
   }
 
-  function placeFirst() {
+  // Só aceita a região horizontal que contém o toque na nuvem de pontos do XR8.
+  function measure(touch) {
     camera.updateMatrixWorld();
-    // Place the base slightly below the center of the live image, including
-    // when looking straight down. The world pose is assigned only once.
-    ray.setFromCamera(ndc.set(0, -0.16), camera);
-    ray.ray.at(FIRST_DISTANCE, anchor.position);
-    planeY = anchor.position.y;
-    anchor.rotation.y = Math.atan2(-ray.ray.direction.x, -ray.ray.direction.z);
-    placed = true;
-  }
-
-  function surfacePoint(touch) {
-    return planeTarget({ camera, touch, planeY });
+    return measureSurfaceRegion({
+      ...touch, camera, worldPoints: points, aspect: canvas.width / canvas.height,
+    })?.position;
   }
 
   function onUpdate({ frameStartResult, processCpuResult }) {
+    if (signal.aborted) return;
     if (frameStartResult?.cameraTexture && frameStartResult.textureWidth > 1 && frameStartResult.textureHeight > 1) {
       hasCameraFrame = true;
     }
     const reality = processCpuResult?.reality;
     if (reality?.lighting?.exposure) updateLighting?.(reality.lighting.exposure);
-    if (!prepared || !camera) return;
-    if (!placed) {
-      if (!hasCameraFrame || !reality?.intrinsics || !reality.position || !reality.rotation) return;
-      placeFirst();
+    if (!prepared || !camera || !hasCameraFrame) return;
+
+    const now = performance.now();
+    if (!scanStart) scanStart = now;
+    points = reality?.worldPoints ?? [];
+    tracked = reality?.trackingStatus === 'NORMAL' && !!reality.intrinsics &&
+      !!reality.position && !!reality.rotation;
+    if (!tracked) {
+      gesture = null;
+      stableSamples = 0;
+      lastCenter = null;
+      anchor.visible = false;
+      if (placed) lostAt ??= now;
+      update(placed ? 'lost' : 'scanning');
+      return;
     }
-    // Depois de colocado, a posição e a rotação nunca mais são recalculadas pela câmera.
-    anchor.visible = true;
+
+    if (placed && lostAt !== null) {
+      // Um mapa reinicializado não compartilha necessariamente a origem do anterior.
+      const status = compareTrackedMap(reference, points);
+      if (status === 'unknown' && now - lostAt < 1500) return;
+      if (status !== 'matching') {
+        placed = false;
+        scanStart = now;
+        lastScan = -Infinity;
+      }
+      lostAt = null;
+    }
+    if (placed) {
+      anchor.visible = true;
+      if (points.length >= 3 && now - lastReference >= 250) {
+        lastReference = now;
+        reference = new Map(points.filter(isMapPoint).map(p => [p.id, { ...p.position }]));
+      }
+      update('placed');
+      return;
+    }
+    // Limita a detecção de apoio a 10 Hz, mantendo a câmera na taxa nativa.
+    if (now - lastScan < 100) return;
+    lastScan = now;
+    const center = measure(CENTER);
+    stableSamples = center && lastCenter && Math.abs(lastCenter.y - center.y) < 0.025
+      ? stableSamples + 1 : center ? 1 : 0;
+    lastCenter = center;
+    if (stableSamples >= 3) update('ready');
+    else if (now - scanStart > 9000) update('scanning', 'Use uma área bem iluminada com detalhes visíveis, como um guardanapo estampado.');
+    else update('scanning');
   }
 
   function move(touch) {
-    if (!gesture) return;
-    const point = surfacePoint(touch);
+    if (!gesture || !tracked || !anchor.visible) return;
+    const point = planeTarget({ camera, touch, planeY, maxReach: 2.5 });
     if (!point) return;
     const x = point.x + gesture.offset.x;
     const z = point.z + gesture.offset.y;
-    // Nunca aceita posição inválida: o hambúrguer fica onde estava.
-    if (Number.isFinite(x) && Number.isFinite(z)) anchor.position.set(x, anchor.position.y, z);
+    // Não arrasta para fora do apoio nem muda de altura para outra superfície.
+    const projected = new THREE.Vector3(x, planeY, z).project(camera);
+    if (![projected.x, projected.y, projected.z].every(Number.isFinite) || Math.abs(projected.z) > 1) return;
+    const support = measure({ x: (projected.x + 1) / 2, y: (1 - projected.y) / 2 });
+    if (support && Math.abs(support.y - planeY) < 0.035) anchor.position.set(x, planeY, z);
   }
 
   async function boot() {
@@ -173,10 +218,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     installed = true;
     stage = 'preparando pipeline';
     resize();
-    // Sem SLAM: só o giroscópio gira a câmera. A posição dela fica fixa em (0, 1, 0), então o prato
-    // não desliza nem dá saltos por causa de correções do rastreamento. O motor recusa a escala
-    // 'absolute' com o rastreamento do ambiente desligado, por isso a escala é 'responsive'.
-    xr.XrController.configure({ disableWorldTracking: true, enableWorldPoints: false, enableLighting: true, scale: 'responsive' });
+    xr.XrController.configure({ disableWorldTracking: false, enableWorldPoints: true, enableLighting: true, scale: 'absolute' });
     xr.addCameraPipelineModules([
       xr.GlTextureRenderer.pipelineModule(),
       xr.Threejs.pipelineModule(),
@@ -220,11 +262,11 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
         },
         onUpdate,
         onRender: () => {
-          if (hasCameraFrame && anchor.visible && !cameraShown) {
+          if (hasCameraFrame && !cameraShown && !signal.aborted) {
             cameraShown = true;
             showCamera();
           }
-          if (cameraShown && !gesture) update(userPlaced ? 'placed' : 'manual');
+
         },
       },
     ]);
@@ -237,27 +279,39 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
 
   return {
     begin(touch) {
-      if (signal.aborted || !cameraShown || !placed || gesture) return false;
+      if (signal.aborted || !cameraShown || !prepared || !tracked || gesture || lostAt !== null) return false;
+      if (!placed) {
+        if (stableSamples < 3) return false;
+        const nearCenter = Math.hypot(touch.x - .5, touch.y - .5) < .075;
+        const base = measure(nearCenter ? CENTER : touch);
+        if (!base || Math.abs(base.y - lastCenter.y) > .035) return false;
+        planeY = base.y;
+        anchor.position.copy(base);
+        anchor.rotation.y = Math.atan2(camera.position.x - base.x, camera.position.z - base.z);
+        anchor.visible = placed = true;
+        reference = new Map(points.filter(isMapPoint).map(p => [p.id, { ...p.position }]));
+        update('placed');
+        return false;
+      }
+
       anchor.updateWorldMatrix(true, true);
+      const point = planeTarget({ camera, touch, planeY, maxReach: 2.5 });
+      if (!point) return false;
       const offset = new THREE.Vector2();
-      gesture = { offset, position: anchor.position.clone() };
-      const point = surfacePoint(touch);
-      camera.updateMatrixWorld();
       ray.setFromCamera(ndc.set(2 * touch.x - 1, 1 - 2 * touch.y), camera);
-      // Se tocou no hambúrguer, ele não pula; se tocou fora, ele vai até o ponto tocado.
-      if (point && ray.ray.intersectsBox(grabBounds.setFromObject(centeredModel))) {
+      if (ray.ray.intersectsBox(grabBounds.setFromObject(centeredModel))) {
         offset.set(anchor.position.x - point.x, anchor.position.z - point.z);
       }
-      move(touch);
+      gesture = { offset, position: anchor.position.clone() };
       return true;
     },
     move,
     end(touch) {
-      if (!gesture) return;
       move(touch);
       gesture = null;
-      userPlaced = true;
-      update('placed');
+    },
+    rotate(delta) {
+      if (anchor.visible && tracked && Number.isFinite(delta)) anchor.rotation.y += delta;
     },
     cancel() {
       if (!gesture) return;

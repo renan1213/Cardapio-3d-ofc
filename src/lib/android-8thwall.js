@@ -4,38 +4,19 @@ import './android-8thwall.css';
 
 const STATUS = {
   loading: 'Abrindo a câmera e preparando o prato…',
-  manual: 'Arraste o prato com um dedo.',
-  placed: 'Prato posicionado. Arraste novamente para ajustar.',
+  scanning: 'Mova o celular devagar sobre a mesa, perto de algum detalhe.',
+  ready: 'Toque na mira para posicionar o prato.',
+  lost: 'Aponte de novo para a mesa para recuperar a posição.',
+  placed: 'Arraste para mover ou gire com dois dedos.',
 };
 
 let active = false;
-let preloadObserver;
-
-export function preloadAndroidAr(glbUrl) {
-  const connection = navigator.connection;
-  if (active || !window.isSecureContext || connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType)) return;
-  void import('./model-assets.js').then((assets) => {
-    if (!active) return assets.preloadModel(glbUrl);
-  }).catch(() => {});
-  void import('./android-8thwall-session.js').then((runtime) => runtime.preloadEngine()).catch(() => {});
-}
-
-export function preloadVisibleAndroidAr(button, glbUrl) {
-  preloadObserver?.disconnect();
-  if (!button || !window.IntersectionObserver) return;
-  const observer = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return;
-    observer.disconnect();
-    preloadAndroidAr(glbUrl);
-  }, { rootMargin: '96px' });
-  observer.observe(button);
-  preloadObserver = observer;
-}
 
 export function androidArButtonHtml(product) {
   return `<button class="btn btn--primary btn--block ar-link" type="button" data-android-ar="${esc(product.id)}">${ICONS.ar}<span>Ver na minha mesa</span><span class="sr-only">: ${esc(product.name)} em realidade aumentada</span></button>`;
 }
 
+// O motor de rastreamento independente só é carregado se o WebXR falhar.
 export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   if (active) return;
   const dialog = document.createElement('dialog');
@@ -49,6 +30,8 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   dialog.innerHTML = `
     <div class="android-ar__view">
       <canvas class="android-ar__camera" aria-label="Imagem da câmera"></canvas>
+      <div class="android-ar__target" aria-hidden="true"></div>
+      <button class="android-ar__preview" type="button" hidden>Ver em 3D sem câmera</button>
       <div class="android-ar__guidance">
         <p class="android-ar__status" role="status" aria-live="polite"></p>
         <button class="android-ar__exit" type="button" autofocus>${ICONS.close}<span>Sair</span></button>
@@ -62,22 +45,39 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   let closed = false;
   let enteredFullscreen = false;
   let interaction;
-  let pointer;
+  const previewButton = dialog.querySelector('.android-ar__preview');
+  let scanTimeout;
+  const pointers = new Map();
+  let rotation;
+  let dragging = false;
+  const timeout = setTimeout(() => fail('A câmera demorou para abrir.'), 45000);
   function update(state, message = STATUS[state]) {
     if (closed || (dialog.dataset.arState === state && status.textContent === message)) return;
+    if (state === 'scanning' || state === 'ready') clearTimeout(timeout);
+    if (dialog.dataset.arState !== state) {
+      clearTimeout(scanTimeout);
+      previewButton.hidden = true;
+      if (state === 'scanning' || state === 'lost') {
+        // A prévia é opcional e só aparece se o mapeamento não avançar.
+        scanTimeout = setTimeout(() => { previewButton.hidden = false; }, 20000);
+      }
+    }
     dialog.dataset.arState = state;
     status.textContent = message;
     status.hidden = !message;
   }
 
   function fail(message) {
-    update('error', message);
-    session.abort();
+    if (closed) return;
+    close();
+    onUnavailable(message);
   }
 
   function close() {
     if (closed) return;
     closed = true;
+    clearTimeout(timeout);
+    clearTimeout(scanTimeout);
     session.abort();
     window.removeEventListener('pagehide', close);
     document.removeEventListener('fullscreenchange', onFullscreen);
@@ -86,7 +86,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     dialog.close();
     dialog.remove();
     document.body.classList.remove('android-ar-open');
-    trigger.focus({ preventScroll: true });
+    trigger?.focus({ preventScroll: true });
     active = false;
   }
 
@@ -105,32 +105,47 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
     return { x: (event.clientX - left) / width, y: (event.clientY - top) / height };
   }
 
+  const angle = () => {
+    const [a, b] = pointers.values();
+    return Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX);
+  };
   canvas.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (event.button !== 0 || !interaction || pointers.size >= 2) return;
     const point = cameraPoint(event);
-    if (!point || !interaction?.begin(point)) return;
-    pointer = event.pointerId;
-    canvas.setPointerCapture(pointer);
+    if (!point) return;
+    pointers.set(event.pointerId, event);
+    canvas.setPointerCapture(event.pointerId);
+    if (pointers.size === 1) dragging = interaction.begin(point);
+    else {
+      interaction.cancel();
+      dragging = false;
+      rotation = angle();
+    }
   }, { signal: session.signal });
   canvas.addEventListener('pointermove', (event) => {
-    if (pointer !== event.pointerId) return;
-    const point = cameraPoint(event);
-    if (point) interaction.move(point);
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, event);
+    if (pointers.size === 2) {
+      const next = angle();
+      interaction.rotate(rotation - next);
+      rotation = next;
+    } else if (dragging) {
+      const point = cameraPoint(event);
+      if (point) interaction.move(point);
+    }
   }, { signal: session.signal });
-  canvas.addEventListener('pointerup', (event) => {
-    if (pointer !== event.pointerId) return;
-    pointer = null;
-    const point = cameraPoint(event);
-    if (point) interaction.end(point);
-    else interaction.cancel();
-  }, { signal: session.signal });
-  for (const type of ['pointercancel', 'lostpointercapture']) {
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(type, (event) => {
-      if (pointer !== event.pointerId) return;
-      pointer = null;
-      interaction.cancel();
+      if (!pointers.delete(event.pointerId)) return;
+      if (dragging) {
+        const point = cameraPoint(event);
+        if (type === 'pointerup' && point) interaction.end(point);
+        else interaction.cancel();
+      }
+      dragging = false;
     }, { signal: session.signal });
   }
+  previewButton.addEventListener('click', () => fail('Prévia sem câmera.'));
   exitButton.addEventListener('click', close);
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
   window.addEventListener('pagehide', close);
@@ -149,8 +164,13 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   }
 
   // Alguns navegadores exigem o gesto original para conceder acesso aos sensores.
-  const orientation = window.DeviceOrientationEvent.requestPermission?.();
-  const motion = window.DeviceMotionEvent?.requestPermission?.();
+  let orientation, motion;
+  try {
+    orientation = window.DeviceOrientationEvent.requestPermission?.();
+    motion = window.DeviceMotionEvent?.requestPermission?.();
+  } catch {
+    return fail('O navegador bloqueou os sensores de movimento.');
+  }
   if (document.fullscreenEnabled && !document.fullscreenElement) view.requestFullscreen?.().catch(() => {});
 
   Promise.all([orientation, motion]).catch(() => ['denied'])

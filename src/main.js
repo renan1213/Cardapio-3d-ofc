@@ -6,11 +6,14 @@ import { resolveFeatured } from './lib/featured.js';
 import { favoritesHtml, initCarousel } from './lib/carousel.js';
 import { a11yPanelHtml, initA11y } from './lib/a11y.js';
 import { initArViewer, hasModel, modelConfig } from './lib/ar-viewer.js';
-import { androidArButtonHtml, openAndroidAr, preloadAndroidAr, preloadVisibleAndroidAr } from './lib/android-8thwall.js';
+import { androidArButtonHtml, openAndroidAr } from './lib/android-8thwall.js';
+import { openAndroidWebXr, preflightWebXr } from './lib/android-webxr.js';
+import { androidModelPath, showAndroidPreview } from './lib/android-model.js';
 import { initVLibras } from './lib/vlibras.js';
 import { watchManagedMenu } from './lib/managed-menu.js';
 
 const android = isAndroid();
+if (android) void preflightWebXr();
 
 /* -------------------------------------------------------------------------- */
 /*  Dados                                                                     */
@@ -264,12 +267,6 @@ function renderMenu() {
       </section>`
     )
     .join('');
-
-  if (android) {
-    const button = $('[data-android-ar]', menuBody);
-    const product = list.find((item) => item.id === button?.dataset.androidAr);
-    preloadVisibleAndroidAr(button, product && modelConfig(product).glb);
-  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -331,7 +328,6 @@ function openDetails(id, trigger) {
   modalContent.innerHTML = detailsHtml(item);
   modalSheet.scrollTop = 0;
   state.detailsItem = item;
-  if (android && hasTableButton(item) && hasModel(item)) preloadAndroidAr(modelConfig(item).glb);
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   modal.removeAttribute('inert');
@@ -347,6 +343,7 @@ function closeDetails() {
   modal.setAttribute('inert', '');
   state.modalOpen = false;
   state.detailsItem = null;
+  if (android) modalContent.querySelector('model-viewer')?.remove();
   document.body.classList.remove('is-locked');
   if (state.lastFocus instanceof HTMLElement) state.lastFocus.focus({ preventScroll: true });
 }
@@ -439,7 +436,22 @@ document.addEventListener('click', (event) => {
   const androidButton = android ? event.target.closest('[data-android-ar]') : null;
   if (androidButton) {
     const product = items.find((entry) => entry.id === androidButton.dataset.androidAr);
-    if (hasModel(product)) openAndroidAr({ product, glbUrl: modelConfig(product).glb, trigger: androidButton, onUnavailable: toast });
+    if (!hasModel(product)) return;
+    const options = { product, glbUrl: androidModelPath(product), trigger: androidButton };
+    const preview = (message) => {
+      if (!state.modalOpen || state.detailsItem !== product) openDetails(product.id, androidButton);
+      modalSheet.scrollTop = 0;
+      void showAndroidPreview(product, modalContent, message);
+    };
+    openAndroidWebXr({
+      ...options,
+      onUnavailable(info) {
+        // Respeita uma recusa de permissão. Não tenta abrir a câmera de novo.
+        if (info.code === 'permission') return preview('Para usar a câmera, libere a permissão do site no navegador.');
+        if (info.code === 'insecure' || info.code === 'glb') return preview(info.text);
+        openAndroidAr({ ...options, onUnavailable: preview });
+      },
+    });
     return;
   }
 
@@ -464,7 +476,7 @@ modal.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (!state.modalOpen || document.querySelector('dialog.android-ar[open]')) return;
+  if (!state.modalOpen || document.querySelector('dialog.android-ar[open], .arcam--xr')) return;
   if (event.key === 'Escape') closeDetails();
   else if (event.key === 'Tab') trapTab(event, modal);
 });

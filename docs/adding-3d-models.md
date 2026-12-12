@@ -88,9 +88,11 @@ Depois de gerar: `npm run validate && npm run build`.
 
 ## 5. Como a aplicação usa o modelo
 
-No Android, **Ver na minha mesa** abre o 8th Wall dentro do cardápio. A sessão
-usa o GLB versionado do produto em escala métrica. O cliente posiciona a base por toque ou arraste
-sobre a imagem da câmera. O rastreamento da pose funciona em segundo plano.
+No Android, **Ver na minha mesa** usa WebXR e, se necessário, 8th Wall.
+Ao publicar um produto com modelo pronto, coloque também `model-android.glb` ao lado de
+`model.glb`. Preserve as dimensões em metros e a base em Y = 0. Use texturas JPG ou PNG,
+sem extensões, até 10 MB, 100 mil triângulos e 10 materiais. Atualize a versão do ativo e
+execute `npm run validate`. Veja [o fluxo Android](android-ar.md).
 
 No iPhone, `src/lib/ar-viewer.js` prepara o `model-viewer` com
 `ar-modes="quick-look"`, `ar-placement="floor"` e `ar-scale="fixed"`.
