@@ -108,28 +108,6 @@
   visibility: hidden;
 }
 
-/* Apenas na câmera alternativa do Android. */
-.android-ar__target {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 3.5rem;
-  height: 3.5rem;
-  border: 2px dashed #fff;
-  border-radius: 50%;
-  box-shadow: 0 0 4px #0007;
-  pointer-events: none;
-  display: none;
-}
-
-.android-ar[data-ar-state="scanning"] .android-ar__target,
-.android-ar[data-ar-state="ready"] .android-ar__target { display: block; }
-.android-ar[data-ar-state="ready"] .android-ar__target {
-  border-style: solid;
-  background: radial-gradient(circle, #fff 4px, transparent 5px), #ffffff20;
-}
-
 .android-ar__preview {
   position: absolute;
   left: 50%;

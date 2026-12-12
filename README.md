@@ -138,13 +138,13 @@ para o cardápio pelo `vercel.json`.
 
 | Plataforma | O que abre | Como ancora |
 | --- | --- | --- |
-| Android com Chrome compatível | câmera do cardápio | WebXR ou rastreamento do 8th Wall, com posicionamento por toque |
+| Android com Chrome compatível | câmera do cardápio | WebXR ou rastreamento do 8th Wall, com prévia e fixação automática |
 | iPhone / iPad (Safari) | Quick Look (o `model-viewer` gera o USDZ na hora) | ancorado pelo ARKit, com detecção automática |
 | Desktop | 3D + QR Code | — |
 
 Detalhes e requisitos do fluxo Android: `docs/android-ar.md`.
 
-O GLB publicado usa metros e tem a base em Y = 0. No Android, o prato aparece sobre a superfície detectada. Em último caso, a ficha permite girar o modelo sem câmera.
+O GLB publicado usa metros e tem a base em Y = 0. No Android, a prévia acompanha a tela até que a câmera detecte uma superfície estável. Em último caso, a ficha permite girar o modelo sem câmera.
 
 O teste em aparelhos físicos (Android e iPhone) **não foi executado nesta entrega** —
 só é possível validar em um celular real com câmera. Checklist em `docs/teste-em-celular.md`.

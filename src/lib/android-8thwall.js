@@ -4,8 +4,7 @@ import './android-8thwall.css';
 
 const STATUS = {
   loading: 'Abrindo a câmera e preparando o prato…',
-  scanning: 'Mova o celular devagar sobre a mesa, perto de algum detalhe.',
-  ready: 'Toque na mira para posicionar o prato.',
+  scanning: 'Prévia na câmera. Aponte para a mesa para fixar o prato automaticamente.',
   lost: 'Aponte de novo para a mesa para recuperar a posição.',
   placed: 'Arraste para mover ou gire com dois dedos.',
 };
@@ -30,7 +29,6 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   dialog.innerHTML = `
     <div class="android-ar__view">
       <canvas class="android-ar__camera" aria-label="Imagem da câmera"></canvas>
-      <div class="android-ar__target" aria-hidden="true"></div>
       <button class="android-ar__preview" type="button" hidden>Ver em 3D sem câmera</button>
       <div class="android-ar__guidance">
         <p class="android-ar__status" role="status" aria-live="polite"></p>
@@ -53,7 +51,7 @@ export function openAndroidAr({ product, glbUrl, trigger, onUnavailable }) {
   const timeout = setTimeout(() => fail('A câmera demorou para abrir.'), 45000);
   function update(state, message = STATUS[state]) {
     if (closed || (dialog.dataset.arState === state && status.textContent === message)) return;
-    if (state === 'scanning' || state === 'ready') clearTimeout(timeout);
+    if (state === 'scanning' || state === 'placed') clearTimeout(timeout);
     if (dialog.dataset.arState !== state) {
       clearTimeout(scanTimeout);
       previewButton.hidden = true;

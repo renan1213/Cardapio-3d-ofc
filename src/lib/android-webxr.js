@@ -273,6 +273,7 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
   /* ---- placement guidance ---- */
   const guidance = { modelReady: false, surface: false, tracking: true, placed: false, searchingSince: 0 };
   let searchTimer = 0;
+  let repositioning = false;
 
   function refreshGuidance() {
     if (ended || !scene) return;
@@ -282,14 +283,11 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
     else if (!guidance.searchingSince) guidance.searchingSince = now;
     alternative.hidden = !(onUnavailable && guidance.modelReady && searching && now - guidance.searchingSince >= 15000);
     panel.hidden = !(guidance.tracking && guidance.placed);
-    if (!guidance.tracking) return setStatus('Rastreamento perdido. Mova o celular devagar e aponte para a mesa.');
+    if (!guidance.tracking) return setStatus('Rastreamento perdido. Aponte o celular para uma área iluminada da mesa.');
     if (!guidance.modelReady) return;
     if (guidance.placed) return setStatus('');
-    if (guidance.surface) return setStatus('Superfície encontrada. Toque na tela para colocar o produto.');
-    const slow = guidance.searchingSince && win.performance.now() - guidance.searchingSince > 8000;
-    setStatus(slow
-      ? 'Ainda procurando a mesa. Ilumine bem o ambiente, aponte para uma superfície com textura e mova o celular devagar.'
-      : 'Aponte a câmera para a mesa e mova o celular devagar para encontrar a superfície.');
+    if (repositioning) return setStatus(guidance.surface ? 'Toque na mira para reposicionar o prato.' : 'Aponte para a mesa para reposicionar.');
+    setStatus('Prévia na câmera. Aponte para a mesa para fixar o prato automaticamente.');
   }
 
   /* ---- gestos (dom-overlay recebe os toques) ---- */
@@ -299,7 +297,7 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
 
   function onTouchStart(event) {
     if (!scene || isControl(event.target)) return;
-    if (event.touches.length >= 2 && scene.isPlaced()) {
+    if (event.touches.length >= 2) {
       const { angle } = touchInfo(event.touches[0], event.touches[1]);
       Object.assign(gesture, { mode: 'twist', startAngle: angle, startYaw: scene.getYaw(), suppressSelect: true });
       scene.setDragging(false);
@@ -312,12 +310,17 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
     if (gesture.mode === 'twist' && event.touches.length >= 2) {
       const { angle } = touchInfo(event.touches[0], event.touches[1]);
       scene.setYaw(xrTwistYaw(gesture.startYaw, gesture.startAngle, angle));
-    } else if (gesture.mode === 'tap' && event.touches.length === 1 && scene.isPlaced()) {
+    } else if (event.touches.length === 1 && gesture.mode !== 'twist') {
       const t = event.touches[0];
-      if (Math.hypot(t.clientX - gesture.startX, t.clientY - gesture.startY) > 12) {
+      if (gesture.mode === 'tap' && Math.hypot(t.clientX - gesture.startX, t.clientY - gesture.startY) > 12) {
         gesture.mode = 'drag';
         gesture.suppressSelect = true;
         scene.setDragging(true);
+      }
+      if (gesture.mode === 'drag' && !scene.isPlaced()) {
+        scene.movePreview((t.clientX - gesture.startX) / root.clientWidth, (t.clientY - gesture.startY) / root.clientHeight);
+        gesture.startX = t.clientX;
+        gesture.startY = t.clientY;
       }
     }
   }
@@ -330,9 +333,10 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
 
   function onSelect() {
     if (!scene || !guidance.modelReady) return;
-    if (gesture.suppressSelect) { gesture.suppressSelect = false; return; }
+    if (gesture.suppressSelect) return;
     if (scene.placeAtTap()) {
       if (!guidance.placed) announce('Produto colocado na mesa.');
+      repositioning = false;
       guidance.placed = true;
       refreshGuidance();
     }
@@ -343,6 +347,7 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
     if (event.target.closest('[data-xr-close]')) return endSession();
     if (!scene) return;
     if (event.target.closest('[data-xr-replace]')) {
+      repositioning = true;
       scene.remove();
       guidance.placed = false;
       guidance.searchingSince = win.performance.now();
@@ -428,7 +433,13 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
           guidance.surface = found;
           refreshGuidance();
         },
+        onPlaced: () => {
+          guidance.placed = true;
+          announce('Produto colocado na mesa.');
+          refreshGuidance();
+        },
         onReset: () => {
+          repositioning = false;
           guidance.placed = false;
           refreshGuidance();
         },
@@ -454,7 +465,20 @@ export function openAndroidWebXr({ product, glbUrl, trigger, onUnavailable, env 
     }
     if (ended) return;
     guidance.searchingSince = win.performance.now();
-    searchTimer = win.setInterval(refreshGuidance, 1000);
+    // Se o navegador abriu a câmera mas não entrega uma pose de visualização,
+    // não há como desenhar nem a prévia. Libera a sessão antes de abrir o XR8.
+    let readyAt = guidance.searchingSince;
+    searchTimer = win.setInterval(() => {
+      if (ended || releasing) return;
+      const now = win.performance.now();
+      if (session.visibilityState === 'hidden') readyAt = now;
+      const lastView = scene.lastViewTime?.() ?? now;
+      if (onUnavailable && now - Math.max(readyAt, lastView) > 7000) {
+        void releaseAndFail({ code: 'no-view' });
+        return;
+      }
+      refreshGuidance();
+    }, 1000);
     guidance.modelReady = true;
     refreshGuidance();
   }

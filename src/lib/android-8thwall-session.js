@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { disposeModel, modelTextures, takeModel } from './model-assets.js';
 import { addModelLighting, createContactShadow } from './model-lighting.js';
 import { planeTarget } from './android-8thwall-drag.js';
-import { compareTrackedMap, isMapPoint, measureSurfaceRegion } from './android-8thwall-surface.js';
+import { compareTrackedMap, isMapPoint, horizontalHitPosition, measureSurfaceRegion } from './android-8thwall-surface.js';
 import { loadEngine, loadSlam } from './xr-engine.js';
-const CENTER = { x: 0.5, y: 0.5 };
+import { createDishPreview, createSurfaceLock } from './android-placement.js';
 const CAMERA_ERROR = 'Não foi possível abrir a câmera traseira. Confira a permissão de câmera e feche outros apps que estejam usando a câmera.';
 const ENGINE_ERROR = 'Não foi possível iniciar a realidade aumentada. Verifique a conexão e use um navegador Android atualizado.';
 const GRAPHICS_ERROR = 'O navegador interrompeu a imagem da câmera em realidade aumentada.';
@@ -26,8 +26,9 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
   let lastReference = -Infinity;
   let lostAt = null;
   let lastScan = -Infinity;
-  let lastCenter = null;
-  let stableSamples = 0;
+  const preview = createDishPreview();
+  const lock = createSurfaceLock();
+  let nativeHitAvailable = true;
   let scanStart = 0;
   let xr;
   let renderer;
@@ -104,6 +105,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     centeredModel.position.set(-center.x, -bounds.min.y, -center.z);
     centeredModel.add(asset.scene);
     const modelSize = bounds.getSize(new THREE.Vector3());
+    preview.setSize(modelSize);
     anchor.add(centeredModel);
     shadow = createContactShadow(modelSize);
     if (shadow) anchor.add(shadow);
@@ -123,12 +125,40 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     prepared = true;
   }
 
-  // Só aceita a região horizontal que contém o toque na nuvem de pontos do XR8.
   function measure(touch) {
     camera.updateMatrixWorld();
+    // A superfície detectada pelo motor também serve em mesas com poucos pontos.
+    if (nativeHitAvailable && xr.XrController.hitTest) {
+      try {
+        const hits = xr.XrController.hitTest(touch.x, touch.y, ['DETECTED_SURFACE']);
+        for (const hit of hits ?? []) {
+          const base = horizontalHitPosition(hit, camera, touch);
+          if (base) return base;
+        }
+      } catch {
+        nativeHitAvailable = false;
+      }
+    }
     return measureSurfaceRegion({
       ...touch, camera, worldPoints: points, aspect: canvas.width / canvas.height,
     })?.position;
+  }
+
+  function place(base) {
+    planeY = base.y;
+    anchor.position.copy(base);
+    const yaw = Math.atan2(camera.position.x - base.x, camera.position.z - base.z);
+    anchor.rotation.set(0, yaw + preview.getYaw(), 0);
+    anchor.visible = placed = true;
+    reference = new Map(points.filter(isMapPoint).map(p => [p.id, { ...p.position }]));
+    update('placed');
+  }
+
+  function drawPreview(now) {
+    camera.updateMatrixWorld();
+    preview.draw(anchor, camera.matrixWorld.elements, camera.projectionMatrix.elements);
+    if (now - scanStart > 6000) update('scanning', 'Prévia na câmera. Arraste o prato ou aponte para uma área com mais detalhes.');
+    else update('scanning');
   }
 
   function onUpdate({ frameStartResult, processCpuResult }) {
@@ -146,12 +176,20 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
     tracked = reality?.trackingStatus === 'NORMAL' && !!reality.intrinsics &&
       !!reality.position && !!reality.rotation;
     if (!tracked) {
-      gesture = null;
-      stableSamples = 0;
-      lastCenter = null;
-      anchor.visible = false;
-      if (placed) lostAt ??= now;
-      update(placed ? 'lost' : 'scanning');
+      lock.reset();
+      if (placed) {
+        gesture = null;
+        lostAt ??= now;
+        if (now - lostAt < 1500) {
+          anchor.visible = false;
+          update('lost');
+          return;
+        }
+        placed = false;
+        lostAt = null;
+        scanStart = now;
+      }
+      drawPreview(now);
       return;
     }
 
@@ -160,6 +198,7 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
       const status = compareTrackedMap(reference, points);
       if (status === 'unknown' && now - lostAt < 1500) return;
       if (status !== 'matching') {
+        lock.reset();
         placed = false;
         scanStart = now;
         lastScan = -Infinity;
@@ -175,20 +214,21 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
       update('placed');
       return;
     }
-    // Limita a detecção de apoio a 10 Hz, mantendo a câmera na taxa nativa.
-    if (now - lastScan < 100) return;
+    drawPreview(now);
+    // Atualiza a prévia em cada quadro, mas limita a medição a 10 Hz.
+    if (gesture || now - lastScan < 100) return;
     lastScan = now;
-    const center = measure(CENTER);
-    stableSamples = center && lastCenter && Math.abs(lastCenter.y - center.y) < 0.025
-      ? stableSamples + 1 : center ? 1 : 0;
-    lastCenter = center;
-    if (stableSamples >= 3) update('ready');
-    else if (now - scanStart > 9000) update('scanning', 'Use uma área bem iluminada com detalhes visíveis, como um guardanapo estampado.');
-    else update('scanning');
+    const base = measure(preview.point);
+    if (lock.sample(base, now)) place(base);
   }
 
   function move(touch) {
-    if (!gesture || !tracked || !anchor.visible) return;
+    if (!gesture || !anchor.visible) return;
+    if (gesture.preview) {
+      preview.move(touch.x + gesture.dx, touch.y + gesture.dy);
+      return;
+    }
+    if (!tracked) return;
     const point = planeTarget({ camera, touch, planeY, maxReach: 2.5 });
     if (!point) return;
     const x = point.x + gesture.offset.x;
@@ -279,21 +319,14 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
 
   return {
     begin(touch) {
-      if (signal.aborted || !cameraShown || !prepared || !tracked || gesture || lostAt !== null) return false;
+      if (signal.aborted || !cameraShown || !prepared || gesture || lostAt !== null) return false;
       if (!placed) {
-        if (stableSamples < 3) return false;
-        const nearCenter = Math.hypot(touch.x - .5, touch.y - .5) < .075;
-        const base = measure(nearCenter ? CENTER : touch);
-        if (!base || Math.abs(base.y - lastCenter.y) > .035) return false;
-        planeY = base.y;
-        anchor.position.copy(base);
-        anchor.rotation.y = Math.atan2(camera.position.x - base.x, camera.position.z - base.z);
-        anchor.visible = placed = true;
-        reference = new Map(points.filter(isMapPoint).map(p => [p.id, { ...p.position }]));
-        update('placed');
-        return false;
+        lock.reset();
+        const { x, y } = preview.point;
+        gesture = { preview: true, x, y, dx: x - touch.x, dy: y - touch.y };
+        return true;
       }
-
+      if (!tracked) return false;
       anchor.updateWorldMatrix(true, true);
       const point = planeTarget({ camera, touch, planeY, maxReach: 2.5 });
       if (!point) return false;
@@ -311,11 +344,15 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
       gesture = null;
     },
     rotate(delta) {
-      if (anchor.visible && tracked && Number.isFinite(delta)) anchor.rotation.y += delta;
+      if (!placed) {
+        lock.reset();
+        preview.setYaw(preview.getYaw() + delta);
+      } else if (anchor.visible && tracked && Number.isFinite(delta)) anchor.rotation.y += delta;
     },
     cancel() {
       if (!gesture) return;
-      anchor.position.copy(gesture.position);
+      if (gesture.preview) preview.move(gesture.x, gesture.y);
+      else anchor.position.copy(gesture.position);
       gesture = null;
     },
   };

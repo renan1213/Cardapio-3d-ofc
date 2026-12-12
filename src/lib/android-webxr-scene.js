@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createDishPreview, createSurfaceLock } from './android-placement.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { XR_SCALE_DEFAULT, clampXrScale, isHorizontalSurface } from './android-webxr.js';
@@ -13,7 +14,7 @@ import { XR_SCALE_DEFAULT, clampXrScale, isHorizontalSurface } from './android-w
 
 const TAP_MAX_AGE_MS = 600;
 
-export async function createXrScene({ session, glbUrl, onProgress, onSurface, onTracking, onReset, onContextLost }) {
+export async function createXrScene({ session, glbUrl, onProgress, onSurface, onTracking, onReset, onPlaced, onContextLost }) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -86,6 +87,9 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   shadowCatcher.visible = false;
   scene.add(shadowCatcher);
 
+  const preview = createDishPreview();
+  const lock = createSurfaceLock();
+  let repositioning = false;
   const pivot = new THREE.Group();
   pivot.visible = false;
   scene.add(pivot);
@@ -98,6 +102,8 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   const tmpQuat = new THREE.Quaternion();
   const tmpScale = new THREE.Vector3();
   let disposed = false;
+  let lastView = 0;
+  let trackingLostAt = null;
 
   const modelReady = new Promise((resolve, reject) => {
     new GLTFLoader().load(glbUrl, (gltf) => {
@@ -107,6 +113,7 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
       const center = box.getCenter(new THREE.Vector3());
       model.position.set(-center.x, -box.min.y, -center.z);
       const size = box.getSize(new THREE.Vector3());
+      preview.setSize(size);
       modelRadius = Math.max(size.x, size.z) / 2 || modelRadius;
       const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       model.traverse((node) => {
@@ -133,7 +140,7 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   modelReady.catch(() => {});
 
   function syncObject() {
-    pivot.rotation.y = state.yaw;
+    pivot.rotation.set(0, state.yaw, 0);
     pivot.scale.setScalar(state.scale);
     pivot.visible = state.placed && state.tracking;
     shadowCatcher.visible = pivot.visible;
@@ -152,7 +159,7 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   function faceViewer(position) {
     const xrCamera = renderer.xr.getCamera();
     xrCamera.getWorldPosition(tmpPos);
-    state.yaw = Math.atan2(tmpPos.x - position.x, tmpPos.z - position.z);
+    state.yaw = Math.atan2(tmpPos.x - position.x, tmpPos.z - position.z) + preview.getYaw();
   }
 
   let cameraHeight;
@@ -178,6 +185,8 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
   // Um reset do espaço local invalida as coordenadas da mesa anterior.
   function resetSpace() {
     state.placed = state.dragging = false;
+    repositioning = false;
+    lock.reset();
     lastTap.time = -Infinity;
     reticle.visible = false;
     syncObject();
@@ -192,7 +201,18 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     setTracking(Boolean(viewerPose) && !viewerPose.emulatedPosition);
 
     pivot.visible = shadowCatcher.visible = state.placed && state.tracking;
+    const view = viewerPose?.views[0];
+    if (view) lastView = performance.now();
+    if (state.tracking) trackingLostAt = null;
+    else {
+      trackingLostAt ??= time;
+      if (state.placed && time - trackingLostAt >= 1500) resetSpace();
+    }
+    if (!state.placed && (!repositioning || !state.surface) && view && pivot.children.length) {
+      preview.draw(pivot, view.transform.matrix, view.projectionMatrix);
+    }
     if (!state.tracking) {
+      lock.reset();
       reticle.visible = false;
       state.dragging = false;
       lastTap.time = -Infinity;
@@ -212,8 +232,14 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
       found = true;
       break;
     }
-    reticle.visible = found && !state.placed && pivot.children.length > 0;
+    reticle.visible = found && repositioning && pivot.children.length > 0;
+    if (reticle.visible) pivot.visible = false;
     setSurface(found);
+    if (!state.placed && !repositioning && pivot.children.length && !state.dragging &&
+        lock.sample(found ? reticlePos : null, time)) {
+      placeAt(reticlePos);
+      onPlaced?.();
+    }
 
     // Superfície sob o dedo (toque e arraste).
     if (transientSource) {
@@ -237,15 +263,21 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
     pivot.position.copy(position);
     if (!state.placed) faceViewer(position);
     state.placed = true;
+    repositioning = false;
+    reticle.visible = false;
     syncObject();
   }
 
   return {
     modelReady,
+    lastViewTime: () => lastView,
     isPlaced: () => state.placed,
     hasSurface: () => state.surface,
     getScale: () => state.scale,
-    getYaw: () => state.yaw,
+    getYaw: () => state.placed ? state.yaw : preview.getYaw(),
+    movePreview(dx, dy) {
+      if (!state.placed && !repositioning) preview.move(preview.point.x + dx, preview.point.y + dy);
+    },
     /** Coloca onde o dedo tocou; sem hit sob o dedo, usa a mira. Sem superfície real, não coloca. */
     placeAtTap() {
       if (!state.tracking || !pivot.children.length) return false;
@@ -253,10 +285,20 @@ export async function createXrScene({ session, glbUrl, onProgress, onSurface, on
       if (state.surface) { placeAt(reticlePos); return true; }
       return false;
     },
-    setDragging(on) { state.dragging = Boolean(on); },
+    setDragging(on) { state.dragging = Boolean(on); lock.reset(); },
     setScale(value) { state.scale = clampXrScale(value); syncObject(); },
-    setYaw(rad) { state.yaw = rad; syncObject(); },
-    remove() { state.placed = false; state.dragging = false; syncObject(); },
+    setYaw(rad) {
+      if (!state.placed) { lock.reset(); preview.setYaw(rad); return; }
+      state.yaw = rad;
+      syncObject();
+    },
+    remove() {
+      state.placed = state.dragging = false;
+      repositioning = true;
+      lastTap.time = -Infinity;
+      lock.reset();
+      syncObject();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

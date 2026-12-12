@@ -200,21 +200,27 @@ try {
     page.on('console', msg => { if (msg.text().includes('[RA Android]')) console.warn(msg.text()); });
     await page.locator('.sheet__ar button').tap();
     const status = page.locator('[data-xr-status]');
-    await status.filter({ hasText: /Aponte a câmera|Ainda procurando/ }).waitFor({timeout: 60000});
+    await status.filter({ hasText: 'Prévia na câmera' }).waitFor({timeout: 60000});
     const select = () => page.evaluate(() => window.__session.dispatchEvent(new Event('select')));
     const panel = page.locator('[data-xr-panel]');
     await select();
     check('WebXR aguarda uma superfície antes da colocação', await panel.isHidden());
     await page.evaluate(() => { window.__found = true; });
-    await status.filter({hasText: 'Superfície encontrada'}).waitFor();
-    await select();
-    check('WebXR coloca o prato e carrega somente o GLB Android', await panel.isVisible() &&
+    await panel.waitFor();
+    check('WebXR coloca o prato automaticamente e carrega somente o GLB Android', await panel.isVisible() &&
       assets.includes('/models/brasa-classico/model-android.glb') && !assets.some(path => /8thwall|\/model.glb$/.test(path)));
     await page.evaluate(() => { window.__lost = true; });
     await status.filter({ hasText: 'Rastreamento perdido' }).waitFor();
     await page.evaluate(() => { window.__lost = false; });
     await panel.waitFor();
-    await page.evaluate(() => window.__session.space.dispatchEvent(new Event('reset')));
+    await page.locator('[data-xr-replace]').tap();
+    await status.filter({ hasText: 'Toque na mira' }).waitFor();
+    await select();
+    check('Reposicionamento manual depois de fixar', await panel.isVisible());
+    await page.evaluate(() => {
+      window.__found = false;
+      window.__session.space.dispatchEvent(new Event('reset'));
+    });
     check('WebXR solicita novo posicionamento se a origem mudar', await panel.isHidden());
     await page.locator('[data-xr-close]').tap();
     check('WebXR libera sessão e volta à ficha', await page.evaluate(() => window.__session.ended && window.__cancelled) &&
@@ -248,18 +254,26 @@ try {
       return { visible: root.visible, position: root.position.toArray(), ndc: base.toArray(),
         yaw: root.rotation.y, scale: root.scale.x };
     });
-    check('Sem dados da mesa, nenhum prato flutuante e nenhuma prévia', !(await snapshot()).visible &&
+    const preview = await snapshot();
+    check('Sem pontos na mesa, o prato aparece sobre a câmera', preview.visible &&
+      preview.ndc.every(v => Number.isFinite(v) && Math.abs(v) <= 1) &&
       !(await page.locator('.android-ar__preview').isVisible()));
-    await page.evaluate(() => { window.__mapped = true; });
-    await state('ready');
     const box = await page.locator('.android-ar__camera').boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    await page.touchscreen.tap(x, y);
-    await state('placed');
-    const first = await snapshot();
-    check('Prato apoiado na superfície medida', first.visible && Math.abs(first.position[1] - 0.55) < .002);
     const input = await context.newCDPSession(page);
     const touch = (type, points) => input.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    await touch('touchStart', [{ x, y }]);
+    await touch('touchMove', [{ x: x + 28, y }]);
+    await touch('touchEnd', []);
+    await page.waitForFunction(() => {
+      const { camera, scene } = XR8.Threejs.xrScene();
+      return scene.children.find(c => c.isGroup).position.clone().project(camera).x > .08;
+    });
+    check('Arraste da prévia em mesa lisa', (await snapshot()).ndc[0] > .08);
+    await page.evaluate(() => { window.__mapped = true; });
+    await state('placed');
+    const first = await snapshot();
+    check('Prato apoiado sem toque extra na superfície medida', first.visible && Math.abs(first.position[1] - 0.55) < .002);
     await touch('touchStart', [{ x, y }]);
     await touch('touchMove', [{ x: x + 48, y }]);
     await touch('touchEnd', []);
@@ -275,12 +289,25 @@ try {
     const shifted = await snapshot();
     check('A câmera se desloca e o prato preserva as coordenadas na mesa',
       JSON.stringify(shifted.position) === JSON.stringify(placed.position) && shifted.ndc[0] < placed.ndc[0] - 0.1);
-    await page.evaluate(() => { window.__lost = true; });
-    await state('lost');
-    check('Prato oculto quando o rastreamento se perde', !(await snapshot()).visible);
-    await page.evaluate(() => { window.__lost = false; });
+    await page.evaluate(() => {
+      // Uma perda de um quadro, independentemente da velocidade da GPU do teste.
+      const dialog = document.querySelector('.android-ar');
+      const observer = new MutationObserver(() => {
+        if (dialog.dataset.arState === 'lost') {
+          window.__briefLoss = true;
+          window.__lost = false;
+          observer.disconnect();
+        }
+      });
+      observer.observe(dialog, { attributes: true });
+      window.__lost = true;
+    });
+    await page.waitForFunction(() => window.__briefLoss);
     await state('placed');
     check('Recupera a posição ao reconhecer a mesa', JSON.stringify((await snapshot()).position) === JSON.stringify(placed.position));
+    await page.evaluate(() => { window.__mapped = false; window.__lost = true; });
+    await state('scanning');
+    check('Perda prolongada volta a mostrar o prato na câmera', (await snapshot()).visible);
     check('Android usa a câmera traseira', await page.evaluate(() => window.__direction === 'environment'));
     await page.getByRole('button', { name: 'Sair', exact: true }).tap({ timeout: 90000 });
     check('Sair encerra a câmera', await page.evaluate(() => !window.__feed.active));
