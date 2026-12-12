@@ -1,6 +1,6 @@
 import { Quaternion, Raycaster, Vector3 } from 'three';
 
-const HEIGHT_TOLERANCE = 0.018;
+const HEIGHT_TOLERANCE = 0.012;
 export const MIN_SURFACE_POINTS = 4;
 const MIN_RANGE = 0.18;
 const MAX_RANGE = 2.5;
@@ -145,7 +145,7 @@ export function measureSurfaceRegion({ x, y, aspect, camera, worldPoints, minPoi
     if (!best || support.length > best.count) best = { position, distance, count: support.length, hull };
   }
 
-  if (!best || candidateHeights.some((height) => Math.abs(height - best.position.y) > 0.055)) return null;
+  if (!best || candidateHeights.some((height) => Math.abs(height - best.position.y) > 0.025)) return null;
   // Em ângulos baixos, a borda próxima do próprio tampo pode coincidir com a
   // mira. Só considere uma obstrução fora da faixa de altura do apoio medido.
   if (nearby.some(({ p, screenDistance }) =>

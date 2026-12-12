@@ -259,13 +259,18 @@ export function startAndroidAr({ canvas, glbUrl, signal, update, fail, showCamer
       if (mapChanged || (jump && status !== 'matching')) pausePlacement();
       if (recovering) {
         motion.hold(camera.matrixWorld.elements);
-        const continuous = !mapChanged && !jump && now - lastGood < 1000 && status === 'unknown';
+        // Nunca escolha automaticamente outro plano depois de o SLAM trocar a origem:
+        // isso pode colocar o prato numa altura diferente da mesa original.
+        // Mantenha a última projeção e exija reposicionamento explícito do usuário.
+        if (mapChanged) {
+          update('lost', 'A referência da mesa mudou. Toque em Reposicionar para fixar novamente.');
+          return;
+        }
+        const continuous = !jump && now - lastGood < 1000 && status === 'unknown';
         if (status !== 'matching' && !continuous) {
-          // Novo mapa: meça o apoio sob a última imagem, sem usar a origem antiga.
-          const ndc = anchor.position.clone().project(camera);
-          const point = Math.abs(ndc.x) < .95 && Math.abs(ndc.y) < .95
-            ? { x: (1 + ndc.x) / 2, y: (1 - ndc.y) / 2 } : preview.point;
-          scan(now, point);
+          // Sem evidência suficiente de que a origem espacial é a mesma, não
+          // recalibre automaticamente para outro ponto/altura.
+          update('lost', 'Recuperando a mesma mesa. Se não voltar, toque em Reposicionar.');
           return;
         }
         motion.start(base, facing, now, placedScale);

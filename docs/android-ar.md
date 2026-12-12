@@ -28,3 +28,10 @@ O Android usa a cópia otimizada `model-android.glb` na pasta de cada produto pr
 
 - [Requisitos de WebXR para Android](https://developers.google.com/ar/develop/webxr/requirements)
 - [Posição, rastreamento e pontos do XR8](https://8thwall.org/docs/api/engine/xrcontroller/pipelinemodule)
+
+
+## Precisão do apoio e recuperação do mapa
+
+A seleção de uma superfície foi tornada mais conservadora: os pontos do apoio precisam concordar dentro de 12 mm e planos concorrentes precisam concordar dentro de 25 mm. Isso reduz a chance de aceitar pontos de uma borda, objeto ou plano inferior/superior como se fossem o tampo. Em ambientes com rastreamento ruidoso, a colocação pode demorar mais ou ser recusada; nesse caso, mostre mais área da mesa e tente novamente.
+
+Se o SLAM informar que a origem espacial mudou, o aplicativo não escolhe automaticamente outro plano. Ele mantém a última projeção e pede que a pessoa use **Reposicionar** para criar uma nova âncora. Isso evita que o prato salte para outra altura ou para baixo do tampo. Durante a perda de rastreamento, a posição exibida é uma projeção temporária e não tem garantia de alinhamento físico até a recuperação da mesma referência.
