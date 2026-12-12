@@ -1,6 +1,6 @@
 # Imagens e fontes do cardápio
 
-As fotos do cardápio são ilustrativas, geradas por IA. Os hambúrgueres e o banner original foram gerados no v0. Os três hambúrgueres recortados dos destaques e as oito imagens de acompanhamentos e bebidas foram gerados com a ferramenta de imagens da OpenAI.
+As imagens ilustrativas dos 14 produtos foram geradas com a ferramenta de imagens da OpenAI. Os seis hambúrgueres usam recortes transparentes sobre o fundo do tema. O X-Bacon também aparece na imagem de compartilhamento.
 
 Os créditos de cada arquivo estão em `public/media/photo-credits.json`. O script antigo `scripts/fetch-demo-photos.mjs` baixa as imagens de banco da versão anterior e pode sobrescrever as atuais.
 
@@ -18,7 +18,7 @@ Se quiser outro clima de luz, baixe outro HDRI em https://polyhaven.com/hdris
 
 ## Como substituir
 
-1. Recorte/exporte em JPEG, 4:3, ~1200 px de largura, até ~300 KB.
+1. Para hambúrgueres, atualize o WebP transparente em `public/media/destaques/` indicado por `cutout` e exporte a mesma imagem em JPEG sobre o fundo creme (#fcf2da). Para o X-Bacon, atualize também `public/media/hero/hero-burger.jpg`. Use JPEG 4:3 para os itens e 1200 × 630 para compartilhamento.
 2. Salve com o mesmo nome em `public/media/...`.
 3. Rode `npm run photos:webp` (gera o WebP servido via `<picture>`), depois
    `npm run validate` (confere tamanho mínimo, assinatura JPEG e o par WebP) e

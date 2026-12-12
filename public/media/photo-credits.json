@@ -5,9 +5,9 @@
     {
       "file": "/media/burgers/x-bacon.jpg",
       "title": "Imagem demonstrativa gerada por IA — x-bacon",
-      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "creator": "OpenAI Image Generation",
       "license": "Uso demonstrativo; não representa o prato real",
-      "source": "source-media/generated/x-bacon.png",
+      "source": "/media/destaques/x-bacon.webp",
       "replacedStockPhoto": {
         "title": "Food Burger (bacon burger series)",
         "creator": "StockSnap",
@@ -19,9 +19,9 @@
     {
       "file": "/media/burgers/brasa-classico.jpg",
       "title": "Imagem demonstrativa gerada por IA — brasa-classico",
-      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "creator": "OpenAI Image Generation",
       "license": "Uso demonstrativo; não representa o prato real",
-      "source": "source-media/generated/brasa-classico.png",
+      "source": "/media/destaques/brasa-classico.webp",
       "replacedStockPhoto": {
         "title": "Burger Food",
         "creator": "StockSnap",
@@ -33,9 +33,9 @@
     {
       "file": "/media/burgers/duplo-cheddar.jpg",
       "title": "Imagem demonstrativa gerada por IA — duplo-cheddar",
-      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "creator": "OpenAI Image Generation",
       "license": "Uso demonstrativo; não representa o prato real",
-      "source": "source-media/generated/duplo-cheddar.png",
+      "source": "/media/destaques/duplo-cheddar.webp",
       "replacedStockPhoto": {
         "title": "Restaurant Burgers",
         "creator": "StockSnap",
@@ -47,9 +47,9 @@
     {
       "file": "/media/burgers/onion-crunch.jpg",
       "title": "Imagem demonstrativa gerada por IA — onion-crunch",
-      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "creator": "OpenAI Image Generation",
       "license": "Uso demonstrativo; não representa o prato real",
-      "source": "source-media/generated/onion-crunch.png",
+      "source": "/media/destaques/onion-crunch.webp",
       "replacedStockPhoto": {
         "title": "Ham Burger",
         "creator": "StockSnap",
@@ -61,9 +61,9 @@
     {
       "file": "/media/burgers/smash-brasa.jpg",
       "title": "Imagem demonstrativa gerada por IA — smash-brasa",
-      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "creator": "OpenAI Image Generation",
       "license": "Uso demonstrativo; não representa o prato real",
-      "source": "source-media/generated/smash-brasa.png",
+      "source": "/media/destaques/smash-brasa.webp",
       "replacedStockPhoto": {
         "title": "Hamburger Burger",
         "creator": "StockSnap",
@@ -75,9 +75,9 @@
     {
       "file": "/media/burgers/veggie-brasa.jpg",
       "title": "Imagem demonstrativa gerada por IA — veggie-brasa",
-      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "creator": "OpenAI Image Generation",
       "license": "Uso demonstrativo; não representa o prato real",
-      "source": "source-media/generated/veggie-brasa.png",
+      "source": "/media/destaques/veggie-brasa.webp",
       "replacedStockPhoto": {
         "title": "Plant-Based Burger",
         "creator": "WordPress Photo Directory",
@@ -137,9 +137,9 @@
     {
       "file": "/media/hero/hero-burger.jpg",
       "title": "Imagem demonstrativa gerada por IA — hero",
-      "creator": "Gerada com ferramenta de geração de imagens do v0",
+      "creator": "OpenAI Image Generation",
       "license": "Uso demonstrativo; não representa o prato real",
-      "source": "source-media/generated/hero.png"
+      "source": "/media/destaques/x-bacon.webp"
     },
     {
       "file": "/media/destaques/x-bacon.webp",
@@ -156,6 +156,24 @@
     {
       "file": "/media/destaques/smash-brasa.webp",
       "title": "smash-brasa",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
+    },
+    {
+      "file": "/media/destaques/brasa-classico.webp",
+      "title": "brasa-classico",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
+    },
+    {
+      "file": "/media/destaques/onion-crunch.webp",
+      "title": "onion-crunch",
+      "creator": "OpenAI Image Generation",
+      "source": "Imagem ilustrativa gerada por IA"
+    },
+    {
+      "file": "/media/destaques/veggie-brasa.webp",
+      "title": "veggie-brasa",
       "creator": "OpenAI Image Generation",
       "source": "Imagem ilustrativa gerada por IA"
     }

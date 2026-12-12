@@ -91,6 +91,7 @@
       ],
       "price": 29.9,
       "photo": "/media/burgers/brasa-classico.jpg",
+      "cutout": "/media/destaques/brasa-classico.webp",
       "alt": "Hambúrguer Brasa Clássico com queijo prato derretido, alface americana, tomate e picles no pão brioche",
       "model3d": {
         "status": "pending",
@@ -137,6 +138,7 @@
       ],
       "price": 34.9,
       "photo": "/media/burgers/onion-crunch.jpg",
+      "cutout": "/media/destaques/onion-crunch.webp",
       "alt": "Hambúrguer Onion Crunch com anéis de cebola empanados, queijo derretido e molho barbecue",
       "model3d": {
         "status": "pending",
@@ -184,6 +186,7 @@
       ],
       "price": 33.9,
       "photo": "/media/burgers/veggie-brasa.jpg",
+      "cutout": "/media/destaques/veggie-brasa.webp",
       "alt": "Hambúrguer Veggie Brasa com burger de grão-de-bico e beterraba, rúcula e tomate confitado",
       "model3d": {
         "status": "pending",
@@ -235,7 +238,7 @@
       ],
       "price": 22.9,
       "photo": "/media/sides/onion-rings.jpg",
-      "alt": "Anéis de cebola empanados e crocantes",
+      "alt": "Oito anéis de cebola empanados e crocantes",
       "photoSource": "ai-demo"
     },
     {
@@ -304,7 +307,7 @@
       ],
       "price": 7,
       "photo": "/media/drinks/refrigerante.jpg",
-      "alt": "Copo de refrigerante gelado",
+      "alt": "Lata gelada de refrigerante com uma fatia de limão",
       "photoSource": "ai-demo"
     }
   ]

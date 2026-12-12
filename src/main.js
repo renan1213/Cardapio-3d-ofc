@@ -184,9 +184,9 @@ function pillsHtml() {
 function cardHtml(item, index) {
   return `
     <article class="card" data-category="${esc(item.category)}" data-id="${esc(item.id)}" aria-labelledby="card-${esc(item.id)}">
-      <div class="card__media">
+      <div class="card__media${item.cutout ? ' card__media--cutout' : ''}">
         <picture>
-          <source type="image/webp" srcset="${esc(webpOf(item.photo))}">
+          <source type="image/webp" srcset="${esc(item.cutout || webpOf(item.photo))}">
           <img src="${esc(item.photo)}" alt="${esc(item.alt)}" loading="${index < 3 ? 'eager' : 'lazy'}" decoding="async" width="960" height="720">
         </picture>
       </div>
@@ -278,7 +278,7 @@ const modalContent = $('#modalContent');
 function detailsHtml(item) {
   const with3d = hasModel(item);
   const cfg = with3d ? modelConfig(item) : null;
-  const cutout = item.id === 'x-bacon' && item.cutout;
+  const { cutout } = item;
   return `
     <div class="sheet__media" id="sheetMedia" data-mode="photo">
       <picture class="sheet__photo${cutout ? ' sheet__photo--cutout' : ''}">
